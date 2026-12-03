@@ -118,17 +118,17 @@
   "danger-hover": {
     "$value": "oklch(37.591% 0.091 22.46)",
     "$type": "color",
-    "$description": "The hover of a filled danger control: --danger mixed 18% toward black in a light mode and 18% toward white in a dark one, in OKLCH, written out per palette as the other colours are. Ink on it is --danger-ink."
+    "$description": "The fill of a filled danger control while it is hovered, and the fill and line of an outlined danger control while it is pressed: --danger mixed 18% toward black in a light mode and 18% toward white in a dark one, in OKLCH, written out per palette as the other colours are. Ink on it is --danger-ink."
   },
   "danger-ink": {
     "$value": "var(--accent-ink)",
     "$type": "color",
-    "$description": "Text and icon on a filled --danger control, and on --danger-hover. It is --accent-ink, the ink Domico already holds on a filled ground in each palette and mode (white in a light mode, a dark ink in a dark one), so it needs no value of its own and holds 5.25:1 or more on both."
+    "$description": "Text and icon on a filled --danger control, and on --danger-hover. It is --accent-ink, the ink Domico already holds on a filled ground in each palette and mode (white in a light mode, a dark ink in a dark one), because that is how the /4 colour map maps it (survey 0, section 2), and not by a colour rule. It holds 5.25:1 or more on both. The prototype uses --bg-canvas in a dark mode; that is the owner's to decide, and nothing here builds it. Declared in all eight palette files, as the other aliases are, so a theme set below the root resolves it in its own palette."
   },
   "double": {
-    "$value": "var(--fg-3)",
+    "$value": "oklch(50.068% 0.0058 96.27)",
     "$type": "color",
-    "$description": "The ink of a double rule, the pair of hairlines that frames a table or sits under a statement or a dialog title. It is --fg-3, the nearest of the text tones to a foreground drawn at 72% over the surface (5.1:1 to 6.5:1 on --bg-surface across the eight palettes). It is a token of its own so that the rule can change without the text changing. --rule-strong is not a substitute: it is a divider and nearly disappears as a frame. A graphical object, so it owes 3:1 on --bg-surface, --bg-canvas and --bg-raised, and is measured there."
+    "$description": "The ink of a double rule: a 2px rule over a hairline 4px below it, which frames a table or stands under a statement, a section heading or a dialog title. It is the text colour at 72% over --bg-surface, made opaque and written per palette, because a colour that is transparent has no single contrast and a mix is not a token. It is exact on --bg-surface and a close match, within 1.3 on the OKLab scale where 2 is the least most people see, on --bg-canvas and --bg-raised. A graphical object, so it owes 3:1 on --bg-surface, --bg-surface-2, --bg-canvas and --bg-raised, and is measured on all four. --rule-strong is not a substitute: it is a divider and nearly disappears as a frame."
   },
   "danger-soft": {
     "$value": "oklch(91.509% 0.0198 17.52)",

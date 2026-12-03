@@ -5232,7 +5232,7 @@ await it('A heading with data-level looks as the tag of that level always did', 
 });
 
 // --- The writing sizes, the danger fill and the double rule, and the serif's Greek companion --------
-await it('the writing sizes are rem, take the scale at both limits, and stand on the scale where they can', async () => {
+await it('the writing sizes are rem, and take the scale once: at both limits and in the middle, or through --fs-writing', async () => {
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../tokens/generated/tokens.css', import.meta.url), 'utf8');
   const value = (name) => css.match(new RegExp(`--${name}: ([^;]+);`))?.[1];
@@ -5242,31 +5242,46 @@ await it('the writing sizes are rem, take the scale at both limits, and stand on
     value('fs-writing'),
     'clamp(calc(1.1875rem * var(--scale)), calc((1rem + 0.45vw) * var(--scale)), calc(1.3125rem * var(--scale)))',
   );
-  assert.ok(!/\bpx\b/.test(value('fs-writing')), 'a px length in the writing size ignores the reader\'s text size');
-  // The headings: both limits are steps of the scale, as references.
-  assert.equal(unscaleCss(value('fs-writing-h1')), 'clamp(var(--fs-2xl), 1.45rem + 1.2vw, var(--fs-3xl))');
+  // The headings and the title are the prototype's values, on the owner's answer to the type-scale decision.
+  assert.equal(
+    value('fs-writing-h1'),
+    'clamp(calc(1.75rem * var(--scale)), calc((1.45rem + 1.2vw) * var(--scale)), var(--fs-3xl))',
+  );
   assert.equal(unscaleCss(value('fs-writing-h2')), 'clamp(var(--fs-xl), 1.25rem + 1vw, var(--fs-2xl))');
-  assert.equal(unscaleCss(value('fs-writing-h3')), 'clamp(var(--fs-lg), 0.875rem + 0.9vw, var(--fs-xl))');
+  // 1.1 times the text: the factor is in --fs-writing, so it is applied once and not twice.
+  assert.equal(value('fs-writing-h3'), 'calc(var(--fs-writing) * 1.1)');
+  assert.equal(
+    value('fs-writing-title'),
+    'clamp(calc(2.25rem * var(--scale)), calc((1.6rem + 2.4vw) * var(--scale)), calc(3.25rem * var(--scale)))',
+  );
+  for (const name of ['fs-writing', 'fs-writing-h1', 'fs-writing-h2', 'fs-writing-h3', 'fs-writing-title']) {
+    assert.ok(!/\bpx\b/.test(value(name)), `a px length in --${name} ignores the reader's text size`);
+  }
   // Nothing applies them yet, and the 17px of every other long-form text is as it was.
   assert.equal(unscaleCss(value('fs-md')), '1.0625rem');
 });
 
-await it('--danger-hover is written in all eight palettes, and --danger-ink and --double are aliases of tokens that are', async () => {
+await it('--danger-hover, --danger-ink and --double are declared in all eight palette files, and measured', async () => {
   const { readFileSync } = await import('node:fs');
   for (const theme of ['parchment', 'library', 'sepia', 'mono']) {
     for (const mode of ['light', 'dark']) {
       const source = JSON.parse(readFileSync(new URL(`../tokens/source/color.${theme}.${mode}.json`, import.meta.url), 'utf8'));
       assert.match(source['danger-hover']?.$value ?? '', /^oklch\(/, `${theme}/${mode} has no --danger-hover`);
+      // An alias is declared in every file, as --bg-elevated is: a theme set below the root resolves it in its own palette.
+      assert.equal(source['danger-ink']?.$value, 'var(--accent-ink)', `${theme}/${mode} does not declare --danger-ink`);
+      // The double rule is a written colour, not an alias and not a transparent mix.
+      assert.match(source.double?.$value ?? '', /^oklch\(/, `${theme}/${mode} has no written --double`);
     }
   }
-  const base = JSON.parse(readFileSync(new URL('../tokens/source/color.parchment.light.json', import.meta.url), 'utf8'));
-  assert.equal(base['danger-ink'].$value, 'var(--accent-ink)');
-  assert.equal(base.double.$value, 'var(--fg-3)');
   // Held by check:contrast, which this reads back rather than restating.
   const { execFileSync } = await import('node:child_process');
   const pairs = JSON.parse(execFileSync('node', [new URL('./check-contrast.mjs', import.meta.url).pathname, '--pairs'], { encoding: 'utf8' }));
   const has = (fg, bg) => pairs.some(([a, b]) => a === fg && b === bg);
-  for (const [fg, bg] of [['danger-ink', 'danger'], ['danger-ink', 'danger-hover'], ['double', 'bg-surface'], ['double', 'bg-canvas'], ['double', 'bg-raised']]) {
+  for (const [fg, bg] of [
+    ['danger-ink', 'danger'], ['danger-ink', 'danger-hover'],
+    ['danger-hover', 'bg-surface'], ['danger-hover', 'bg-canvas'], ['danger-hover', 'bg-raised'],
+    ['double', 'bg-surface'], ['double', 'bg-surface-2'], ['double', 'bg-canvas'], ['double', 'bg-raised'],
+  ]) {
     assert.ok(has(fg, bg), `check:contrast does not measure --${fg} on --${bg}`);
   }
 });
@@ -5283,7 +5298,8 @@ await it('the serif stack names Crimson Pro, then Gentium Book Plus, by family n
   // The variable of Crimson Pro carries a face with no unicode-range that would take the Greek: the names come first.
   assert.ok(at('var(--font-crimson-pro)') > at(`'${fontFamilies.greekSerif}'`), 'the variable of Crimson Pro stands before the companion');
   assert.ok(!stack.includes('var(--font-gentium-book-plus'), 'the stack reads the companion\'s variable, which a missing variable would break');
-  assert.deepEqual([...fontConfig.greekSerif.subsets], ['greek', 'greek-ext']);
+  // `subsets` only picks what is preloaded, and nothing is while preload is false.
+  assert.equal(fontConfig.greekSerif.preload, false, 'the companion is preloaded on every page');
   assert.deepEqual([...fontConfig.greekSerif.style], [...fontConfig.serif.style], 'the italics differ from Crimson Pro');
   assert.deepEqual([...fontConfig.greekSerif.weight], ['400', '700']);
   assert.equal(fontLicences[fontFamilies.greekSerif], 'OFL-1.1');

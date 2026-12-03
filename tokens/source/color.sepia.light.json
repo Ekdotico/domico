@@ -119,6 +119,14 @@
     "$value": "oklch(37.351% 0.0938 32.89)",
     "$type": "color"
   },
+  "danger-ink": {
+    "$value": "var(--accent-ink)",
+    "$type": "color"
+  },
+  "double": {
+    "$value": "oklch(50.832% 0.0296 63.21)",
+    "$type": "color"
+  },
   "danger-soft": {
     "$value": "oklch(89.921% 0.03 44.03)",
     "$type": "color"

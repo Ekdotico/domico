@@ -198,15 +198,19 @@ weight. Text that must be quieter than `--fg-3` is text that should be shorter.
 Always `1px`. The house treatment is a hairline, and a rule at 2px reads as a
 frame, which is a different visual claim.
 
-`--double` is the ink of a double rule: two hairlines, a gap apart, that frame
-a table or stand under a statement, a section heading or a dialog title. It is
-`--fg-3` in all eight palettes, the nearest text tone to the 72% foreground the
-prototype mixes, and it is a token of its own so that the rule can change
-without the text changing. It is not a divider: where a line only separates,
-use a rule above, and `--rule-strong` is too light to frame anything. It owes
-3:1 on `--bg-surface`, `--bg-canvas` and `--bg-raised`, and `check:contrast`
-measures it on all three. Nothing draws a double rule yet; the component that
-does comes in a later release.
+`--double` is the ink of a double rule: a 2px rule over a hairline 4px below it,
+which frames a table or stands under a statement, a section heading or a dialog
+title. It is the text colour at 72% over `--bg-surface`, made opaque and written
+out per palette, because a transparent colour has no single contrast and Domico
+rule 2 says never to differentiate by transparency. It is exact on `--bg-surface`
+and a close match on `--bg-canvas` and `--bg-raised`, and it is a token of its
+own so that the rule can change without the text changing. It is not a divider:
+where a line only separates, use a rule above, and `--rule-strong` is too light
+to frame anything. It owes 3:1 on `--bg-surface`, `--bg-surface-2`, `--bg-canvas`
+and `--bg-raised`, and `check:contrast` measures it on all four. Nothing draws a
+double rule yet; the component that does comes in a later release, and the 2px
+line over a hairline is that release's to set against the rule above that a rule
+is always `1px`.
 
 `--rule-control` is the one rule that is not a hairline in contrast, only in
 width. A divider may sit at 1.6:1; the visible edge of a text field or a button
@@ -315,19 +319,22 @@ with its own `-soft` as the fill behind it.
 A filled danger control, a ground where the other states have a wash, takes two
 more tokens.
 
-| Token            | Role                                                         |
-| ---------------- | ------------------------------------------------------------ |
-| `--danger-hover` | The fill of a filled danger control while it is hovered.     |
-| `--danger-ink`   | The label and icon on `--danger` and on `--danger-hover`.    |
+| Token            | Role                                                                            |
+| ---------------- | ------------------------------------------------------------------------------- |
+| `--danger-hover` | The fill of a filled danger control while it is hovered, and the fill and line of an outlined one while it is pressed. |
+| `--danger-ink`   | The label and icon on `--danger` and on `--danger-hover`.                       |
 
 `--danger-hover` is `--danger` mixed 18% toward black in a light mode and 18%
 toward white in a dark one, so the control darkens on light grounds and lightens
 on dark ones, and is written out per palette in OKLCH. `--danger-ink` is
 `--accent-ink`, the ink Domico holds on a filled ground in each mode: white in a
-light mode, a dark ink in a dark one. `check:contrast` holds the ink at 4.5:1 on
-both fills and the hover at 3:1 against `--bg-surface` and `--bg-raised`. The
-control that uses them comes in a later release. Do not use either for a state
-wash or a boundary: a wash is `--danger-soft`, and a boundary is `--danger`.
+light mode, a dark ink in a dark one. The prototype uses `--bg-canvas` for it in
+a dark mode, which is slightly different; which is right is the owner's to
+decide. Both are declared in all eight palette files, as the other aliases are.
+`check:contrast` holds the ink at 4.5:1 on both fills and the hover at 3:1
+against `--bg-surface`, `--bg-canvas` and `--bg-raised`. The control that uses
+them comes in a later release. Do not use either for a state wash or a boundary:
+a wash is `--danger-soft`, and a boundary is `--danger`.
 
 **When not to.** Do not colour a whole row or card in a state value; the house
 treatment for a toned surface is a full hairline in the type's hue over the
@@ -639,8 +646,9 @@ companion answers what it lacks, Greek above all. An application that sets a
 writer's text loads it (`--font-gentium-book-plus`, see the README and
 `src/fonts`). A Greek phrase inside a document in another language then takes
 one known face, in the serif's own weight and italic, instead of whatever each
-operating system substitutes. Four facts to carry with it, each measured in
-Next 16.4.6 with webpack and with Turbopack, built and in development:
+operating system substitutes. Five facts to carry with it; the first three
+were measured in Next 16.4.6 with webpack and with Turbopack, built and in
+development:
 
 - **It stands after Crimson Pro, never before.** `next/font` declares every
   subset of a family, Latin included, each with its `unicode-range`; the
@@ -662,9 +670,18 @@ Next 16.4.6 with webpack and with Turbopack, built and in development:
   development output give the plain names, `Crimson Pro` and `Gentium Book Plus`.
   A version of `next/font` that hashed them would send the Greek back to the
   system fallback, as before.
-- **It has two weights, 400 and 700.** A heading at `--fw-semi` takes the 700.
-  Its size beside Crimson Pro's has not been measured on a specimen, so no
-  `size-adjust` and no fit factor is set for it yet.
+- **It has two weights, 400 and 700.** Crimson Pro is variable and draws 500
+  and 600 as asked; the companion does not. A run at `--fw-medium` that holds
+  Greek draws the Greek in the 400, a step lighter than the Latin beside it,
+  and a heading at `--fw-semi` draws it in the 700, a step heavier. The
+  prototype loads the same two weights and does the same. Its size beside
+  Crimson Pro's has not been measured on a specimen, so no `size-adjust` and no
+  fit factor is set for it yet.
+
+The package does not limit the companion to a writer's text. Every rule that
+sets `--font-serif` takes it for Greek, headings included, in an application
+that loads it, so the application keeps the exception to a writer's text by
+where it loads the companion and by what it sets in the serif.
 
 Domico's own components keep what this section describes: `PageHeading` and
 `EditableTitle` set a Greek run in the sans at `--serif-fit`, and a `lang="el"`
@@ -757,39 +774,50 @@ for the one surface that is a document.
 
 ### Writing sizes
 
-Four tokens for the surface where a person writes or reads a document: the
+Five tokens for the surface where a person writes or reads a document: the
 editor and the reader view. They are the second sanctioned interpolation, and
 they are fluid for the same reason the first three are, written in `rem` so a
 reader's browser text size and `--scale` both apply.
 
-| Token             | Value                                                    | At 375px | At 1000px | At 1440px |
-| ----------------- | -------------------------------------------------------- | -------- | --------- | --------- |
-| `--fs-writing`    | `clamp(1.1875rem, 1rem + 0.45vw, 1.3125rem)`             | 19px     | 20.5px    | 21px      |
-| `--fs-writing-h1` | `clamp(var(--fs-2xl), 1.45rem + 1.2vw, var(--fs-3xl))`   | 30px     | 35.2px    | 38px      |
-| `--fs-writing-h2` | `clamp(var(--fs-xl), 1.25rem + 1vw, var(--fs-2xl))`      | 24px     | 30px      | 30px      |
-| `--fs-writing-h3` | `clamp(var(--fs-lg), 0.875rem + 0.9vw, var(--fs-xl))`    | 20px     | 23px      | 24px      |
+| Token              | Value                                                      | At 375px | At 1000px | At 1440px |
+| ------------------ | ---------------------------------------------------------- | -------- | --------- | --------- |
+| `--fs-writing`       | `clamp(1.1875rem, 1rem + 0.45vw, 1.3125rem)`             | 19px     | 20.5px    | 21px      |
+| `--fs-writing-title` | `clamp(2.25rem, 1.6rem + 2.4vw, 3.25rem)`                | 36px     | 49.6px    | 52px      |
+| `--fs-writing-h1`    | `clamp(1.75rem, 1.45rem + 1.2vw, var(--fs-3xl))`         | 28px     | 35.2px    | 38px      |
+| `--fs-writing-h2`    | `clamp(var(--fs-xl), 1.25rem + 1vw, var(--fs-2xl))`      | 24px     | 30px      | 30px      |
+| `--fs-writing-h3`    | `calc(var(--fs-writing) * 1.1)`                          | 20.9px   | 22.55px   | 23.1px    |
 
 `--fs-writing` is the running text of a document: 19px up to a window 670px
 wide, growing to 21px at 1110px and holding there. It is larger than
 `--fs-md`, the 17px that every other long-form text keeps, which the owner's
 decision of 13 November 2026 set. On 3 December 2026 the owner amended that for
 the writing surface alone, so a document reads at the size it was designed at
-and the Docs and the sites do not move. The three heading tokens belong with
-it: level 1 at 30px to 38px, level 2 at 24px to 30px, level 3 at 20px to 24px.
-Each end is a step of the scale, and only the slope in the middle is a literal.
+and the Docs and the sites do not move. `--fs-writing-title` is the size of the
+one heading that names a document, above its text, and `--fs-writing-h1` to
+`--fs-writing-h3` are the headings inside it.
 
-The prototype has them a little differently, and each difference is the nearest
-step. Level 1 is 28px to 38px there, so its floor moves up to `--fs-2xl`.
-Level 2 is 24px to 30px, which are already `--fs-xl` and `--fs-2xl`. Level 3
-is 1.1 times the text, 20.9px to 23.1px, so its ends move to `--fs-lg` and
-`--fs-xl` and its slope is set so that it reaches them at the same window
-widths as the text, 670px and 1110px.
+**The headings are the prototype's values, not steps of the scale.** The owner's
+answer to the decision on off-scale type, on 3 December 2026, was that the
+heading sizes follow the writing size, and the prototype's headings grow with
+it. So the title and level 1 have literal floors (36px and 28px, which no step
+of the scale is), level 2's two ends happen to be `--fs-xl` and `--fs-2xl`, and
+level 3 is 1.1 times the text and so has no fixed ends. The ceiling of level 1
+is `--fs-3xl`. This departs from the sentence under Fluid sizes, that each end of
+a fluid size is a step; the departure is the writing surface's alone.
 
-Unlike the three fluid sizes above, `--fs-writing` has limits that are lengths
-and not steps, because 19px and 21px are no step of the scale, and two more
-steps for them was not chosen. `scaleToken` gives such a limit
-the factor, as `calc(1.1875rem * var(--scale))`, so at `--scale: 1.5` the text
-is 28.5px to 31.5px, as the prototype's own scale takes it.
+Unlike the three fluid sizes above, the title and the text have limits that are
+lengths and not steps. `scaleToken` gives such a limit the factor, as
+`calc(1.1875rem * var(--scale))`, so at `--scale: 1.5` the text is 28.5px to
+31.5px. Level 3 takes the factor once, through `--fs-writing`, and not twice.
+
+**What is not carried from the prototype.** The prototype also grows its whole
+interface with the window above 1440px: its root is 100% at 1440px and 150% at
+2560px, so its text is 25.5px at 1920px and 31.5px at 2560px. These tokens do
+not follow the window that way, and `--scale` stays at its own value of 1
+unless an application sets it (see Interface scale). The 28.5px to 31.5px above
+is `--scale: 1.5`, not the prototype's window scale. Whether `--scale` should
+follow the window is not settled here. The prototype's reader setting for text
+size is not carried either.
 
 Pair `--fs-writing` with `--lh-prose` or a tighter step, as the stylesheet that
 applies it decides. These tokens only exist in this release: no rule of the

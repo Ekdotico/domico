@@ -116,9 +116,11 @@ reads as a larger word; `0.84em` puts its lowercase at the serif's height.
 heading's Greek can be wrapped, because the package renders the heading. A
 writer's paragraph cannot. `styles/editor.css` sets a block or a document marked
 `lang="el"` in the sans. A Greek phrase inside a document in another language
-used to go to the substituted face, a known gap. Since 0.52.0 `--font-serif`
-names Gentium Book Plus after Crimson Pro, so that phrase takes one known face in an application that loads it (owner's decision, 3 December 2026).
-Where the application does not, the gap is as it was, and is not compliance.
+used to go to the substituted face, a known gap. Now `--font-serif` names
+Gentium Book Plus after Crimson Pro, so that phrase takes one known face in an
+application that loads it (owner's decision, 3 December 2026). The package does
+not limit the companion to a writer's text; the application does, by where it
+loads it. Where it does not, the gap is as it was, and is not compliance.
 
 **A standalone asset is a second exception, in the other direction.** An SVG that
 ships as a file has no cascade to read a custom property from, so naming a family

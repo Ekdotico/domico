@@ -69,9 +69,9 @@
     "$description": "The running text of a document a person writes or reads in the editor and the reader view: 19px at 16px root up to a 670px window, 21px from 1110px, in rem so a reader's browser text size and --scale both apply. It is the one reading size above --fs-md, by the owner's decision of 3 December 2026, which amends the 17px of 13 November 2026 for the writing surface only. The Docs and the sites keep --fs-md. Not for interface text, and not for a page that is not a document the reader is writing or reading."
   },
   "fs-writing-h1": {
-    "$value": "clamp(var(--fs-2xl), 1.45rem + 1.2vw, var(--fs-3xl))",
+    "$value": "clamp(1.75rem, 1.45rem + 1.2vw, var(--fs-3xl))",
     "$type": "dimension",
-    "$description": "Heading level 1 of the writing surface, 30px to 38px. The prototype's 28px to 38px with its floor moved to the nearest step, --fs-2xl. Set it with --fs-writing in the same document."
+    "$description": "Heading level 1 of the writing surface, 28px to 38px: the prototype's range as it is. The floor is a literal, because no step of the scale is 28px; the ceiling is --fs-3xl. Taken as the prototype has it on the owner's answer to the type-scale decision (3 December 2026), which has the heading sizes follow the writing size and not snap. Set it with --fs-writing in the same document."
   },
   "fs-writing-h2": {
     "$value": "clamp(var(--fs-xl), 1.25rem + 1vw, var(--fs-2xl))",
@@ -79,9 +79,14 @@
     "$description": "Heading level 2 of the writing surface, 24px to 30px: the prototype's range, whose two ends are already --fs-xl and --fs-2xl."
   },
   "fs-writing-h3": {
-    "$value": "clamp(var(--fs-lg), 0.875rem + 0.9vw, var(--fs-xl))",
+    "$value": "calc(var(--fs-writing) * 1.1)",
     "$type": "dimension",
-    "$description": "Heading level 3 of the writing surface, 20px to 24px. The prototype sets it at 1.1 times the text, 20.9px to 23.1px; each end moves to the nearest step and the slope keeps the size reaching them at the window widths --fs-writing does (670px and 1110px)."
+    "$description": "Heading level 3 of the writing surface, 1.1 times --fs-writing: 20.9px to 23.1px, the prototype's own definition. It follows the text, and so follows --scale, which --fs-writing already carries, and is not a step of the scale. Taken as the prototype has it on the owner's answer to the type-scale decision (3 December 2026)."
+  },
+  "fs-writing-title": {
+    "$value": "clamp(2.25rem, 1.6rem + 2.4vw, 3.25rem)",
+    "$type": "dimension",
+    "$description": "The title of a document, set above its text: 36px up to a 430px window, 52px from 1100px, in rem so a reader's browser text size and --scale both apply. The prototype's own size for it, taken as it is on the owner's answer to the type-scale decision (3 December 2026), which has the heading sizes follow the writing size. Not a site's title (--fs-title) or a page's display heading (--fs-display): it is for the one heading that names a document."
   },
   "lh-tight": {
     "$value": "1.12",

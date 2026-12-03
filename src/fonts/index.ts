@@ -130,8 +130,8 @@ export const fontConfig = {
    * `unicode-range`, so Gentium Book Plus can answer Latin too, and the stack
    * keeps it after Crimson Pro for that reason. `preload: false` because most
    * pages carry no Greek, and the files then load when Greek first appears.
-   * The family is not variable: it ships 400 and 700, so a heading at
-   * `--fw-semi` takes the 700. The italic is requested for the reason the
+   * The family is not variable: it ships 400 and 700, so a run at `--fw-medium`
+   * draws its Greek in the 400 and a heading at `--fw-semi` in the 700. The italic is requested for the reason the
    * serif's is.
    */
   greekSerif: {

@@ -65,8 +65,9 @@ Type that grows with the viewport takes a fluid token: `--fs-display` for a
 page's display heading (a marketing hero's title) and `--fs-lede` for the
 paragraph under it, and `--fs-title` for a site's name on its title page. The
 text of a document a person writes or reads, in the editor and the reader view,
-takes `--fs-writing` and its three heading sizes, `--fs-writing-h1` to
-`--fs-writing-h3`; every other long-form text stays at `--fs-md`.
+takes `--fs-writing`, its title size `--fs-writing-title` and its three heading
+sizes, `--fs-writing-h1` to `--fs-writing-h3`; every other long-form text stays
+at `--fs-md`.
 Never write a `clamp()` for a font size in an application. A size the tokens
 above do not cover is a new fluid token, proposed under rule 4.
 
@@ -114,13 +115,14 @@ subset, so Greek set in the serif does not fail loudly — it falls through to
 whatever the operating system substitutes, which is a different face on macOS,
 Windows, and Linux. Use `--font-sans`; Commissioner ships Greek, as does Fira
 Code. This binds Greek in prose, in headings, and in any product-name
-derivation. It is not licence to mix roles elsewhere. One exception, from 0.52.0
-and by the owner's decision of 3 December 2026: `--font-serif` names Gentium Book
-Plus after Crimson Pro, for Greek. An application that sets a writer's text loads it
+derivation. It is not licence to mix roles elsewhere. One exception, by the
+owner's decision of 3 December 2026: `--font-serif` names Gentium Book Plus
+after Crimson Pro, for Greek. An application that sets a writer's text loads it
 (README, "Consuming the package"), and Greek in that text then comes from the
-serif in one known face. Everything else in this rule stands, the sans route for
-headings and interface included, and where the companion is not loaded the rule
-is as it was.
+serif in one known face. The package does not limit it to a writer's text: the
+application does, by where it loads the companion and what it sets in the
+serif. Everything else in this rule stands, the sans route for headings and
+interface included, and where the companion is not loaded the rule is as it was.
 
 **Reduced motion is a flat `transition: none` prohibition, not a `0.01ms`
 duration ceiling.** The ceiling is the common idiom and it is wrong here: it

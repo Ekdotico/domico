@@ -600,3 +600,396 @@ export function SettingsIcon(props: IconProps) {
     </Icon>
   );
 }
+
+// --- The table toolbar ------------------------------------------------------
+// Thirteen glyphs for the table toolbar and its menu, one for each action a
+// writer takes on a table: rows and columns, cells, and borders. Each is the
+// only content of an icon-only control, which names it.
+
+export function RowInsertTopIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 18v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1" />
+      <path d="M12 9v-4" />
+      <path d="M10 7l4 0" />
+    </Icon>
+  );
+}
+
+export function RowInsertBottomIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20 6v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1" />
+      <path d="M12 15l0 4" />
+      <path d="M14 17l-4 0" />
+    </Icon>
+  );
+}
+
+export function ColumnInsertLeftIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1" />
+      <path d="M5 12l4 0" />
+      <path d="M7 10l0 4" />
+    </Icon>
+  );
+}
+
+export function ColumnInsertRightIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1" />
+      <path d="M15 12l4 0" />
+      <path d="M17 10l0 4" />
+    </Icon>
+  );
+}
+
+export function RowRemoveIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20 6v4a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1" />
+      <path d="M10 16l4 4" />
+      <path d="M10 20l4 -4" />
+    </Icon>
+  );
+}
+
+export function ColumnRemoveIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1" />
+      <path d="M16 10l4 4" />
+      <path d="M16 14l4 -4" />
+    </Icon>
+  );
+}
+
+export function CellsMergeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 7h5l3.5 5h9.5" />
+      <path d="M3 17h5l3.495 -5" />
+      <path d="M18 15l3 -3l-3 -3" />
+    </Icon>
+  );
+}
+
+export function CellsSplitIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M21 17h-8l-3.5 -5h-6.5" />
+      <path d="M21 7h-8l-3.495 5" />
+      <path d="M18 10l3 -3l-3 -3" />
+      <path d="M18 20l3 -3l-3 -3" />
+    </Icon>
+  );
+}
+
+export function HeaderRowIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+      <path d="M4 9l16 0" />
+    </Icon>
+  );
+}
+
+export function BorderAllIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+      <path d="M4 12l16 0" />
+      <path d="M12 4l0 16" />
+    </Icon>
+  );
+}
+
+export function BorderOuterIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+      <path d="M12 8l0 .01" />
+      <path d="M8 12l0 .01" />
+      <path d="M12 12l0 .01" />
+      <path d="M16 12l0 .01" />
+      <path d="M12 16l0 .01" />
+    </Icon>
+  );
+}
+
+export function BorderNoneIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 4l0 .01" />
+      <path d="M8 4l0 .01" />
+      <path d="M12 4l0 .01" />
+      <path d="M16 4l0 .01" />
+      <path d="M20 4l0 .01" />
+      <path d="M4 8l0 .01" />
+      <path d="M12 8l0 .01" />
+      <path d="M20 8l0 .01" />
+      <path d="M4 12l0 .01" />
+      <path d="M8 12l0 .01" />
+      <path d="M12 12l0 .01" />
+      <path d="M16 12l0 .01" />
+      <path d="M20 12l0 .01" />
+      <path d="M4 16l0 .01" />
+      <path d="M12 16l0 .01" />
+      <path d="M20 16l0 .01" />
+      <path d="M4 20l0 .01" />
+      <path d="M8 20l0 .01" />
+      <path d="M12 20l0 .01" />
+      <path d="M16 20l0 .01" />
+      <path d="M20 20l0 .01" />
+    </Icon>
+  );
+}
+
+export function RotateCcwIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M15 4.55a8 8 0 0 0 -6 14.9m0 -4.45v5h-5" />
+      <path d="M18.37 7.16l0 .01" />
+      <path d="M13 19.94l0 .01" />
+      <path d="M16.84 18.37l0 .01" />
+      <path d="M19.37 15.1l0 .01" />
+      <path d="M19.94 11l0 .01" />
+    </Icon>
+  );
+}
+
+// --- Text layout and the editor's other controls --------------------------------
+// The four alignments and the indent controls, the two block rows that had no
+// glyph, the contents list, the confirmation tick, and the two states of a
+// side panel.
+
+export function AlignLeftIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6l16 0" />
+      <path d="M4 12l10 0" />
+      <path d="M4 18l14 0" />
+    </Icon>
+  );
+}
+
+export function AlignCenterIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6l16 0" />
+      <path d="M8 12l8 0" />
+      <path d="M6 18l12 0" />
+    </Icon>
+  );
+}
+
+export function AlignRightIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6l16 0" />
+      <path d="M10 12l10 0" />
+      <path d="M6 18l14 0" />
+    </Icon>
+  );
+}
+
+export function AlignJustifyIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6l16 0" />
+      <path d="M4 12l16 0" />
+      <path d="M4 18l12 0" />
+    </Icon>
+  );
+}
+
+export function IndentDecreaseIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20 6l-7 0" />
+      <path d="M20 12l-9 0" />
+      <path d="M20 18l-7 0" />
+      <path d="M8 8l-4 4l4 4" />
+    </Icon>
+  );
+}
+
+export function IndentIncreaseIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20 6l-11 0" />
+      <path d="M20 12l-7 0" />
+      <path d="M20 18l-11 0" />
+      <path d="M4 8l4 4l-4 4" />
+    </Icon>
+  );
+}
+
+export function TextWrapIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6l16 0" />
+      <path d="M4 18l5 0" />
+      <path d="M4 12h13a3 3 0 0 1 0 6h-4l2 -2m0 4l-2 -2" />
+    </Icon>
+  );
+}
+
+export function BanIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+      <path d="M5.7 5.7l12.6 12.6" />
+    </Icon>
+  );
+}
+
+export function AsteriskIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 12l8 -4.5" />
+      <path d="M12 12v9" />
+      <path d="M12 12l-8 -4.5" />
+      <path d="M12 12l8 4.5" />
+      <path d="M12 3v9" />
+      <path d="M12 12l-8 4.5" />
+    </Icon>
+  );
+}
+
+export function SeparatorHorizontalIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 12l16 0" />
+      <path d="M8 8l4 -4l4 4" />
+      <path d="M16 16l-4 4l-4 -4" />
+    </Icon>
+  );
+}
+
+export function TableOfContentsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 6h11" />
+      <path d="M12 12h8" />
+      <path d="M15 18h5" />
+      <path d="M5 6v.01" />
+      <path d="M8 12v.01" />
+      <path d="M11 18v.01" />
+    </Icon>
+  );
+}
+
+export function CheckIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12l5 5l10 -10" />
+    </Icon>
+  );
+}
+
+export function PanelRightCloseIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+      <path d="M15 4v16" />
+      <path d="M9 10l2 2l-2 2" />
+    </Icon>
+  );
+}
+
+export function PanelRightOpenIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+      <path d="M15 4v16" />
+      <path d="M10 10l-2 2l2 2" />
+    </Icon>
+  );
+}
+
+// --- Find and replace ------------------------------------------------------
+
+export function CaseSensitiveIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14 15.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0" />
+      <path d="M3 19v-10.5a3.5 3.5 0 0 1 7 0v10.5" />
+      <path d="M3 13h7" />
+      <path d="M21 12v7" />
+    </Icon>
+  );
+}
+
+export function RegexIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6.5 15a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0 -5" />
+      <path d="M17 7.875l3 -1.687" />
+      <path d="M17 7.875v3.375" />
+      <path d="M17 7.875l-3 -1.687" />
+      <path d="M17 7.875l3 1.688" />
+      <path d="M17 4.5v3.375" />
+      <path d="M17 7.875l-3 1.688" />
+    </Icon>
+  );
+}
+
+export function ReplaceIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 4a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
+      <path d="M15 16a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" />
+      <path d="M21 11v-3a2 2 0 0 0 -2 -2h-6l3 3m0 -6l-3 3" />
+      <path d="M3 13v3a2 2 0 0 0 2 2h6l-3 -3m0 6l3 -3" />
+    </Icon>
+  );
+}
+
+export function ChevronUpIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 15l6 -6l6 6" />
+    </Icon>
+  );
+}
+
+export function SlidersHorizontalIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+      <path d="M4 6l8 0" />
+      <path d="M16 6l4 0" />
+      <path d="M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+      <path d="M4 12l2 0" />
+      <path d="M10 12l10 0" />
+      <path d="M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+      <path d="M4 18l11 0" />
+      <path d="M19 18l1 0" />
+    </Icon>
+  );
+}
+
+// --- The top bar -------------------------------------------------------------
+
+export function FilesIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M15 3v4a1 1 0 0 0 1 1h4" />
+      <path d="M18 17h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h4l5 5v7a2 2 0 0 1 -2 2" />
+      <path d="M16 17v2a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2" />
+    </Icon>
+  );
+}
+
+export function LogOutIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2" />
+      <path d="M9 12h12l-3 -3" />
+      <path d="M18 15l3 -3" />
+    </Icon>
+  );
+}

@@ -5228,6 +5228,159 @@ await it('A heading with data-level looks as the tag of that level does', async 
   assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('font-size'), 'calc(var(--fs-writing) * var(--ekd-text-scale, 1))', 'a data-level on a list item took a heading size');
 });
 
+// The look of the document's blocks and the rules that are promises, held as the
+// stylesheet states them. jsdom computes no generated content and no media
+// query, so the notice, the forced-colours form and the scoping are held by the
+// rule's text, as the other rules here are; the heading look and the spacing
+// are held by computing the cascade. Each assertion was broken in turn and seen
+// to fail (the review of the pull request that added them).
+await it('The editor holds its heading look, its spacing, its link notice, its double rule, its sheet and its scoping', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = unscaleCss(readFileSync(new URL('../dist/styles/editor.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const blocks = (text) => {
+    const out = [];
+    for (let i = 0; i < text.length;) {
+      const open = text.indexOf('{', i);
+      if (open < 0) break;
+      let depth = 1;
+      let j = open + 1;
+      while (j < text.length && depth) {
+        if (text[j] === '{') depth++;
+        else if (text[j] === '}') depth--;
+        j++;
+      }
+      const prelude = text.slice(i, open).trim();
+      const body = text.slice(open + 1, j - 1);
+      out.push(prelude.startsWith('@') ? { prelude, body, inner: blocks(body) } : { prelude, body });
+      i = j;
+    }
+    return out;
+  };
+  const selectors = (prelude) => {
+    const out = [];
+    let depth = 0;
+    let from = 0;
+    for (let i = 0; i < prelude.length; i++) {
+      if (prelude[i] === '(' || prelude[i] === '[') depth++;
+      if (prelude[i] === ')' || prelude[i] === ']') depth--;
+      if (prelude[i] === ',' && depth === 0) { out.push(prelude.slice(from, i).trim()); from = i + 1; }
+    }
+    out.push(prelude.slice(from).trim());
+    return out;
+  };
+  const top = blocks(css).filter((b) => !b.inner);
+  const media = blocks(css).filter((b) => b.inner);
+  const ruleFor = (selector) => top.find((b) => selectors(b.prelude).includes(selector));
+  const declared = (rule, property) => rule?.body.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${property}:`))?.slice(property.length + 1).trim();
+  const at = (selector) => top.findIndex((b) => selectors(b.prelude).includes(selector));
+
+  // The headings: the look is frozen, so a later slice that edits this
+  // stylesheet cannot move it without this test saying so. jsdom resolves
+  // `em` against its own 16px, so 1.6em is 25.6px, 1.3em 20.8px, 0.5em 8px.
+  const look = (markup, id, property) => {
+    const win = new JSDOM(`<style>${css}</style><div class="ekd-editor">${markup}</div>`).window;
+    return win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(property);
+  };
+  const FROZEN = {
+    1: { leading: '1.15', tracking: 'var(--tr-tight)', style: 'normal', above: '25.6px' },
+    2: { leading: '1.2', tracking: 'var(--tr-normal)', style: 'normal', above: '20.8px' },
+    3: { leading: '1.3', tracking: 'var(--tr-normal)', style: 'italic', above: '20.8px' },
+  };
+  for (const level of [1, 2, 3]) {
+    const want = FROZEN[level];
+    for (const [form, markup] of [
+      ['tag', `<p>a</p><h${level} id="h">b</h${level}><p id="n">c</p>`],
+      ['level', `<p>a</p><h${level + 1} data-level="${level}" id="h">b</h${level + 1}><p id="n">c</p>`],
+    ]) {
+      assert.equal(look(markup, 'h', 'line-height'), want.leading, `the leading of a ${form} heading of level ${level} moved`);
+      assert.equal(look(markup, 'h', 'letter-spacing'), want.tracking, `the tracking of a ${form} heading of level ${level} moved`);
+      assert.equal(look(markup, 'h', 'font-style'), want.style, `level ${level} is not ${want.style} as a ${form} heading`);
+      assert.equal(look(markup, 'h', 'margin-block-start'), want.above, `the space above a ${form} heading of level ${level} moved`);
+      assert.equal(look(markup, 'n', 'margin-block-start'), '8px', `the space below a ${form} heading of level ${level} moved`);
+    }
+  }
+  // A code block stands 0.2em under a paragraph and keeps the heading's 0.5em
+  // under a heading, with a level or without.
+  // jsdom does not take `:where()` into its cascade, so this is held by the
+  // rule's text and its place: one class, after the flow rule and before the
+  // heading rules, which then win by order (measured in Chromium: 3.2px under
+  // a paragraph and 8px under a plain heading and under one with a level).
+  const code = at('.ekd-editor > :where(.ekd-code)');
+  assert.ok(code > at('.ekd-editor > * + *') && code < at('.ekd-editor > :where(h1, h2, h3) + *'), 'the code block spacing is not between the flow rule and the heading rules');
+  assert.ok(code < at('.ekd-editor > :where(h1, h2, h3, h4, h5, h6)[data-level] + *'), 'the code block spacing is after the heading rules, and would win over the 0.5em under a heading');
+  assert.equal(declared(top[code], 'margin-block'), '0.2em', 'a code block is not 0.2em from the text before it');
+  // A list or a quote is 0.7em (11.2px) from the block before it and after it,
+  // a heading's own space included, and `data-after` still wins over it.
+  for (const tag of ['ul', 'ol', 'blockquote']) {
+    assert.equal(look(`<h3 data-level="2">a</h3><${tag} id="l"><li>x</li></${tag}>`, 'l', 'margin-block-start'), '11.2px', `a ${tag} is not 0.7em under a heading`);
+    assert.equal(look(`<${tag}><li>x</li></${tag}><h3 data-level="2" id="h">a</h3>`, 'h', 'margin-block-start'), '11.2px', `a heading is not 0.7em under a ${tag}`);
+    assert.equal(look(`<p data-after="none">a</p><${tag} id="l"><li>x</li></${tag}>`, 'l', 'margin-block-start'), '0px', `data-after no longer wins over the space before a ${tag}`);
+  }
+  const list = at('.ekd-editor.ekd-editor > * + :where(blockquote, ul, ol)');
+  assert.ok(list > at('.ekd-editor > :where(h1, h2, h3, h4, h5, h6)[data-level] + *'), 'the list and quote spacing is not written twice and after the heading rules');
+  assert.equal(declared(top[list], 'margin-block-start'), '0.7em');
+  assert.equal(declared(ruleFor('.ekd-editor.ekd-editor > :where(blockquote, ul, ol) + *'), 'margin-block-start'), '0.7em');
+
+  // The five layout attributes are named with an element, under .ekd-editor,
+  // and never alone: data-align and data-size already mean other things.
+  for (const b of top) {
+    for (const s of selectors(b.prelude)) {
+      if (/\[data-(align|spacing|after|indent|first-line)/.test(s)) {
+        assert.match(s, /^\.ekd-editor :where\((p|h1)[^)]*\)\[data-(align|spacing|after|indent|first-line)=/, `${s} names a layout attribute outside .ekd-editor or with no element`);
+      }
+    }
+  }
+
+  // The notice after a link that opens a new tab: present, drawn as .sr-only is
+  // and so not seen, only on a link under the editor, and not twice.
+  const notice = ruleFor('.ekd-editor :where(a)[target="_blank"]::after');
+  assert.ok(notice, 'a link that opens a new tab has no notice');
+  assert.match(declared(notice, 'content'), /^"[^"]*opens in a new tab[^"]*"$/, 'the notice does not say the link opens a new tab');
+  for (const [property, value] of [['position', 'absolute'], ['width', '1px'], ['height', '1px'], ['overflow', 'hidden'], ['clip', 'rect(0, 0, 0, 0)'], ['white-space', 'nowrap']]) {
+    assert.equal(declared(notice, property), value, `the notice is not hidden as .sr-only is hidden (${property})`);
+  }
+  const cancel = ruleFor('.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after');
+  assert.equal(declared(cancel, 'content'), 'none', 'a link with its own notice is told twice');
+  assert.ok(!selectors(notice.prelude).some((s) => s.includes(':has(')), 'the notice has :has() in its own selector, and a browser without it would draw no notice');
+  for (const b of top) {
+    for (const s of selectors(b.prelude)) {
+      if (s.includes('[target="_blank"]')) assert.ok(s.startsWith('.ekd-editor '), `${s} puts the notice on a link outside the editor`);
+    }
+  }
+
+  // The double rule: the ink is --double and not a rule, and under forced
+  // colours, where a gradient is not drawn, it is two borders.
+  const rule = ruleFor('.ekd-double-rule');
+  assert.ok(rule && rule.body.includes('var(--double)') && !rule.body.includes('--rule'), 'the double rule is not drawn in --double');
+  // Under the interface scale the lines stay 2px and 1px and the gap scales
+  // (half of --sp-1, which is 2px at the scale of 1), in the drawn form and in
+  // the forced-colours form, which has the same box.
+  assert.match(declared(rule, 'background'), /0 0 \/ 100% 2px no-repeat/, 'the double rule has no 2px line');
+  assert.match(declared(rule, 'background'), /0 calc\(2px \+ var\(--sp-1\) \/ 2\) \/ 100% 1px no-repeat/, 'the hairline of the double rule is not 1px, 2px of gap (scaled) below the line');
+  assert.equal(declared(rule, 'block-size'), 'calc(3px + var(--sp-1) / 2)', 'the double rule is not the two lines and the gap tall');
+  const forced = media.find((m) => m.prelude === '@media (forced-colors: active)')?.inner.find((b) => selectors(b.prelude).includes('.ekd-double-rule'));
+  assert.equal(declared(forced, 'background'), 'none', 'a gradient is left under forced colours');
+  assert.equal(declared(forced, 'border-block-start'), '2px solid CanvasText', 'the double rule has no 2px line under forced colours');
+  assert.equal(declared(forced, 'border-block-end'), '1px solid CanvasText', 'the double rule has no hairline under forced colours');
+
+  // The sheet is square and has no shadow, on the page's ground, one hairline round it.
+  const sheet = ruleFor('.ekd-sheet');
+  assert.equal(declared(sheet, 'border-radius'), '0', 'the sheet has a radius');
+  assert.equal(declared(sheet, 'box-shadow'), 'none', 'the sheet has a shadow');
+  assert.equal(declared(sheet, 'background'), 'var(--bg-surface)');
+  assert.equal(declared(sheet, 'border'), '1px solid var(--rule)');
+
+  // Greek in a document is the serif's, with the companion: no rule sets the
+  // sans on a language.
+  for (const b of top) {
+    for (const s of selectors(b.prelude)) {
+      if (/:lang\(el\)|\[lang[|~^$*]?=["']?el/.test(s)) {
+        assert.ok(!/font-family:\s*var\(--font-sans\)/.test(b.body), `${s} sets the sans on Greek in a document`);
+      }
+    }
+  }
+});
+
 // --- The writing sizes, the danger fill and the double rule, and the serif's Greek companion --------
 await it('the writing sizes are rem, and take the scale once: at both limits and in the middle, or through --fs-writing', async () => {
   const { readFileSync } = await import('node:fs');

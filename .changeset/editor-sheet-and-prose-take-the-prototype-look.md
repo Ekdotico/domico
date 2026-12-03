@@ -18,12 +18,21 @@ every site that draws a document with `.ekd-editor`.
   `lang="el"` in `--font-sans`. It does not now: Greek is drawn in the serif's
   stack, which names Gentium Book Plus after Crimson Pro. An application that
   draws a document and has not loaded Gentium Book Plus (README, "Consuming the
-  package") gets whatever serif the reader's system substitutes for Greek, and
-  must load it with this release.
+  package") has Greek drawn in Crimson Pro's fallback face (Times New Roman
+  where it is installed, otherwise the system's serif), and must load it with
+  this release.
 - Bold is `--fw-semi` and not `--fw-bold`. A code block is square with no border
-  and the mono at 0.8em. A quote stands in by 1em.
+  and the mono at 0.8em of the text around it, and it does not wrap. A quote
+  stands in by 1em.
 - Text is hyphenated, in old-style figures, and set with `text-wrap: pretty`.
-  Kerning stays off.
+  Kerning stays off. A paragraph with a very long run with no space in it takes
+  longer to lay out than before (the README gives the figures).
+- Smaller changes a reader may see: a list is indented 1.6em and not `--sp-6`;
+  the space inside a list item is 0.7em and not `--sp-1`; inline code has
+  em padding and a radius of `--radius-md`; underline and strikethrough are
+  1px; a tab in a code block is 4 wide; a heading stops below a sticky bar, by
+  `--topbar-h` and 32px (`scroll-margin`); the gap between two blocks is 0.7em
+  and no longer `--sp-4`.
 
 **New.**
 

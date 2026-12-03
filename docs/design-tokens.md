@@ -871,7 +871,7 @@ right line at the return sweep. Do not give a line height a unit.
 | `--tr-normal`  | `0`        | Body and interface text.                              |
 | `--tr-wide`    | `0.02em`   | Slight opening, for short emphasised strings.          |
 | `--tr-wider`   | `0.08em`   | Small caps and wide labels.                            |
-| `--tr-label`   | `0.12em`   | Uppercase micro-labels at `--fs-3xs` and `--fs-2xs`.  |
+| `--tr-label`   | `0.12em`   | Micro-labels at `--fs-3xs` and `--fs-2xs`, in the case they were written in. |
 | `--tr-widest`  | `0.18em`   | The widest step, for very short display strings.      |
 
 `--tr-label` is named for a role rather than a position on the scale, and

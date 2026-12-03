@@ -207,10 +207,17 @@ and a close match on `--bg-canvas` and `--bg-raised`, and it is a token of its
 own so that the rule can change without the text changing. It is not a divider:
 where a line only separates, use a rule above, and `--rule-strong` is too light
 to frame anything. It owes 3:1 on `--bg-surface`, `--bg-surface-2`, `--bg-canvas`
-and `--bg-raised`, and `check:contrast` measures it on all four. Nothing draws a
-double rule yet; the component that does comes in a later release, and the 2px
-line over a hairline is that release's to set against the rule above that a rule
-is always `1px`.
+and `--bg-raised`, and `check:contrast` measures it on all four.
+
+`.ekd-double-rule` (in `styles/editor.css`) draws it: an element of its own, an
+`hr` or an empty `div` with `aria-hidden`, 5px tall, with a line 2px thick and,
+4px below its top, a hairline. The 2px line is not an exception to the rule
+above that a rule is always `1px`: it is the other claim that sentence names, a
+frame, and it is drawn only as a frame, in `--double`, never in `--rule`. **It
+does not meet a hairline.** A double rule stands where a hairline would and
+replaces it: a block that is closed by one has no 1px rule beside it, and a
+divider between two parts stays a hairline. In forced colours the two lines are
+borders in the text colour.
 
 `--rule-control` is the one rule that is not a hairline in contrast, only in
 width. A divider may sit at 1.6:1; the visible edge of a text field or a button
@@ -636,8 +643,10 @@ letters round it, because the two faces differ in size at one font size.
 
 A document a person writes is the case this rule does not reach by wrapping.
 `styles/editor.css` sets a document in the reading serif, and a writer's text
-cannot be wrapped run by run. A document or a block marked `lang="el"` is set
-in the sans throughout, as it was.
+cannot be wrapped run by run. Greek in a document is therefore drawn in the
+serif's stack, with Gentium Book Plus for the Greek, whether the document is
+marked `lang="el"` or is in another language with a Greek phrase in it; the
+sans is no longer set on `lang="el"`.
 
 **The serif's Greek companion (owner's decision, 3 December 2026).**
 `--font-serif` names Gentium Book Plus after Crimson Pro, a fourth family that
@@ -820,10 +829,14 @@ follow the window is not settled here. The prototype's reader setting for text
 size is not part of these tokens: the inspector carries it (decision
 `v4-inspector`), through a factor the editor's rules apply to the writing sizes.
 
-Pair `--fs-writing` with `--lh-prose` or a tighter step, as the stylesheet that
-applies it decides. These tokens only exist in this release: no rule of the
-package uses them yet, and `.ekd-editor` still sets `--fs-md` until the release
-that applies them.
+`styles/editor.css` applies them: `.ekd-editor` sets `--fs-writing` at a
+leading of 1.55 and its headings take `--fs-writing-h1` to `-h3`, each multiplied
+by `--ekd-text-scale`, an optional property that is 1 unset and that an
+application sets for the reader's own text size. The title takes
+`--fs-writing-title` through `.ekd-document-title` and is not multiplied. The
+leading of the text is multiplied by `--ekd-leading-scale` in the same way.
+Neither is a token: a token is resolved at `:root` and cannot take a factor set
+below it, which is why the rules write the product.
 
 **When not to.** Not for interface text, and not for a page that is not a
 document a reader is writing or reading: the Docs, a marketing page and a form

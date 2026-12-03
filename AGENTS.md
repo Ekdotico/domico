@@ -81,7 +81,10 @@ package documents as an optional hook, which no palette defines and which has
 no value to shadow, is set as the README says: `--ekd-editor-placeholder-offset`
 on the editor, for a prompt that starts after a control, and
 `--ekd-margin-gutter` on an ancestor of the text column, for margin notes that
-stand in a gutter.
+stand in a gutter, `--ekd-text-scale` and `--ekd-leading-scale` on the editor or
+an ancestor, for the reader's own setting for the size and the leading of a
+document's text (each is 1 unset), and `--ekd-sheet-margin` on the sheet or an
+ancestor, for the room at its end edge where notes stand.
 
 **4 — Stop and recommend; do not improvise.** If a change cannot be made with
 the tokens that exist: stop, name the closest existing token, and recommend

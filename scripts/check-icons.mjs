@@ -15,7 +15,8 @@
  * `scripts/icon-sources.json` names each icon's source. A Tabler icon is
  * compared with `@tabler/icons`; an icon drawn for this set has no upstream to
  * compare with, so it must name what it was drawn from, and the list and the
- * module must agree, so no icon is added without its source.
+ * module must agree, so no icon is added without its source. Every icon, drawn
+ * or vendored, must be shape elements and nothing else inside `<Icon {...props}>`.
  *
  * Comparison is on geometry only. Stroke, size and viewBox live on the shared
  * `Icon` wrapper by design — the house weight is 1.5 against Tabler's 2 — so
@@ -74,6 +75,46 @@ function shapes(markup) {
   return out.filter((s) => s !== BOUNDS);
 }
 
+/**
+ * What an icon component may contain. Geometry is compared with Tabler only for
+ * a vendored icon, and a drawn one is compared with nothing, so the structure is
+ * the one thing held for all of them: `<Icon {...props}>` around shape elements,
+ * each carrying geometry attributes and nothing else. A `<g transform>` that
+ * mirrors a glyph, a `strokeWidth` that thickens one, an `<svg>` of its own or a
+ * `<text>` would otherwise pass, because the comparison above reads only `d`.
+ * `fill="currentColor"` is the one presentation attribute, and only on the icon
+ * that draws a filled shape.
+ */
+const SHAPES = new Set(['path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse']);
+const GEOMETRY = new Set(['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2', 'points']);
+const FILLED = new Set(['QuoteIcon']);
+const WRAPPED = /^export function \w+Icon\(props: IconProps\) \{\s*return \(\s*<Icon \{\.\.\.props\}>([\s\S]*)<\/Icon>\s*\);\s*\}$/;
+
+function structureProblem(name, text) {
+  const wrapped = WRAPPED.exec(text);
+  if (!wrapped) return 'is not `export function NameIcon(props: IconProps)` returning `<Icon {...props}>…</Icon>`. The wrapper sets the stroke, size and accessible name, so an icon draws nothing outside it.';
+  const inner = wrapped[1];
+  const tag = /<(\/?)([\w-]+)([^>]*?)(\/?)>/g;
+  let m;
+  while ((m = tag.exec(inner)) !== null) {
+    const [, closing, element, attrs, selfClosing] = m;
+    if (!SHAPES.has(element) || closing || !selfClosing) {
+      return `contains <${closing}${element}>. Only self-closing ${[...SHAPES].join(', ')} elements may sit inside \`Icon\`.`;
+    }
+    const refused = [];
+    const left = attrs.replace(/([\w-]+)="([^"]*)"/g, (whole, key, value) => {
+      if (GEOMETRY.has(key)) return '';
+      if (key === 'fill' && value === 'currentColor' && FILLED.has(name)) return '';
+      refused.push(whole);
+      return '';
+    });
+    if (refused.length > 0) return `has an attribute that is not geometry on <${element}>: ${refused.join(' ')}`;
+    if (left.trim() !== '') return `has an attribute on <${element}> that is not written as name="value": ${left.trim()}`;
+  }
+  if (inner.replace(tag, '').trim() !== '') return 'has text or an expression between its shapes.';
+  return null;
+}
+
 const source = readFileSync(ICONS, 'utf8');
 const failures = [];
 const seen = new Set();
@@ -89,6 +130,11 @@ while ((match = component.exec(source)) !== null) {
   seen.add(name);
   const ours = shapes(match[0]);
 
+  const structure = structureProblem(name, match[0]);
+  if (structure) {
+    failures.push(`${name} ${structure}`);
+    continue;
+  }
   if (!entry) {
     failures.push(`${name}: no entry in scripts/icon-sources.json. Name its Tabler icon, or what it was drawn from.`);
     continue;

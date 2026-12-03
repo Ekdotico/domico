@@ -113,7 +113,7 @@ structure, not house style.
 import '@ekdotico/domico/tokens.css';
 import '@ekdotico/domico/styles.css';
 
-import { Crimson_Pro, Commissioner, Fira_Code } from 'next/font/google';
+import { Crimson_Pro, Gentium_Book_Plus, Commissioner, Fira_Code } from 'next/font/google';
 import { themeInitScript } from '@ekdotico/domico/theme';
 
 // next/font accepts only literal options, so these restate `fontConfig` from
@@ -121,6 +121,14 @@ import { themeInitScript } from '@ekdotico/domico/theme';
 const serif = Crimson_Pro({
   subsets: ['latin'], display: 'swap',
   variable: '--font-crimson-pro', style: ['normal', 'italic'],
+});
+// Greek only, and first in `--font-serif`: no `latin` subset, so no Latin glyph
+// changes, and `preload: false`, so it loads when Greek appears. Load it where a
+// writer's text is set; the other sites can leave it out.
+const greekSerif = Gentium_Book_Plus({
+  subsets: ['greek', 'greek-ext'], display: 'swap', preload: false,
+  weight: ['400', '700'], style: ['normal', 'italic'],
+  variable: '--font-gentium-book-plus',
 });
 const sans = Commissioner({
   subsets: ['latin'], display: 'swap', variable: '--font-commissioner',
@@ -134,7 +142,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-theme="parchment"
-      className={`${serif.variable} ${sans.variable} ${mono.variable}`}
+      className={`${serif.variable} ${greekSerif.variable} ${sans.variable} ${mono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />
@@ -2788,7 +2796,11 @@ reason.
 ### Typography
 
 The three families are Crimson Pro, Commissioner, and Fira Code, wired through
-the `--font-serif`, `--font-sans`, and `--font-mono` tokens.
+the `--font-serif`, `--font-sans`, and `--font-mono` tokens. A fourth family,
+Gentium Book Plus, is the serif's Greek companion and not a fourth role: it is
+loaded for Greek glyphs only (see the layout example above) and stands first in
+`--font-serif`, so Crimson Pro, which has no Greek, no longer leaves it to the
+operating system.
 
 Reference the token, never the family. This applies to prose rules as much as
 to stylesheets: the Expression Guidelines rule requiring a monospace face for

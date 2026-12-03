@@ -6,11 +6,12 @@ licence each of them chose. Nothing in [LICENSE](./LICENSE) changes those terms.
 
 ## Typefaces
 
-Crimson Pro, Commissioner, and Fira Code are each licensed under the SIL Open
-Font License, version 1.1.
+Crimson Pro, Gentium Book Plus, Commissioner, and Fira Code are each licensed
+under the SIL Open Font License, version 1.1. Gentium Book Plus is the serif's
+companion for Greek only, loaded with its Greek subsets and none for Latin.
 
 This package ships **loading configuration, not font files**: `src/fonts/`
-names the three families and their Google Fonts sources, and an application
+names the four families and their Google Fonts sources, and an application
 fetches the files itself at build time. No font file is in the published
 tarball, so there is no copy of the Open Font License to carry beside one. An
 application that serves the fonts takes on that licence's notice requirement

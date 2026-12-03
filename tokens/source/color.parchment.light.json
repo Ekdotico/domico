@@ -115,6 +115,21 @@
     "$value": "oklch(45.843% 0.111 22.46)",
     "$type": "color"
   },
+  "danger-hover": {
+    "$value": "oklch(37.591% 0.091 22.46)",
+    "$type": "color",
+    "$description": "The hover of a filled danger control: --danger mixed 18% toward black in a light mode and 18% toward white in a dark one, in OKLCH, written out per palette as the other colours are. Ink on it is --danger-ink."
+  },
+  "danger-ink": {
+    "$value": "var(--accent-ink)",
+    "$type": "color",
+    "$description": "Text and icon on a filled --danger control, and on --danger-hover. It is --accent-ink, the ink Domico already holds on a filled ground in each palette and mode (white in a light mode, a dark ink in a dark one), so it needs no value of its own and holds 5.25:1 or more on both."
+  },
+  "double": {
+    "$value": "var(--fg-3)",
+    "$type": "color",
+    "$description": "The ink of a double rule, the pair of hairlines that frames a table or sits under a statement or a dialog title. It is --fg-3, the nearest of the text tones to a foreground drawn at 72% over the surface (5.1:1 to 6.5:1 on --bg-surface across the eight palettes). It is a token of its own so that the rule can change without the text changing. --rule-strong is not a substitute: it is a divider and nearly disappears as a frame. A graphical object, so it owes 3:1 on --bg-surface, --bg-canvas and --bg-raised, and is measured there."
+  },
   "danger-soft": {
     "$value": "oklch(91.509% 0.0198 17.52)",
     "$type": "color"

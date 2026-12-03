@@ -5231,4 +5231,64 @@ await it('A heading with data-level looks as the tag of that level always did', 
   assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('font-size'), 'var(--fs-md)', 'a data-level on a list item took a heading size');
 });
 
+// --- The writing sizes, the danger fill and the double rule, and the serif's Greek companion --------
+await it('the writing sizes are rem, take the scale at both limits, and stand on the scale where they can', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../tokens/generated/tokens.css', import.meta.url), 'utf8');
+  const value = (name) => css.match(new RegExp(`--${name}: ([^;]+);`))?.[1];
+  // The text: 19px to 21px at a 16px root, both limits and the middle term in rem, each with the factor.
+  assert.equal(unscaleCss(value('fs-writing')), 'clamp(1.1875rem, 1rem + 0.45vw, 1.3125rem)');
+  assert.equal(
+    value('fs-writing'),
+    'clamp(calc(1.1875rem * var(--scale)), calc((1rem + 0.45vw) * var(--scale)), calc(1.3125rem * var(--scale)))',
+  );
+  assert.ok(!/\bpx\b/.test(value('fs-writing')), 'a px length in the writing size ignores the reader\'s text size');
+  // The headings: both limits are steps of the scale, as references.
+  assert.equal(unscaleCss(value('fs-writing-h1')), 'clamp(var(--fs-2xl), 1.45rem + 1.2vw, var(--fs-3xl))');
+  assert.equal(unscaleCss(value('fs-writing-h2')), 'clamp(var(--fs-xl), 1.25rem + 1vw, var(--fs-2xl))');
+  assert.equal(unscaleCss(value('fs-writing-h3')), 'clamp(var(--fs-lg), 0.875rem + 0.9vw, var(--fs-xl))');
+  // Nothing applies them yet, and the 17px of every other long-form text is as it was.
+  assert.equal(unscaleCss(value('fs-md')), '1.0625rem');
+});
+
+await it('--danger-hover is written in all eight palettes, and --danger-ink and --double are aliases of tokens that are', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const theme of ['parchment', 'library', 'sepia', 'mono']) {
+    for (const mode of ['light', 'dark']) {
+      const source = JSON.parse(readFileSync(new URL(`../tokens/source/color.${theme}.${mode}.json`, import.meta.url), 'utf8'));
+      assert.match(source['danger-hover']?.$value ?? '', /^oklch\(/, `${theme}/${mode} has no --danger-hover`);
+    }
+  }
+  const base = JSON.parse(readFileSync(new URL('../tokens/source/color.parchment.light.json', import.meta.url), 'utf8'));
+  assert.equal(base['danger-ink'].$value, 'var(--accent-ink)');
+  assert.equal(base.double.$value, 'var(--fg-3)');
+  // Held by check:contrast, which this reads back rather than restating.
+  const { execFileSync } = await import('node:child_process');
+  const pairs = JSON.parse(execFileSync('node', [new URL('./check-contrast.mjs', import.meta.url).pathname, '--pairs'], { encoding: 'utf8' }));
+  const has = (fg, bg) => pairs.some(([a, b]) => a === fg && b === bg);
+  for (const [fg, bg] of [['danger-ink', 'danger'], ['danger-ink', 'danger-hover'], ['double', 'bg-surface'], ['double', 'bg-canvas'], ['double', 'bg-raised']]) {
+    assert.ok(has(fg, bg), `check:contrast does not measure --${fg} on --${bg}`);
+  }
+});
+
+await it('the serif stack names Gentium Book Plus before Crimson Pro, and its faces are Greek only', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { fontConfig, fontVariables, fontLicences, fontFamilies } = await import('../dist/src/fonts/index.js');
+  const css = readFileSync(new URL('../tokens/generated/tokens.css', import.meta.url), 'utf8');
+  const stack = css.match(/--font-serif:\s*([^;]+);/)[1];
+  const gentium = stack.indexOf(`var(${fontVariables.greekSerif}`);
+  const crimson = stack.indexOf('var(--font-crimson-pro)');
+  assert.ok(gentium === 0 && crimson > gentium, 'Gentium Book Plus does not stand first in --font-serif');
+  // Without the variable, the first entry is Crimson Pro and the stack is what it was.
+  assert.ok(stack.startsWith(`var(${fontVariables.greekSerif}, var(--font-crimson-pro))`), 'an application without the variable loses the serif');
+  // The loader emits one @font-face per subset, each with that subset's unicode-range.
+  assert.deepEqual([...fontConfig.greekSerif.subsets], ['greek', 'greek-ext']);
+  assert.ok(!fontConfig.greekSerif.subsets.includes('latin'), 'a latin subset would stand first for Latin');
+  assert.deepEqual([...fontConfig.greekSerif.style], [...fontConfig.serif.style], 'the italics differ from Crimson Pro');
+  assert.deepEqual([...fontConfig.greekSerif.weight], ['400', '700']);
+  assert.equal(fontLicences[fontFamilies.greekSerif], 'OFL-1.1');
+  const notices = readFileSync(new URL('../THIRD-PARTY-NOTICES.md', import.meta.url), 'utf8');
+  assert.ok(notices.includes(fontFamilies.greekSerif), 'THIRD-PARTY-NOTICES.md does not name the companion');
+});
+
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

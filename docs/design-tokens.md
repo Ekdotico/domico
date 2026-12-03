@@ -198,6 +198,16 @@ weight. Text that must be quieter than `--fg-3` is text that should be shorter.
 Always `1px`. The house treatment is a hairline, and a rule at 2px reads as a
 frame, which is a different visual claim.
 
+`--double` is the ink of a double rule: two hairlines, a gap apart, that frame
+a table or stand under a statement, a section heading or a dialog title. It is
+`--fg-3` in all eight palettes, the nearest text tone to the 72% foreground the
+prototype mixes, and it is a token of its own so that the rule can change
+without the text changing. It is not a divider: where a line only separates,
+use a rule above, and `--rule-strong` is too light to frame anything. It owes
+3:1 on `--bg-surface`, `--bg-canvas` and `--bg-raised`, and `check:contrast`
+measures it on all three. Nothing draws a double rule yet; the component that
+does comes in a later release.
+
 `--rule-control` is the one rule that is not a hairline in contrast, only in
 width. A divider may sit at 1.6:1; the visible edge of a text field or a button
 may not (WCAG 2.2 SC 1.4.11 asks 3:1), and the three hairlines measure 1.6:1
@@ -301,6 +311,23 @@ against `--bg-canvas` in all eight palettes.
 
 The `-soft` value is a ground, not an ink. Pair the solid token as text or icon
 with its own `-soft` as the fill behind it.
+
+A filled danger control, a ground where the other states have a wash, takes two
+more tokens.
+
+| Token            | Role                                                         |
+| ---------------- | ------------------------------------------------------------ |
+| `--danger-hover` | The fill of a filled danger control while it is hovered.     |
+| `--danger-ink`   | The label and icon on `--danger` and on `--danger-hover`.    |
+
+`--danger-hover` is `--danger` mixed 18% toward black in a light mode and 18%
+toward white in a dark one, so the control darkens on light grounds and lightens
+on dark ones, and is written out per palette in OKLCH. `--danger-ink` is
+`--accent-ink`, the ink Domico holds on a filled ground in each mode: white in a
+light mode, a dark ink in a dark one. `check:contrast` holds the ink at 4.5:1 on
+both fills and the hover at 3:1 against `--bg-surface` and `--bg-raised`. The
+control that uses them comes in a later release. Do not use either for a state
+wash or a boundary: a wash is `--danger-soft`, and a boundary is `--danger`.
 
 **When not to.** Do not colour a whole row or card in a state value; the house
 treatment for a toned surface is a full hairline in the type's hue over the
@@ -562,7 +589,7 @@ canonical `--overlay-scrim` is what makes every full-screen overlay match.
 
 | Token          | Family        | Role                                                        |
 | -------------- | ------------- | ----------------------------------------------------------- |
-| `--font-serif` | Crimson Pro   | Display and reading: page titles, headings, blockquotes, prose. |
+| `--font-serif` | Crimson Pro, with Gentium Book Plus for Greek | Display and reading: page titles, headings, blockquotes, prose. |
 | `--font-sans`  | Commissioner  | Interface and labels: buttons, menus, form fields, metadata. |
 | `--font-mono`  | Fira Code     | Identifiers, hashes, timestamps, and code.                  |
 
@@ -576,7 +603,8 @@ cryptographic identifiers, hashes, public keys, timestamps, participant
 identifiers, and checksums take `--font-mono` — the token, not the family name,
 so the rule follows the role rather than breaking when the family changes.
 
-**Greek glyphs never come from `--font-serif`.** Crimson Pro publishes no Greek
+**Greek glyphs never come from `--font-serif`** (except in a writer's text, in
+an application that loads the companion described below). Crimson Pro publishes no Greek
 subset — latin, latin-ext, and vietnamese only, none covering U+0370–03FF — so
 Greek set in the reading serif does not fail loudly. It falls through to whatever
 face the operating system substitutes, which is a different face at a different
@@ -599,12 +627,39 @@ Set in the sans beside the serif, a Greek run also stands taller than the
 letters round it, because the two faces differ in size at one font size.
 `--serif-fit`, under [Optical](#optical), is the size that corrects it.
 
-A document a person writes is the case this rule does not yet reach.
+A document a person writes is the case this rule does not reach by wrapping.
 `styles/editor.css` sets a document in the reading serif, and a writer's text
 cannot be wrapped run by run. A document or a block marked `lang="el"` is set
-in the sans throughout. A Greek phrase inside a document in another language
-is not caught, and is drawn in the substituted face. Closing that needs a
-decision about the faces, which is the core team's.
+in the sans throughout, as it was.
+
+**The serif's Greek companion (owner's decision, 3 December 2026).**
+`--font-serif` names Gentium Book Plus first, a fourth family that is not a
+fourth role: it answers Greek and Greek Extended only, and Crimson Pro still
+answers every Latin glyph. An application that sets a writer's text loads it
+with the `greek` and `greek-ext` subsets and no `latin` one
+(`--font-gentium-book-plus`, see the README and `src/fonts`). A Greek phrase
+inside a document in another language then takes one known face, in the
+serif's own weight and italic, instead of whatever each operating system
+substitutes. Three facts to carry with it:
+
+- **It stands first, not second.** `next/font` adds to the variable of Crimson
+  Pro a metric fallback face, built on a local Arial, that covers every code
+  point. A companion named after Crimson Pro would find its Greek already taken.
+  With no `latin` subset it never answers a Latin glyph from the first place.
+- **Where it is not loaded, nothing changes.** The first entry reads
+  `var(--font-gentium-book-plus, var(--font-crimson-pro))`, so an application
+  that has not defined the variable has the stack it had, and the sans route
+  above is still the one to take there.
+- **It has two weights, 400 and 700.** A heading at `--fw-semi` takes the 700.
+  Its size beside Crimson Pro's has not been measured on a specimen, so no
+  `size-adjust` and no fit factor is set for it yet.
+
+Domico's own components keep what this section describes: `PageHeading` and
+`EditableTitle` set a Greek run in the sans at `--serif-fit`, and a `lang="el"`
+document stays in the sans, until a later release changes each one. The
+discipline guard is not changed by this release: it still fails Greek in a rule
+that sets `--font-serif`, and does not know whether an application loads the
+companion.
 
 **When not to.** Do not use mono as decoration — it marks a string as an
 identifier, and using it for emphasis makes every real identifier ambiguous. Do
@@ -651,8 +706,8 @@ used for different jobs, and either may move again on its own.
 
 ### Fluid sizes
 
-Three tokens grow with the viewport between two steps of the scale. They are
-the only sanctioned interpolation.
+Three tokens grow with the viewport between two steps of the scale. With the
+four writing sizes below them, they are the only sanctioned interpolation.
 
 | Token          | Value                                                  | At 375px | At 1000px | At 1600px |
 | -------------- | ------------------------------------------------------ | -------- | --------- | --------- |
@@ -685,7 +740,54 @@ in an application's stylesheet.
 
 **When not to.** Do not use a fluid size for interface text, a section heading
 or anything inside the reading column. Those stay on fixed steps, so a page
-keeps one rhythm at every width.
+keeps one rhythm at every width. The writing sizes below are the one exception,
+for the one surface that is a document.
+
+### Writing sizes
+
+Four tokens for the surface where a person writes or reads a document: the
+editor and the reader view. They are the second sanctioned interpolation, and
+they are fluid for the same reason the first three are, written in `rem` so a
+reader's browser text size and `--scale` both apply.
+
+| Token             | Value                                                    | At 375px | At 1000px | At 1440px |
+| ----------------- | -------------------------------------------------------- | -------- | --------- | --------- |
+| `--fs-writing`    | `clamp(1.1875rem, 1rem + 0.45vw, 1.3125rem)`             | 19px     | 20.5px    | 21px      |
+| `--fs-writing-h1` | `clamp(var(--fs-2xl), 1.45rem + 1.2vw, var(--fs-3xl))`   | 30px     | 35.2px    | 38px      |
+| `--fs-writing-h2` | `clamp(var(--fs-xl), 1.25rem + 1vw, var(--fs-2xl))`      | 24px     | 30px      | 30px      |
+| `--fs-writing-h3` | `clamp(var(--fs-lg), 0.875rem + 0.9vw, var(--fs-xl))`    | 20px     | 23px      | 24px      |
+
+`--fs-writing` is the running text of a document: 19px up to a window 670px
+wide, growing to 21px at 1110px and holding there. It is larger than
+`--fs-md`, the 17px that every other long-form text keeps, which the owner's
+decision of 13 November 2026 set. On 3 December 2026 the owner amended that for
+the writing surface alone, so a document reads at the size it was designed at
+and the Docs and the sites do not move. The three heading tokens belong with
+it: level 1 at 30px to 38px, level 2 at 24px to 30px, level 3 at 20px to 24px.
+Each end is a step of the scale, and only the slope in the middle is a literal.
+
+The prototype has them a little differently, and each difference is the nearest
+step. Level 1 is 28px to 38px there, so its floor moves up to `--fs-2xl`.
+Level 2 is 24px to 30px, which are already `--fs-xl` and `--fs-2xl`. Level 3
+is 1.1 times the text, 20.9px to 23.1px, so its ends move to `--fs-lg` and
+`--fs-xl` and its slope is set so that it reaches them at the same window
+widths as the text, 670px and 1110px.
+
+Unlike the three fluid sizes above, `--fs-writing` has limits that are lengths
+and not steps, because 19px and 21px are no step of the scale, and two more
+steps for them was not chosen. `scaleToken` gives such a limit
+the factor, as `calc(1.1875rem * var(--scale))`, so at `--scale: 1.5` the text
+is 28.5px to 31.5px, as the prototype's own scale takes it.
+
+Pair `--fs-writing` with `--lh-prose` or a tighter step, as the stylesheet that
+applies it decides. These tokens only exist in this release: no rule of the
+package uses them yet, and `.ekd-editor` still sets `--fs-md` until the release
+that applies them.
+
+**When not to.** Not for interface text, and not for a page that is not a
+document a reader is writing or reading: the Docs, a marketing page and a form
+keep `--fs-md` and the fixed steps. Do not write a `clamp()` of your own to
+reach a size between them.
 
 ## Line height
 
@@ -963,8 +1065,10 @@ themselves, so a measured position is still a CSS position.
 - Every plain `px` or `rem` length in the type, spacing, radius and layout sets
   (`--fs-*`, `--sp-*`, `--radius-*`, `--page-w`, `--content-w`, `--form-w`,
   `--gutter`, `--sidebar-w`, `--topbar-h`), written `calc(<length> * var(--scale))`.
-- The fluid middle term of `--fs-display` and `--fs-lede`, written
-  `calc((1.6vw + 0.9rem) * var(--scale))`; their limits are scaled tokens.
+- The fluid middle term of `--fs-display`, `--fs-lede`, `--fs-title` and the
+  four writing sizes, written `calc((1.6vw + 0.9rem) * var(--scale))`; their
+  limits are scaled tokens, or, for `--fs-writing`, lengths that take the factor
+  themselves.
 - `--measure` is `72ch` and follows the type by itself.
 - In the stylesheets, every `rem` length and every `px` length above 3px that is
   not a line or a shadow, in the same form: padding, gaps, margins, the sizes of

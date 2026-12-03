@@ -115,6 +115,10 @@
     "$value": "oklch(45.55% 0.1144 32.89)",
     "$type": "color"
   },
+  "danger-hover": {
+    "$value": "oklch(37.351% 0.0938 32.89)",
+    "$type": "color"
+  },
   "danger-soft": {
     "$value": "oklch(89.921% 0.03 44.03)",
     "$type": "color"

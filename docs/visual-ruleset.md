@@ -112,12 +112,14 @@ Set the run at `--serif-fit` where it shares a line with the serif. The sans is
 the larger face at one font size, so a Greek word at the heading's own size
 reads as a larger word; `0.84em` puts its lowercase at the serif's height.
 
-**A document a writer types is where this rule is not yet kept.** A heading's
-Greek can be wrapped, because the package renders the heading. A writer's
-paragraph cannot. `styles/editor.css` sets a block or a document marked
-`lang="el"` in the sans, and leaves a Greek phrase inside a document in
-another language to the substituted face. That is a known gap, stated here so
-that it is not taken for compliance.
+**A document a writer types is where this rule is kept by a companion face.** A
+heading's Greek can be wrapped, because the package renders the heading. A
+writer's paragraph cannot. `styles/editor.css` sets a block or a document marked
+`lang="el"` in the sans. A Greek phrase inside a document in another language
+used to go to the substituted face, a known gap. Since 0.52.0 `--font-serif`
+names Gentium Book Plus first, loaded for Greek only, so that phrase takes one
+known face in an application that loads it (owner's decision, 3 December 2026).
+Where the application does not, the gap is as it was, and is not compliance.
 
 **A standalone asset is a second exception, in the other direction.** An SVG that
 ships as a file has no cascade to read a custom property from, so naming a family

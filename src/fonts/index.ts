@@ -41,6 +41,28 @@
  *
  *   <html className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
  *
+ * The serif has a fourth family beside it, for Greek only. Crimson Pro has no
+ * Greek, and `--font-serif` names Gentium Book Plus first, so Greek in the
+ * reading serif takes one known face instead of a different one per operating
+ * system. An application that sets a writer's text loads it:
+ *
+ *   import { Gentium_Book_Plus } from 'next/font/google';
+ *
+ *   const greekSerif = Gentium_Book_Plus({
+ *     subsets: ['greek', 'greek-ext'], display: 'swap', preload: false,
+ *     weight: ['400', '700'], style: ['normal', 'italic'],
+ *     variable: '--font-gentium-book-plus',
+ *   });
+ *
+ *   <html className={`${serif.variable} ${greekSerif.variable} …`}>
+ *
+ * No `latin` subset, deliberately: the loader emits an `@font-face` per subset
+ * with that subset's `unicode-range`, so Gentium Book Plus never draws a Latin
+ * glyph, and it stands first in the stack so that the metric fallback
+ * `next/font` adds to Crimson Pro's variable, which covers Greek too, does not
+ * take the Greek before it. An application that has not loaded it loses
+ * nothing: the stack reads Crimson Pro again where the variable is undefined.
+ *
  * Because that duplication cannot be removed, it should be guarded. praktico
  * asserts in `src/app/layout.test.ts` that every option `fontConfig` declares is
  * present at the call site, deriving the expected set from this module — so the
@@ -59,6 +81,8 @@
 
 export const fontVariables = {
   serif: '--font-crimson-pro',
+  /** The serif's Greek companion; it stands before Crimson Pro in the `--font-serif` stack. */
+  greekSerif: '--font-gentium-book-plus',
   sans: '--font-commissioner',
   mono: '--font-fira-code',
 } as const;
@@ -66,6 +90,8 @@ export const fontVariables = {
 /** Roles, and the family that fills each. Never mix roles. */
 export const fontFamilies = {
   serif: 'Crimson Pro',
+  /** Not a fourth role: the serif's Greek, which Crimson Pro lacks. */
+  greekSerif: 'Gentium Book Plus',
   sans: 'Commissioner',
   mono: 'Fira Code',
 } as const;
@@ -87,6 +113,23 @@ export const fontConfig = {
     variable: fontVariables.serif,
     style: ['normal', 'italic'],
   },
+  /**
+   * Greek only. A font loader emits an `@font-face` per subset it is given,
+   * each with that subset's `unicode-range`, so asking for these two and no
+   * `latin` is what keeps Gentium Book Plus from drawing a single Latin glyph.
+   * `preload: false` because most pages carry no Greek, and the files then load
+   * when Greek first appears. The family is not variable: it ships 400 and 700,
+   * so a heading at `--fw-semi` takes the 700. The italic is requested for the
+   * reason the serif's is.
+   */
+  greekSerif: {
+    subsets: ['greek', 'greek-ext'],
+    display: 'swap',
+    preload: false,
+    weight: ['400', '700'],
+    variable: fontVariables.greekSerif,
+    style: ['normal', 'italic'],
+  },
   sans: {
     subsets: ['latin'],
     display: 'swap',
@@ -103,6 +146,14 @@ export const fontConfig = {
 export const fontFaceUrls = {
   serif:
     'https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,200..900;1,200..900&display=swap',
+  /**
+   * Google's stylesheet declares every subset of the family, Latin included,
+   * each with its own `unicode-range`. Keep only the `greek` and `greek-ext`
+   * blocks (U+0370-03FF, U+1F00-1FFF) in a stylesheet of your own: left whole,
+   * Gentium Book Plus would stand first for Latin too.
+   */
+  greekSerif:
+    'https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400;1,700&display=swap',
   sans: 'https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&display=swap',
   mono: 'https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap',
 } as const;
@@ -110,6 +161,7 @@ export const fontFaceUrls = {
 /** SPDX identifiers, so a consumer can generate an attribution page. */
 export const fontLicences = {
   'Crimson Pro': 'OFL-1.1',
+  'Gentium Book Plus': 'OFL-1.1',
   Commissioner: 'OFL-1.1',
   'Fira Code': 'OFL-1.1',
 } as const;

@@ -5374,11 +5374,47 @@ await it('The editor holds its heading look, its spacing, its link notice, its d
   // sans on a language.
   for (const b of top) {
     for (const s of selectors(b.prelude)) {
-      if (/:lang\(el\)|\[lang[|~^$*]?=["']?el/.test(s)) {
+      if (/:lang\(el\)|\[lang[|~^$*]?=["']?el/.test(s) && !s.includes('[target="_blank"]')) {
         assert.ok(!/font-family:\s*var\(--font-sans\)/.test(b.body), `${s} sets the sans on Greek in a document`);
       }
     }
   }
+
+  // The notice is Greek in a passage marked Greek (the owner's words, 4 December
+  // 2026, written here as code points). The rule changes `content` and nothing
+  // else, and stands after the English rule, which it outranks by one class, and
+  // before the cancelling rule, which it ties and which comes after it.
+  const GREEK_NOTICE = ' (ανοίγει σε νέα καρτέλα)';
+  const greekNotice = ruleFor('.ekd-editor :where(a)[target="_blank"]:lang(el)::after');
+  assert.ok(greekNotice, 'a link in a passage marked Greek has no Greek notice');
+  assert.equal(declared(greekNotice, 'content'), `"${GREEK_NOTICE}"`, 'the Greek notice does not say what the owner approved');
+  assert.equal(greekNotice.body.split(';').map((d) => d.trim()).filter(Boolean).length, 1, 'the Greek notice sets more than its words: the drawing is the English rule\'s');
+  assert.ok(at('.ekd-editor :where(a)[target="_blank"]::after') < at('.ekd-editor :where(a)[target="_blank"]:lang(el)::after'), 'the Greek notice is before the English rule and loses to it');
+  assert.ok(at('.ekd-editor :where(a)[target="_blank"]:lang(el)::after') < at('.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after'), 'the Greek notice is after the cancelling rule, and a link with its own notice is told twice in Greek');
+
+  // Greek in the title of a document is the serif's companion, as in the text:
+  // under .ekd-document-title the span a PageHeading writes round a Greek run,
+  // and the edited field of an EditableTitle, take the title's own face, and
+  // a page heading elsewhere is as it was. The rules are held by their text,
+  // and the span by the cascade, which jsdom can compute for classes.
+  const all = unscaleCss(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const span = (cls) => {
+    const win = new JSDOM(`<style>${all}</style><h1 class="ekd-page-heading ${cls}"><span class="ekd-page-heading-greek" id="g">x</span></h1>`).window;
+    const s = win.getComputedStyle(win.document.getElementById('g'));
+    return [s.getPropertyValue('font-family'), s.getPropertyValue('font-size')];
+  };
+  assert.deepEqual(span(''), ['var(--font-sans)', 'var(--serif-fit)'], 'a page heading outside a document title lost the sans and the serif-fit size on its Greek');
+  const inTitle = span('ekd-document-title');
+  assert.ok(inTitle[0] !== 'var(--font-sans)' && inTitle[1] !== 'var(--serif-fit)', 'Greek in the title of a document is still set in the sans or at its own size');
+  const allBlocks = blocks(all).filter((b) => !b.inner);
+  const inRule = (selector) => allBlocks.find((b) => selectors(b.prelude).includes(selector));
+  assert.equal(inRule('.ekd-document-title .ekd-page-heading-greek')?.body.trim(), 'font: inherit;', 'the title\'s Greek span undoes more than the face and the size, or less');
+  const editing = inRule('.ekd-document-title .ekd-editable-title-box[data-greek]:focus-within::after');
+  assert.ok(editing && selectors(editing.prelude).includes('.ekd-document-title .ekd-editable-title-box[data-greek] .ekd-editable-title-input:focus'), 'the field of an editable title is still in the sans while a document title is edited');
+  assert.equal(editing.body.trim(), 'font: inherit;');
+  // The page heading's own rules are untouched.
+  assert.match(inRule('.ekd-page-heading-greek')?.body ?? '', /font-family:\s*var\(--font-sans\);\s*font-size:\s*var\(--serif-fit\);/, 'the Greek run of a page heading no longer sets the sans at the serif-fit size');
+  assert.match(inRule('.ekd-editable-title-box[data-greek]:focus-within::after')?.body ?? '', /font-family:\s*var\(--font-sans\);/, 'the edited field of an editable title outside a document title is no longer in the sans while it holds Greek');
 });
 
 // --- The writing sizes, the danger fill and the double rule, and the serif's Greek companion --------

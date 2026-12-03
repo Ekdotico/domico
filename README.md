@@ -2330,6 +2330,12 @@ them.
 - The title of the document, above its text, is `ekd-document-title` on a
   `PageHeading` or `EditableTitle` (as its `className`) or on any heading: the
   writing title size, `--fs-writing-title`, semibold, at a leading of 1.1.
+  Greek in it is the serif's companion, Gentium Book Plus, as in the text:
+  under `ekd-document-title` the span that `PageHeading` and `EditableTitle`
+  write round a Greek run (`ekd-page-heading-greek`, the sans at the
+  serif-fit size) takes the title's own face and size, and so does the field of
+  an `EditableTitle` while it is edited. A `PageHeading` outside a document
+  title keeps its Greek in the sans, as it was.
 - The reader's setting for the size of the text, and for its leading, is
   two optional properties that no palette defines and that are 1 unset:
   `--ekd-text-scale` multiplies the sizes of the text and of its headings (not
@@ -2350,8 +2356,11 @@ them.
 - A link that opens a new tab (`target="_blank"`) is followed by the notice
   "(opens in a new tab)", drawn the way `.sr-only` draws and so read by a
   screen reader and absent from the page. It is generated text, which screen
-  readers read as part of the link, and it is in English whatever the
-  language of the link.
+  readers read as part of the link. In a passage marked Greek (`lang="el"` on
+  the link or on anything that holds it) the words are Greek, "(ανοίγει σε νέα
+  καρτέλα)", and in any other language they are English. It changes the words
+  and nothing else. A link that holds its own `.sr-only` notice, as the
+  package's components write one, is given none.
 - Five attributes lay out one block, on a paragraph or a heading, in the form
   the editor writes: `data-align` (`center`, `right`, `justify`),
   `data-spacing` (`single`, `oneHalf`, `double`), `data-after` (`none`,

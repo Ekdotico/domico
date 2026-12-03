@@ -47,4 +47,11 @@ every site that draws a document with `.ekd-editor`.
 - The five layout attributes of a block, `data-align`, `data-spacing`,
   `data-after`, `data-indent` and `data-first-line`, on a paragraph or a heading.
 - A link with `target="_blank"` is followed by a generated notice, "(opens in a
-  new tab)", for a screen reader.
+  new tab)", for a screen reader: in Greek, "(ανοίγει σε νέα καρτέλα)", in a
+  passage marked `lang="el"`, and none on a link that holds its own `.sr-only`
+  notice.
+- Greek in the title of a document, under `.ekd-document-title`, is set in the
+  serif's companion as in the text: the span `PageHeading` and `EditableTitle`
+  write round a Greek run, and the field of an `EditableTitle` while it is
+  edited, take the title's face and size and not the sans. A `PageHeading`
+  elsewhere is as it was.

@@ -27,19 +27,24 @@ const WRAPPED = /calc\((-?\d*\.?\d+(?:px|rem)) \* var\(--scale\)\)/g;
 
 // A fluid middle term, wrapped whole: `calc((1.6vw + 0.9rem) * var(--scale))`.
 const WRAPPED_TERM = /calc\(\(([^()]+)\) \* var\(--scale\)\)/g;
-const FLUID = /^clamp\((var\(--[\w-]+\)), ([^()]+), (var\(--[\w-]+\))\)$/;
+const LIMIT = String.raw`(var\(--[\w-]+\)|-?\d*\.?\d+(?:px|rem))`;
+const FLUID = new RegExp(String.raw`^clamp\(${LIMIT}, ([^()]+), ${LIMIT}\)$`);
 
 /**
- * A token's value with the factor: a plain non-zero px or rem length, or the
- * middle term of a clamp whose limits are tokens (which carry the factor
- * themselves).
+ * A token's value with the factor: a plain non-zero px or rem length, or a
+ * clamp whose middle term takes it. A limit that is a token carries the factor
+ * itself; a limit that is a length (`--fs-writing`, whose 19px and 21px are no
+ * step of the scale) takes it here.
  */
 export function scaleToken(value) {
   if (/^-?\d*\.?\d+(px|rem)$/.test(value) && Number.parseFloat(value) !== 0) {
     return `calc(${value} * var(--scale))`;
   }
   const fluid = FLUID.exec(value);
-  if (fluid) return `clamp(${fluid[1]}, calc((${fluid[2]}) * var(--scale)), ${fluid[3]})`;
+  if (fluid) {
+    const limit = (v) => (v.startsWith('var(') ? v : `calc(${v} * var(--scale))`);
+    return `clamp(${limit(fluid[1])}, calc((${fluid[2]}) * var(--scale)), ${limit(fluid[3])})`;
+  }
   return value;
 }
 export const HAIRLINE_MAX_PX = 3;

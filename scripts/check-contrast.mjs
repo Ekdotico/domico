@@ -49,6 +49,22 @@ const PAIRS = [
   ['fg-1', 'accent-soft', 4.5],
   ['danger', 'bg-surface', 4.5],
   ['accent-ink', 'accent-hover', 4.5],
+  // The filled danger control: its label on the fill, and on the fill it takes
+  // on hover and while pressed (18% toward black in a light mode, toward white
+  // in a dark one). The hover is also a boundary against the surface it sits
+  // on, at 3:1, on all three grounds a control is drawn on.
+  ['danger-ink', 'danger', 4.5],
+  ['danger-ink', 'danger-hover', 4.5],
+  ['danger-hover', 'bg-surface', 3],
+  ['danger-hover', 'bg-canvas', 3],
+  ['danger-hover', 'bg-raised', 3],
+  // The double rule. A graphical object on the sheet, the canvas, a dialog and
+  // the header row of a table, so 3:1 on each of the four grounds it is drawn
+  // on.
+  ['double', 'bg-surface', 3],
+  ['double', 'bg-surface-2', 3],
+  ['double', 'bg-canvas', 3],
+  ['double', 'bg-raised', 3],
   // --rule-control is the boundary of a control — a text field, a quiet
   // button — and WCAG 2.2 SC 1.4.11 asks 3:1 of a visible boundary, against
   // every surface a control sits on. The three hairlines are unlisted on

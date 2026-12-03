@@ -62,7 +62,15 @@ async function block(file, indent = '  ') {
   // middle term of a fluid clamp; a shadow, a unitless number, an em or a ch
   // does not.
   if (!SCALED.has(file)) return output;
-  return output.replace(/^(\s*--[\w-]+: )([^;]+);$/gm, (_, head, value) => `${head}${scaleToken(value)};`);
+  return output.replace(/^(\s*--([\w-]+): )([^;]+);$/gm, (_, head, name, value) => {
+    const scaled = scaleToken(value);
+    // A clamp() in a scaled file that scaleToken does not recognise would come out without the factor, and
+    // check:scale compares it, unscaled, with its source, which a verbatim value always equals: say so here.
+    if (value.startsWith('clamp(') && scaled === value) {
+      throw new Error(`tokens/build: --${name} is a clamp() that scaleToken does not recognise, so it would not take --scale: ${value}`);
+    }
+    return `${head}${scaled};`;
+  });
 }
 
 // ---------------------------------------------------------------------------

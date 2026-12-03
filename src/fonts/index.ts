@@ -41,6 +41,39 @@
  *
  *   <html className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
  *
+ * The serif has a fourth family beside it, for Greek only. Crimson Pro has no
+ * Greek, and `--font-serif` names Gentium Book Plus after it, so Greek in the
+ * reading serif takes one known face instead of a different one per operating
+ * system. An application that sets a writer's text loads it:
+ *
+ *   import { Gentium_Book_Plus } from 'next/font/google';
+ *
+ *   const greekSerif = Gentium_Book_Plus({
+ *     subsets: ['greek', 'greek-ext'], display: 'swap', preload: false,
+ *     weight: ['400', '700'], style: ['normal', 'italic'],
+ *     variable: '--font-gentium-book-plus',
+ *   });
+ *
+ *   <html className={`${serif.variable} ${greekSerif.variable} …`}>
+ *
+ * The stack names both families, `'Crimson Pro', 'Gentium Book Plus'`, and
+ * does not read their variables. Two measured facts of `next/font` (Next 16.4.6,
+ * webpack and Turbopack, built and in development) force that:
+ *
+ *   - `subsets` chooses what is preloaded and nothing else. The stylesheet
+ *     declares every subset of the family, Latin included, each with its
+ *     `unicode-range`. So Gentium Book Plus must stand after Crimson Pro,
+ *     which answers the Latin first, or it would draw the serif's Latin.
+ *   - The variable of Crimson Pro carries a second face, built on a local
+ *     system font with no `unicode-range`, which answers every code point,
+ *     Greek included, before anything after the variable in a stack. Naming
+ *     the family skips it. Turbopack ignores `adjustFontFallback: false`, so
+ *     that option is no way round it.
+ *
+ * `variable` is still set, because the loader writes its CSS only once its
+ * class is in the page. An application that has not loaded the companion has
+ * no face of that name, and the stack reads as it did before.
+ *
  * Because that duplication cannot be removed, it should be guarded. praktico
  * asserts in `src/app/layout.test.ts` that every option `fontConfig` declares is
  * present at the call site, deriving the expected set from this module — so the
@@ -59,6 +92,8 @@
 
 export const fontVariables = {
   serif: '--font-crimson-pro',
+  /** The serif's Greek companion, named after Crimson Pro in the `--font-serif` stack. The stack names the family, not this variable. */
+  greekSerif: '--font-gentium-book-plus',
   sans: '--font-commissioner',
   mono: '--font-fira-code',
 } as const;
@@ -66,6 +101,8 @@ export const fontVariables = {
 /** Roles, and the family that fills each. Never mix roles. */
 export const fontFamilies = {
   serif: 'Crimson Pro',
+  /** Not a fourth role: the serif's Greek, which Crimson Pro lacks. */
+  greekSerif: 'Gentium Book Plus',
   sans: 'Commissioner',
   mono: 'Fira Code',
 } as const;
@@ -87,6 +124,24 @@ export const fontConfig = {
     variable: fontVariables.serif,
     style: ['normal', 'italic'],
   },
+  /**
+   * The serif's Greek companion. `subsets` here only picks what would be
+   * preloaded: the loader declares every subset, each with its own
+   * `unicode-range`, so Gentium Book Plus can answer Latin too, and the stack
+   * keeps it after Crimson Pro for that reason. `preload: false` because most
+   * pages carry no Greek, and the files then load when Greek first appears.
+   * The family is not variable: it ships 400 and 700, so a run at `--fw-medium`
+   * draws its Greek in the 400 and a heading at `--fw-semi` in the 700. The italic is requested for the reason the
+   * serif's is.
+   */
+  greekSerif: {
+    subsets: ['greek', 'greek-ext'],
+    display: 'swap',
+    preload: false,
+    weight: ['400', '700'],
+    variable: fontVariables.greekSerif,
+    style: ['normal', 'italic'],
+  },
   sans: {
     subsets: ['latin'],
     display: 'swap',
@@ -103,6 +158,14 @@ export const fontConfig = {
 export const fontFaceUrls = {
   serif:
     'https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,200..900;1,200..900&display=swap',
+  /**
+   * Google's stylesheet declares every subset of the family, Latin included,
+   * each with its own `unicode-range`. Take it whole: the stack names Crimson
+   * Pro first, which answers the Latin, and Gentium Book Plus answers what it
+   * does not, Greek and Greek Extended above all.
+   */
+  greekSerif:
+    'https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400;1,700&display=swap',
   sans: 'https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&display=swap',
   mono: 'https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap',
 } as const;
@@ -110,6 +173,7 @@ export const fontFaceUrls = {
 /** SPDX identifiers, so a consumer can generate an attribution page. */
 export const fontLicences = {
   'Crimson Pro': 'OFL-1.1',
+  'Gentium Book Plus': 'OFL-1.1',
   Commissioner: 'OFL-1.1',
   'Fira Code': 'OFL-1.1',
 } as const;

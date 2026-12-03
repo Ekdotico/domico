@@ -2316,20 +2316,73 @@ the `id` and `href` that join the two.
 styled by element, so an editor that writes plain HTML needs no class for
 them.
 
-- Prose is the reading serif at `--fs-md` with `--lh-prose`. Running text is
-  capped at `--measure`; a table, a code block, and a callout take the width
-  of the column the application gives the editor.
-- Headings 1 to 3 are `--fs-2xl`, `--fs-xl`, and `--fs-lg`.
+- Prose is the reading serif at `--fs-writing`, at a leading of 1.55, in
+  old-style figures, hyphenated (the language is the block's `lang`) and set
+  with `text-wrap: pretty`; a tab stops every 2em. Running text is capped at
+  `--measure`; a table, a code block, and a callout take the width of the
+  column the application gives the editor. Space is in `em`: 0.7em between
+  blocks, 0.35em between the items of a list, and a list or a quote keeps the
+  0.7em to the block on either side of it.
+- Headings 1 to 3 are `--fs-writing-h1`, `--fs-writing-h2`, and
+  `--fs-writing-h3`, semibold, with lining figures, at a leading of 1.15, 1.2
+  and 1.3. Level 3 is italic. A heading has 1.6em (level 1) or 1.3em above it
+  and 0.5em below.
+- The title of the document, above its text, is `ekd-document-title` on a
+  `PageHeading` or `EditableTitle` (as its `className`) or on any heading: the
+  writing title size, `--fs-writing-title`, semibold, at a leading of 1.1.
+  Greek in it is the serif's companion, Gentium Book Plus, as in the text:
+  under `ekd-document-title` the span that `PageHeading` and `EditableTitle`
+  write round a Greek run (`ekd-page-heading-greek`, the sans at the
+  serif-fit size) takes the title's own face and size, and so does the field of
+  an `EditableTitle` while it is edited. A `PageHeading` outside a document
+  title keeps its Greek in the sans, as it was.
+- The reader's setting for the size of the text, and for its leading, is
+  two optional properties that no palette defines and that are 1 unset:
+  `--ekd-text-scale` multiplies the sizes of the text and of its headings (not
+  the title), and `--ekd-leading-scale` multiplies the line height of the
+  text. Set them on the editor or on any ancestor of it. A token is resolved
+  at `:root` and cannot take the factor from the editor, so the rules apply it.
+  Each takes a positive number with no unit (`1.25`), and nothing else:
+  a value that is not a number (`big`, `1.25rem`) makes the size invalid, and
+  the text and every heading are drawn at the size of the page's text; zero
+  or a negative number draws the text at zero. Neither shows an error.
+  `--ekd-sheet-margin` takes a length (`15.5rem`, `248px`); anything else
+  voids the sheet's padding and width, and the sheet fills the window with its
+  text against the border. Unset, each is as if it were not there.
 - The nine marks are `strong`, `em`, `u`, `s`, `code`, `sup`, `sub`, `a`, and
   `mark`. A link is the accent, underlined, and a step heavier, so that it
   differs from underlined text by more than a hue. A highlight is `--hl-mark`.
+  Bold is `--fw-semi`: the prototype's weight is 620, which is not a step.
+- A link that opens a new tab (`target="_blank"`) is followed by the notice
+  "(opens in a new tab)", drawn the way `.sr-only` draws and so read by a
+  screen reader and absent from the page. It is generated text, which screen
+  readers read as part of the link. In a passage marked Greek (`lang="el"` on
+  the link or on anything that holds it) the words are Greek, "(ανοίγει σε νέα
+  καρτέλα)", and in any other language they are English. It changes the words
+  and nothing else. A link that holds its own `.sr-only` notice, as the
+  package's components write one, is given none.
+- Five attributes lay out one block, on a paragraph or a heading, in the form
+  the editor writes: `data-align` (`center`, `right`, `justify`),
+  `data-spacing` (`single`, `oneHalf`, `double`), `data-after` (`none`,
+  `extra`), `data-indent` (`1` to `4`, 2em a step) and `data-first-line`
+  (`indent`). Any other value draws nothing. The rules name the element with
+  the attribute, under `.ekd-editor`, so they do not reach `data-align` or
+  `data-size` as other components use them.
 - The caret is `--fg-1`, and the selection is the reset's. A selection across
   a highlight is drawn in the accent, so that it can be seen.
 - Focus on the root draws the reset's focus ring. The stylesheet does not
   remove it.
-- A document or a block marked `lang="el"` is set in the sans, because the
-  serif has no Greek. A Greek phrase inside a document in another language is
-  not caught and is drawn in a substituted face.
+- Greek in a document is drawn in the serif's own stack, Crimson Pro and then
+  Gentium Book Plus, which an application that sets a writer's text loads (see
+  "Consuming the package"). A document marked `lang="el"` and a Greek phrase in
+  a document of another language take the same face. Where the companion is
+  not loaded the stack reads on to Crimson Pro's fallback face, which is Times
+  New Roman where it is installed and otherwise the system's serif, so Greek
+  is set in a different face on some systems. This replaces the sans for
+  `lang="el"`, which the surface used before.
+- Gentium Book Plus has two weights, 400 and 700. Semibold text that holds
+  Greek (a heading, a bold phrase) draws its Greek in the 700, and medium text
+  (a link) in the 400.
 - Kerning is off on the surface (`font-kerning: none` on the root, which every
   block under it inherits). A run with no space in it wraps wherever the line
   ends, and with kerning on Chromium lays such a run out in time that grows
@@ -2339,6 +2392,16 @@ them.
   A page that is read and not typed into keeps its kerning, so do not copy
   the declaration to one, and do not set `font-kerning` or the `kern` feature
   on anything under the root.
+- Hyphenation has the same kind of cost, smaller and at a higher threshold.
+  `hyphens: auto` on the root makes the browser look for break points in a
+  run with no space in it, and that grows with the square of its length as
+  well: in Chromium one paragraph of one repeated letter took 23 ms for 32,000
+  characters, 177 ms for 100,000 and about 1.5 seconds for 300,000, at the
+  first layout and again at every key, against 2, 6 and 17 ms with
+  `hyphens: manual`. Ordinary text with spaces costs about a fifth more. A
+  document with a run that long (a pasted string with no space in it) is the
+  case to know about; a mark that turns hyphenation off for such a block is
+  not built.
 - The prompt of an empty block is drawn and not said. It is text the
   stylesheet generates from `data-placeholder`, and a screen reader reads
   generated text as the text of the element, so an empty paragraph was read as
@@ -2418,7 +2481,13 @@ package styles them.
 | The editor writes | On | What it is |
 |---|---|---|
 | `class="ekd-editor"` | The editable root | The document surface |
-| `lang="el"` | The root, or any block or span | Text in Greek, set in the sans |
+| `lang="el"` | The root, or any block or span | Text in Greek. It is drawn in the serif's stack, with Gentium Book Plus for the Greek, and takes the hyphenation of its language |
+| `data-align`, `data-spacing`, `data-after`, `data-indent`, `data-first-line` | A `p`, or a heading (`h1` to `h4`) | The layout of one block, with the values in "The document surface" |
+| `class="ekd-sheet"` | The element that holds the title and the editor | The sheet: the ground a document is set on, 64 characters wide, with its room round it. One optional property: `--ekd-sheet-margin`, a length, for the room at its end edge where notes stand |
+| `class="ekd-document-title"` | A heading, or a `PageHeading` or `EditableTitle` through `className` | The title of the document, at `--fs-writing-title` |
+| `class="ekd-label"` | A table's head cells, a running head | The small label: sans, `--fs-2xs`, semibold, tracked, `--fg-3`. Case is the writer's; not for a line above a heading |
+| `class="ekd-double-rule"` | An `hr` or an empty `div` with `aria-hidden` | A double rule: 2px over a hairline 4px below it, in `--double`, 5px tall. It stands where a hairline would and replaces it |
+| `target="_blank"` | An `a` | Opens a new tab, and is followed by a generated notice for a screen reader |
 | `h1`, `h2`, `h3`, `p`, `ul`, `ol`, `li`, `blockquote`, `hr` | Elements | The blocks, with no class |
 | `data-level="1"`, `"2"`, `"3"` | A heading element of any tag (`h1` to `h6`) | The look of that level, so the text's headings can be drawn one level lower (`h2`, `h3`, `h4`) without changing it. A heading with no `data-level` is styled by its tag, as before. On a table of contents `li` it is the entry's depth, not this |
 | `strong`, `em`, `u`, `s`, `code`, `sup`, `sub`, `a`, `mark` | Elements | The nine marks, with no class |

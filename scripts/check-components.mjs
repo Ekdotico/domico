@@ -5197,28 +5197,17 @@ await it('RequirementTable is the table, renders every string through renderText
 });
 
 // The text's headings are styled by a level the application sets, and look as
-// they did by tag. OLD is the heading and flow rules of the editor stylesheet
-// before `data-level` (released 0.x, by tag); an h1, h2 and h3 under it are
-// compared with an h2, h3 and h4 carrying level 1, 2 and 3 under the new
-// stylesheet, and with the new stylesheet's own h1, h2 and h3 with no level.
-// jsdom resolves the cascade and specificity but not `var()`, so each value is
-// the token it names: the themes change what a token holds, never which token
-// a rule names, so one comparison holds in every theme and mode.
-await it('A heading with data-level looks as the tag of that level always did', async () => {
+// the tag of that level does: an h2, h3 and h4 carrying level 1, 2 and 3 are
+// compared with the stylesheet's own h1, h2 and h3 with no level, each of
+// which names the writing size of its level (a document's headings follow the
+// text, since the release that applied --fs-writing). jsdom resolves the
+// cascade and specificity but not `var()`, so each value is the token it
+// names: the themes change what a token holds, never which token a rule names,
+// so one comparison holds in every theme and mode.
+await it('A heading with data-level looks as the tag of that level does', async () => {
   const { readFileSync } = await import('node:fs');
-  const OLD = `
-.ekd-editor :where(p, h1, h2, h3, ul, ol, li, blockquote, hr, figure, pre, table) { margin: 0; }
-.ekd-editor > * + * { margin-block-start: var(--sp-4); }
-.ekd-editor > * + :where(h1, h2, h3) { margin-block-start: var(--sp-7); }
-.ekd-editor > :where(h1, h2, h3) + * { margin-block-start: var(--sp-3); }
-.ekd-editor > :where(p, h1, h2, h3, ul, ol, blockquote) { max-inline-size: var(--measure); }
-.ekd-editor :where(h1, h2, h3) { font-weight: var(--fw-semi); line-height: var(--lh-snug); letter-spacing: var(--tr-tight); color: var(--fg-1); }
-.ekd-editor :where(h1) { font-size: var(--fs-2xl); }
-.ekd-editor :where(h2) { font-size: var(--fs-xl); }
-.ekd-editor :where(h3) { font-size: var(--fs-lg); }
-.ekd-editor { font-family: var(--font-serif); }`;
   const NEW = unscaleCss(readFileSync(new URL('../dist/styles/editor.css', import.meta.url), 'utf8'));
-  const props = ['font-size', 'line-height', 'font-weight', 'letter-spacing', 'color', 'font-family', 'margin-top', 'margin-bottom', 'margin-block-start', 'max-inline-size'];
+  const props = ['font-size', 'line-height', 'font-weight', 'letter-spacing', 'color', 'font-family', 'font-style', 'margin-top', 'margin-bottom', 'margin-block-start', 'max-inline-size'];
   const look = (css, tag, level) => {
     const win = new JSDOM(
       `<style>${css}</style><div class="ekd-editor"><p>a</p><${tag}${level ? ` data-level="${level}"` : ''} id="h">b</${tag}><p>c</p></div>`,
@@ -5228,16 +5217,204 @@ await it('A heading with data-level looks as the tag of that level always did', 
     return [...props.map((p) => style.getPropertyValue(p)), after.getPropertyValue('margin-block-start')].join('|');
   };
   for (const level of [1, 2, 3]) {
-    const before = look(OLD, `h${level}`);
-    assert.ok(before.includes('var(--fs-'), `the old rules gave h${level} no size`);
-    assert.equal(look(NEW, `h${level}`), before, `h${level} with no level no longer looks as it did`);
+    const before = look(NEW, `h${level}`);
+    assert.ok(before.includes(`var(--fs-writing-h${level})`), `h${level} does not name the writing size of level ${level}`);
     for (const tag of [`h${level + 1}`, `h${level}`, `h${level + 2}`, 'h1', 'h2', 'h3', 'h4'].filter((t) => t !== 'h5')) {
       assert.equal(look(NEW, tag, level), before, `${tag} with data-level="${level}" does not look as h${level} did`);
     }
   }
   // A list item of the table of contents, inside the document, is no heading.
   const win = new JSDOM(`<style>${NEW}</style><div class="ekd-editor"><ul><li data-level="3" id="t">x</li></ul></div>`).window;
-  assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('font-size'), 'var(--fs-md)', 'a data-level on a list item took a heading size');
+  assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('font-size'), 'calc(var(--fs-writing) * var(--ekd-text-scale, 1))', 'a data-level on a list item took a heading size');
+});
+
+// The look of the document's blocks and the rules that are promises, held as the
+// stylesheet states them. jsdom computes no generated content and no media
+// query, so the notice, the forced-colours form and the scoping are held by the
+// rule's text, as the other rules here are; the heading look and the spacing
+// are held by computing the cascade. Each assertion was broken in turn and seen
+// to fail (the review of the pull request that added them).
+await it('The editor holds its heading look, its spacing, its link notice, its double rule, its sheet and its scoping', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = unscaleCss(readFileSync(new URL('../dist/styles/editor.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const blocks = (text) => {
+    const out = [];
+    for (let i = 0; i < text.length;) {
+      const open = text.indexOf('{', i);
+      if (open < 0) break;
+      let depth = 1;
+      let j = open + 1;
+      while (j < text.length && depth) {
+        if (text[j] === '{') depth++;
+        else if (text[j] === '}') depth--;
+        j++;
+      }
+      const prelude = text.slice(i, open).trim();
+      const body = text.slice(open + 1, j - 1);
+      out.push(prelude.startsWith('@') ? { prelude, body, inner: blocks(body) } : { prelude, body });
+      i = j;
+    }
+    return out;
+  };
+  const selectors = (prelude) => {
+    const out = [];
+    let depth = 0;
+    let from = 0;
+    for (let i = 0; i < prelude.length; i++) {
+      if (prelude[i] === '(' || prelude[i] === '[') depth++;
+      if (prelude[i] === ')' || prelude[i] === ']') depth--;
+      if (prelude[i] === ',' && depth === 0) { out.push(prelude.slice(from, i).trim()); from = i + 1; }
+    }
+    out.push(prelude.slice(from).trim());
+    return out;
+  };
+  const top = blocks(css).filter((b) => !b.inner);
+  const media = blocks(css).filter((b) => b.inner);
+  const ruleFor = (selector) => top.find((b) => selectors(b.prelude).includes(selector));
+  const declared = (rule, property) => rule?.body.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${property}:`))?.slice(property.length + 1).trim();
+  const at = (selector) => top.findIndex((b) => selectors(b.prelude).includes(selector));
+
+  // The headings: the look is frozen, so a later slice that edits this
+  // stylesheet cannot move it without this test saying so. jsdom resolves
+  // `em` against its own 16px, so 1.6em is 25.6px, 1.3em 20.8px, 0.5em 8px.
+  const look = (markup, id, property) => {
+    const win = new JSDOM(`<style>${css}</style><div class="ekd-editor">${markup}</div>`).window;
+    return win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(property);
+  };
+  const FROZEN = {
+    1: { leading: '1.15', tracking: 'var(--tr-tight)', style: 'normal', above: '25.6px' },
+    2: { leading: '1.2', tracking: 'var(--tr-normal)', style: 'normal', above: '20.8px' },
+    3: { leading: '1.3', tracking: 'var(--tr-normal)', style: 'italic', above: '20.8px' },
+  };
+  for (const level of [1, 2, 3]) {
+    const want = FROZEN[level];
+    for (const [form, markup] of [
+      ['tag', `<p>a</p><h${level} id="h">b</h${level}><p id="n">c</p>`],
+      ['level', `<p>a</p><h${level + 1} data-level="${level}" id="h">b</h${level + 1}><p id="n">c</p>`],
+    ]) {
+      assert.equal(look(markup, 'h', 'line-height'), want.leading, `the leading of a ${form} heading of level ${level} moved`);
+      assert.equal(look(markup, 'h', 'letter-spacing'), want.tracking, `the tracking of a ${form} heading of level ${level} moved`);
+      assert.equal(look(markup, 'h', 'font-style'), want.style, `level ${level} is not ${want.style} as a ${form} heading`);
+      assert.equal(look(markup, 'h', 'margin-block-start'), want.above, `the space above a ${form} heading of level ${level} moved`);
+      assert.equal(look(markup, 'n', 'margin-block-start'), '8px', `the space below a ${form} heading of level ${level} moved`);
+    }
+  }
+  // A code block stands 0.2em under a paragraph and keeps the heading's 0.5em
+  // under a heading, with a level or without.
+  // jsdom does not take `:where()` into its cascade, so this is held by the
+  // rule's text and its place: one class, after the flow rule and before the
+  // heading rules, which then win by order (measured in Chromium: 3.2px under
+  // a paragraph and 8px under a plain heading and under one with a level).
+  const code = at('.ekd-editor > :where(.ekd-code)');
+  assert.ok(code > at('.ekd-editor > * + *') && code < at('.ekd-editor > :where(h1, h2, h3) + *'), 'the code block spacing is not between the flow rule and the heading rules');
+  assert.ok(code < at('.ekd-editor > :where(h1, h2, h3, h4, h5, h6)[data-level] + *'), 'the code block spacing is after the heading rules, and would win over the 0.5em under a heading');
+  assert.equal(declared(top[code], 'margin-block'), '0.2em', 'a code block is not 0.2em from the text before it');
+  // A list or a quote is 0.7em (11.2px) from the block before it and after it,
+  // a heading's own space included, and `data-after` still wins over it.
+  for (const tag of ['ul', 'ol', 'blockquote']) {
+    assert.equal(look(`<h3 data-level="2">a</h3><${tag} id="l"><li>x</li></${tag}>`, 'l', 'margin-block-start'), '11.2px', `a ${tag} is not 0.7em under a heading`);
+    assert.equal(look(`<${tag}><li>x</li></${tag}><h3 data-level="2" id="h">a</h3>`, 'h', 'margin-block-start'), '11.2px', `a heading is not 0.7em under a ${tag}`);
+    assert.equal(look(`<p data-after="none">a</p><${tag} id="l"><li>x</li></${tag}>`, 'l', 'margin-block-start'), '0px', `data-after no longer wins over the space before a ${tag}`);
+  }
+  const list = at('.ekd-editor.ekd-editor > * + :where(blockquote, ul, ol)');
+  assert.ok(list > at('.ekd-editor > :where(h1, h2, h3, h4, h5, h6)[data-level] + *'), 'the list and quote spacing is not written twice and after the heading rules');
+  assert.equal(declared(top[list], 'margin-block-start'), '0.7em');
+  assert.equal(declared(ruleFor('.ekd-editor.ekd-editor > :where(blockquote, ul, ol) + *'), 'margin-block-start'), '0.7em');
+
+  // The five layout attributes are named with an element, under .ekd-editor,
+  // and never alone: data-align and data-size already mean other things.
+  for (const b of top) {
+    for (const s of selectors(b.prelude)) {
+      if (/\[data-(align|spacing|after|indent|first-line)/.test(s)) {
+        assert.match(s, /^\.ekd-editor :where\((p|h1)[^)]*\)\[data-(align|spacing|after|indent|first-line)=/, `${s} names a layout attribute outside .ekd-editor or with no element`);
+      }
+    }
+  }
+
+  // The notice after a link that opens a new tab: present, drawn as .sr-only is
+  // and so not seen, only on a link under the editor, and not twice.
+  const notice = ruleFor('.ekd-editor :where(a)[target="_blank"]::after');
+  assert.ok(notice, 'a link that opens a new tab has no notice');
+  assert.match(declared(notice, 'content'), /^"[^"]*opens in a new tab[^"]*"$/, 'the notice does not say the link opens a new tab');
+  for (const [property, value] of [['position', 'absolute'], ['width', '1px'], ['height', '1px'], ['overflow', 'hidden'], ['clip', 'rect(0, 0, 0, 0)'], ['white-space', 'nowrap']]) {
+    assert.equal(declared(notice, property), value, `the notice is not hidden as .sr-only is hidden (${property})`);
+  }
+  const cancel = ruleFor('.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after');
+  assert.equal(declared(cancel, 'content'), 'none', 'a link with its own notice is told twice');
+  assert.ok(!selectors(notice.prelude).some((s) => s.includes(':has(')), 'the notice has :has() in its own selector, and a browser without it would draw no notice');
+  for (const b of top) {
+    for (const s of selectors(b.prelude)) {
+      if (s.includes('[target="_blank"]')) assert.ok(s.startsWith('.ekd-editor '), `${s} puts the notice on a link outside the editor`);
+    }
+  }
+
+  // The double rule: the ink is --double and not a rule, and under forced
+  // colours, where a gradient is not drawn, it is two borders.
+  const rule = ruleFor('.ekd-double-rule');
+  assert.ok(rule && rule.body.includes('var(--double)') && !rule.body.includes('--rule'), 'the double rule is not drawn in --double');
+  // Under the interface scale the lines stay 2px and 1px and the gap scales
+  // (half of --sp-1, which is 2px at the scale of 1), in the drawn form and in
+  // the forced-colours form, which has the same box.
+  assert.match(declared(rule, 'background'), /0 0 \/ 100% 2px no-repeat/, 'the double rule has no 2px line');
+  assert.match(declared(rule, 'background'), /0 calc\(2px \+ var\(--sp-1\) \/ 2\) \/ 100% 1px no-repeat/, 'the hairline of the double rule is not 1px, 2px of gap (scaled) below the line');
+  assert.equal(declared(rule, 'block-size'), 'calc(3px + var(--sp-1) / 2)', 'the double rule is not the two lines and the gap tall');
+  const forced = media.find((m) => m.prelude === '@media (forced-colors: active)')?.inner.find((b) => selectors(b.prelude).includes('.ekd-double-rule'));
+  assert.equal(declared(forced, 'background'), 'none', 'a gradient is left under forced colours');
+  assert.equal(declared(forced, 'border-block-start'), '2px solid CanvasText', 'the double rule has no 2px line under forced colours');
+  assert.equal(declared(forced, 'border-block-end'), '1px solid CanvasText', 'the double rule has no hairline under forced colours');
+
+  // The sheet is square and has no shadow, on the page's ground, one hairline round it.
+  const sheet = ruleFor('.ekd-sheet');
+  assert.equal(declared(sheet, 'border-radius'), '0', 'the sheet has a radius');
+  assert.equal(declared(sheet, 'box-shadow'), 'none', 'the sheet has a shadow');
+  assert.equal(declared(sheet, 'background'), 'var(--bg-surface)');
+  assert.equal(declared(sheet, 'border'), '1px solid var(--rule)');
+
+  // Greek in a document is the serif's, with the companion: no rule sets the
+  // sans on a language.
+  for (const b of top) {
+    for (const s of selectors(b.prelude)) {
+      if (/:lang\(el\)|\[lang[|~^$*]?=["']?el/.test(s) && !s.includes('[target="_blank"]')) {
+        assert.ok(!/font-family:\s*var\(--font-sans\)/.test(b.body), `${s} sets the sans on Greek in a document`);
+      }
+    }
+  }
+
+  // The notice is Greek in a passage marked Greek (the owner's words, 4 December
+  // 2026, written here as code points). The rule changes `content` and nothing
+  // else, and stands after the English rule, which it outranks by one class, and
+  // before the cancelling rule, which it ties and which comes after it.
+  const GREEK_NOTICE = ' (ανοίγει σε νέα καρτέλα)';
+  const greekNotice = ruleFor('.ekd-editor :where(a)[target="_blank"]:lang(el)::after');
+  assert.ok(greekNotice, 'a link in a passage marked Greek has no Greek notice');
+  assert.equal(declared(greekNotice, 'content'), `"${GREEK_NOTICE}"`, 'the Greek notice does not say what the owner approved');
+  assert.equal(greekNotice.body.split(';').map((d) => d.trim()).filter(Boolean).length, 1, 'the Greek notice sets more than its words: the drawing is the English rule\'s');
+  assert.ok(at('.ekd-editor :where(a)[target="_blank"]::after') < at('.ekd-editor :where(a)[target="_blank"]:lang(el)::after'), 'the Greek notice is before the English rule and loses to it');
+  assert.ok(at('.ekd-editor :where(a)[target="_blank"]:lang(el)::after') < at('.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after'), 'the Greek notice is after the cancelling rule, and a link with its own notice is told twice in Greek');
+
+  // Greek in the title of a document is the serif's companion, as in the text:
+  // under .ekd-document-title the span a PageHeading writes round a Greek run,
+  // and the edited field of an EditableTitle, take the title's own face, and
+  // a page heading elsewhere is as it was. The rules are held by their text,
+  // and the span by the cascade, which jsdom can compute for classes.
+  const all = unscaleCss(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const span = (cls) => {
+    const win = new JSDOM(`<style>${all}</style><h1 class="ekd-page-heading ${cls}"><span class="ekd-page-heading-greek" id="g">x</span></h1>`).window;
+    const s = win.getComputedStyle(win.document.getElementById('g'));
+    return [s.getPropertyValue('font-family'), s.getPropertyValue('font-size')];
+  };
+  assert.deepEqual(span(''), ['var(--font-sans)', 'var(--serif-fit)'], 'a page heading outside a document title lost the sans and the serif-fit size on its Greek');
+  const inTitle = span('ekd-document-title');
+  assert.ok(inTitle[0] !== 'var(--font-sans)' && inTitle[1] !== 'var(--serif-fit)', 'Greek in the title of a document is still set in the sans or at its own size');
+  const allBlocks = blocks(all).filter((b) => !b.inner);
+  const inRule = (selector) => allBlocks.find((b) => selectors(b.prelude).includes(selector));
+  assert.equal(inRule('.ekd-document-title .ekd-page-heading-greek')?.body.trim(), 'font: inherit;', 'the title\'s Greek span undoes more than the face and the size, or less');
+  const editing = inRule('.ekd-document-title .ekd-editable-title-box[data-greek]:focus-within::after');
+  assert.ok(editing && selectors(editing.prelude).includes('.ekd-document-title .ekd-editable-title-box[data-greek] .ekd-editable-title-input:focus'), 'the field of an editable title is still in the sans while a document title is edited');
+  assert.equal(editing.body.trim(), 'font: inherit;');
+  // The page heading's own rules are untouched.
+  assert.match(inRule('.ekd-page-heading-greek')?.body ?? '', /font-family:\s*var\(--font-sans\);\s*font-size:\s*var\(--serif-fit\);/, 'the Greek run of a page heading no longer sets the sans at the serif-fit size');
+  assert.match(inRule('.ekd-editable-title-box[data-greek]:focus-within::after')?.body ?? '', /font-family:\s*var\(--font-sans\);/, 'the edited field of an editable title outside a document title is no longer in the sans while it holds Greek');
 });
 
 // --- The writing sizes, the danger fill and the double rule, and the serif's Greek companion --------

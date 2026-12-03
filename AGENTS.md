@@ -81,7 +81,10 @@ package documents as an optional hook, which no palette defines and which has
 no value to shadow, is set as the README says: `--ekd-editor-placeholder-offset`
 on the editor, for a prompt that starts after a control, and
 `--ekd-margin-gutter` on an ancestor of the text column, for margin notes that
-stand in a gutter.
+stand in a gutter, `--ekd-text-scale` and `--ekd-leading-scale` on the editor or
+an ancestor, for the reader's own setting for the size and the leading of a
+document's text (each is 1 unset), and `--ekd-sheet-margin` on the sheet or an
+ancestor, for the room at its end edge where notes stand.
 
 **4 — Stop and recommend; do not improvise.** If a change cannot be made with
 the tokens that exist: stop, name the closest existing token, and recommend
@@ -213,7 +216,9 @@ Every tool.", no site name over a page title. The owner decided this on
 same thing twice in a smaller voice.
 
 The pieces remain in the package and are not to be reached for by default:
-the `.eyebrow` role in `type.css` and the `eyebrow` prop of `AccessGate`. Use
+the `.eyebrow` role in `type.css`, the `eyebrow` prop of `AccessGate`, and the
+`.ekd-label` class of `editor.css`, which is for a table's head cells and a
+running head and never for a line above a heading. Use
 one only where a heading cannot carry what the label says and you can state
 why, and say so in the pull request. Do not write a local copy under another
 name (`.section-eyebrow`, `.doc-eyebrow`) to get the same effect.

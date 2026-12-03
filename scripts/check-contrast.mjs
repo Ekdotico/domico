@@ -101,6 +101,13 @@ const PAIRS = [
   // had not been measured as boundaries. Graphical objects, so 3:1.
   ['accent', 'bg-surface', 3],
   ['accent', 'bg-surface-2', 3],
+  // The sheet a document is set on is --bg-surface, and a link in its text is
+  // --accent: text, so 4.5:1 there, which the boundary pair above does not
+  // hold. Added with the sheet. A link inside a highlight takes the ink of the
+  // text, and one on the code block's ground is not drawn.
+  ['accent', 'bg-surface', 4.5],
+  // The inline code of a document, --fg-1 on --bg-elevated, which is
+  // --bg-surface-2: held above, as --fg-1 on --bg-surface-2.
   ['danger', 'bg-surface-2', 3],
   // The editor, added at 0.27.0.
   //

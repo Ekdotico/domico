@@ -114,11 +114,12 @@ reads as a larger word; `0.84em` puts its lowercase at the serif's height.
 
 **A document a writer types is where this rule is kept by a companion face.** A
 heading's Greek can be wrapped, because the package renders the heading. A
-writer's paragraph cannot. `styles/editor.css` sets a block or a document marked
-`lang="el"` in the sans. A Greek phrase inside a document in another language
-used to go to the substituted face, a known gap. Now `--font-serif` names
-Gentium Book Plus after Crimson Pro, so that phrase takes one known face in an
-application that loads it (owner's decision, 3 December 2026). The package does
+writer's paragraph cannot. `styles/editor.css` used to set a block or a document
+marked `lang="el"` in the sans, and a Greek phrase inside a document in another
+language went to the substituted face, a known gap. Now `--font-serif` names
+Gentium Book Plus after Crimson Pro, so Greek in a document, marked `lang="el"`
+or not, takes one known face in an application that loads it, and the editor no
+longer sets the sans on `lang="el"` (owner's decision, 3 December 2026). The package does
 not limit the companion to a writer's text; the application does, by where it
 loads it. Where it does not, the gap is as it was, and is not compliance.
 

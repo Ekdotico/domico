@@ -140,7 +140,6 @@
   "IndentIncreaseIcon": { "tabler": "indent-increase" },
   "TextWrapIcon": { "tabler": "text-wrap" },
   "BanIcon": { "tabler": "ban" },
-  "AsteriskIcon": { "tabler": "asterisk" },
   "PageBreakIcon": { "tabler": "page-break" },
   "ListTreeIcon": { "tabler": "list-tree" },
   "CheckIcon": { "tabler": "check" },

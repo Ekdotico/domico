@@ -2,12 +2,12 @@
 "@ekdotico/domico": minor
 ---
 
-feat: thirty-six icons for the editor's table toolbar, text layout, find bar and top bar
+feat: thirty-five icons for the editor's table toolbar, text layout, find bar and top bar
 
-`@ekdotico/domico/icons` gains thirty-six icons, so an application takes them from Domico and not from a second icon set. The set was 48 icons and is 84. Thirty-two are Tabler outline icons, copied verbatim and recorded in `scripts/icon-sources.json`. Four are drawn after Lucide, with its geometry unchanged and the set's stroke, where Tabler has no glyph: `WholeWordIcon`, `ReplaceAllIcon`, `TableCellsMergeIcon` and `TableCellsSplitIcon`. `THIRD-PARTY-NOTICES.md` carries Lucide's ISC licence for them.
+`@ekdotico/domico/icons` gains thirty-five icons, so an application takes them from Domico and not from a second icon set. The set was 48 icons and is 83. Thirty-one are Tabler outline icons, copied verbatim and recorded in `scripts/icon-sources.json`. Four are drawn after Lucide, with its geometry unchanged and the set's stroke, where Tabler has no glyph: `WholeWordIcon`, `ReplaceAllIcon`, `TableCellsMergeIcon` and `TableCellsSplitIcon`. `THIRD-PARTY-NOTICES.md` carries Lucide's ISC licence for them.
 
 - **Table:** `RowInsertTopIcon`, `RowInsertBottomIcon`, `ColumnInsertLeftIcon`, `ColumnInsertRightIcon`, `RowRemoveIcon`, `ColumnRemoveIcon`, `TableCellsMergeIcon`, `TableCellsSplitIcon`, `PanelTopIcon`, `BorderAllIcon`, `BorderOuterIcon`, `BorderNoneIcon` and `RotateCcwIcon`.
-- **Text layout and blocks:** `AlignLeftIcon`, `AlignCenterIcon`, `AlignRightIcon`, `AlignJustifyIcon`, `IndentDecreaseIcon`, `IndentIncreaseIcon`, `TextWrapIcon`, `BanIcon`, `AsteriskIcon`, `PageBreakIcon`, `ListTreeIcon`, `CheckIcon`, `PanelRightCloseIcon` and `PanelRightOpenIcon`.
+- **Text layout and blocks:** `AlignLeftIcon`, `AlignCenterIcon`, `AlignRightIcon`, `AlignJustifyIcon`, `IndentDecreaseIcon`, `IndentIncreaseIcon`, `TextWrapIcon`, `BanIcon`, `PageBreakIcon`, `ListTreeIcon`, `CheckIcon`, `PanelRightCloseIcon` and `PanelRightOpenIcon`.
 - **Find and replace:** `CaseSensitiveIcon`, `RegexIcon`, `ReplaceIcon`, `ReplaceAllIcon`, `WholeWordIcon`, `ChevronUpIcon` and `SlidersHorizontalIcon`.
 - **Top bar:** `FilesIcon` and `LogOutIcon`.
 

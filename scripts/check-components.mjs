@@ -1017,9 +1017,9 @@ await it('ButtonLink', async () => {
   await view.unmount();
 });
 
-await it('the icon set exports its 84 names', () => {
+await it('the icon set exports its 83 names', () => {
   const names = Object.keys(icons).filter((name) => name.endsWith('Icon'));
-  assert.equal(names.length, 84);
+  assert.equal(names.length, 83);
   for (const name of [
     'PilcrowIcon', 'Heading1Icon', 'Heading2Icon', 'Heading3Icon', 'ListIcon', 'ListNumbersIcon',
     'PhotoIcon', 'CopyIcon', 'UsersIcon', 'TrashIcon', 'BellIcon', 'SettingsIcon',
@@ -1027,7 +1027,7 @@ await it('the icon set exports its 84 names', () => {
     'RowRemoveIcon', 'ColumnRemoveIcon', 'TableCellsMergeIcon', 'TableCellsSplitIcon', 'PanelTopIcon',
     'BorderAllIcon', 'BorderOuterIcon', 'BorderNoneIcon', 'RotateCcwIcon',
     'AlignLeftIcon', 'AlignCenterIcon', 'AlignRightIcon', 'AlignJustifyIcon',
-    'IndentDecreaseIcon', 'IndentIncreaseIcon', 'TextWrapIcon', 'BanIcon', 'AsteriskIcon',
+    'IndentDecreaseIcon', 'IndentIncreaseIcon', 'TextWrapIcon', 'BanIcon',
     'PageBreakIcon', 'ListTreeIcon', 'CheckIcon', 'PanelRightCloseIcon',
     'PanelRightOpenIcon', 'CaseSensitiveIcon', 'RegexIcon', 'ReplaceIcon', 'ReplaceAllIcon',
     'WholeWordIcon', 'ChevronUpIcon',

@@ -715,7 +715,7 @@ export const palettes = {
 /** Theme-invariant scales: type, spacing, radius, motion, and the font stacks. */
 export const scales = {
   "font": {
-    "font-serif": "var(--font-gentium-book-plus, var(--font-crimson-pro)), var(--font-crimson-pro), 'Iowan Old Style', 'Apple Garamond', 'Baskerville', 'Times New Roman', serif",
+    "font-serif": "'Crimson Pro', 'Gentium Book Plus', var(--font-crimson-pro), 'Iowan Old Style', 'Apple Garamond', 'Baskerville', 'Times New Roman', serif",
     "font-sans": "var(--font-commissioner), -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
     "font-mono": "var(--font-fira-code), ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
   },

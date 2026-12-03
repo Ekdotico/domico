@@ -8,7 +8,7 @@ licence each of them chose. Nothing in [LICENSE](./LICENSE) changes those terms.
 
 Crimson Pro, Gentium Book Plus, Commissioner, and Fira Code are each licensed
 under the SIL Open Font License, version 1.1. Gentium Book Plus is the serif's
-companion for Greek only, loaded with its Greek subsets and none for Latin.
+companion for Greek, named after Crimson Pro in the serif's stack.
 
 This package ships **loading configuration, not font files**: `src/fonts/`
 names the four families and their Google Fonts sources, and an application

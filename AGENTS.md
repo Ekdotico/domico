@@ -116,7 +116,7 @@ Windows, and Linux. Use `--font-sans`; Commissioner ships Greek, as does Fira
 Code. This binds Greek in prose, in headings, and in any product-name
 derivation. It is not licence to mix roles elsewhere. One exception, from 0.52.0
 and by the owner's decision of 3 December 2026: `--font-serif` names Gentium Book
-Plus first, for Greek only. An application that sets a writer's text loads it
+Plus after Crimson Pro, for Greek. An application that sets a writer's text loads it
 (README, "Consuming the package"), and Greek in that text then comes from the
 serif in one known face. Everything else in this rule stands, the sans route for
 headings and interface included, and where the companion is not loaded the rule

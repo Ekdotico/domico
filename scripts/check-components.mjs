@@ -5271,19 +5271,19 @@ await it('--danger-hover is written in all eight palettes, and --danger-ink and 
   }
 });
 
-await it('the serif stack names Gentium Book Plus before Crimson Pro, and its faces are Greek only', async () => {
+await it('the serif stack names Crimson Pro, then Gentium Book Plus, by family name and ahead of the variable', async () => {
   const { readFileSync } = await import('node:fs');
-  const { fontConfig, fontVariables, fontLicences, fontFamilies } = await import('../dist/src/fonts/index.js');
+  const { fontConfig, fontLicences, fontFamilies } = await import('../dist/src/fonts/index.js');
   const css = readFileSync(new URL('../tokens/generated/tokens.css', import.meta.url), 'utf8');
   const stack = css.match(/--font-serif:\s*([^;]+);/)[1];
-  const gentium = stack.indexOf(`var(${fontVariables.greekSerif}`);
-  const crimson = stack.indexOf('var(--font-crimson-pro)');
-  assert.ok(gentium === 0 && crimson > gentium, 'Gentium Book Plus does not stand first in --font-serif');
-  // Without the variable, the first entry is Crimson Pro and the stack is what it was.
-  assert.ok(stack.startsWith(`var(${fontVariables.greekSerif}, var(--font-crimson-pro))`), 'an application without the variable loses the serif');
-  // The loader emits one @font-face per subset, each with that subset's unicode-range.
+  const at = (needle) => stack.indexOf(needle);
+  // next/font declares every subset of a family, Latin included, so the companion may never stand first.
+  assert.equal(at(`'${fontFamilies.serif}'`), 0, 'Crimson Pro does not stand first in --font-serif');
+  assert.equal(at(`'${fontFamilies.greekSerif}'`), `'${fontFamilies.serif}', `.length, 'the companion does not follow Crimson Pro');
+  // The variable of Crimson Pro carries a face with no unicode-range that would take the Greek: the names come first.
+  assert.ok(at('var(--font-crimson-pro)') > at(`'${fontFamilies.greekSerif}'`), 'the variable of Crimson Pro stands before the companion');
+  assert.ok(!stack.includes('var(--font-gentium-book-plus'), 'the stack reads the companion\'s variable, which a missing variable would break');
   assert.deepEqual([...fontConfig.greekSerif.subsets], ['greek', 'greek-ext']);
-  assert.ok(!fontConfig.greekSerif.subsets.includes('latin'), 'a latin subset would stand first for Latin');
   assert.deepEqual([...fontConfig.greekSerif.style], [...fontConfig.serif.style], 'the italics differ from Crimson Pro');
   assert.deepEqual([...fontConfig.greekSerif.weight], ['400', '700']);
   assert.equal(fontLicences[fontFamilies.greekSerif], 'OFL-1.1');

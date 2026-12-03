@@ -122,9 +122,12 @@ const serif = Crimson_Pro({
   subsets: ['latin'], display: 'swap',
   variable: '--font-crimson-pro', style: ['normal', 'italic'],
 });
-// Greek only, and first in `--font-serif`: no `latin` subset, so no Latin glyph
-// changes, and `preload: false`, so it loads when Greek appears. Load it where a
-// writer's text is set; the other sites can leave it out.
+// Greek for the serif, named after Crimson Pro in `--font-serif`; `preload:
+// false`, so it loads when Greek appears. Load it where a writer's text is set;
+// the other sites can leave it out. The stack names both families and does not
+// read these variables (next/font declares every subset, so the companion must
+// come after Crimson Pro, and Crimson Pro's variable would take the Greek
+// first), but the class has to be in the page for the CSS to be written.
 const greekSerif = Gentium_Book_Plus({
   subsets: ['greek', 'greek-ext'], display: 'swap', preload: false,
   weight: ['400', '700'], style: ['normal', 'italic'],
@@ -2798,9 +2801,9 @@ reason.
 The three families are Crimson Pro, Commissioner, and Fira Code, wired through
 the `--font-serif`, `--font-sans`, and `--font-mono` tokens. A fourth family,
 Gentium Book Plus, is the serif's Greek companion and not a fourth role: it is
-loaded for Greek glyphs only (see the layout example above) and stands first in
-`--font-serif`, so Crimson Pro, which has no Greek, no longer leaves it to the
-operating system.
+loaded for Greek glyphs (see the layout example above) and named after Crimson
+Pro in `--font-serif`, so Crimson Pro, which has no Greek, no longer leaves it
+to the operating system.
 
 Reference the token, never the family. This applies to prose rules as much as
 to stylesheets: the Expression Guidelines rule requiring a monospace face for

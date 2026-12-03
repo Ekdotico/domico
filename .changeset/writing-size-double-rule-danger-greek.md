@@ -18,12 +18,15 @@ editor look takes in the releases after this one.
   `--fg-3`), measured at 3:1 on the sheet, the desk and a dialog.
 - **`--danger-hover` and `--danger-ink`**, the fill of a filled danger control
   on hover and the ink on it, in all eight palettes, measured at 4.5:1.
-- **Gentium Book Plus for Greek.** `--font-serif` now names it first, and
+- **Gentium Book Plus for Greek.** `--font-serif` now names Crimson Pro and then
+  it, by family name, ahead of the variable, and
   `@ekdotico/domico/fonts` gains `greekSerif` in `fontVariables`, `fontFamilies`,
   `fontConfig` and `fontFaceUrls`, and the family in `fontLicences`. An
-  application loads it with the `greek` and `greek-ext` subsets and no `latin`
-  one, so no Latin glyph changes (README). An application that has not loaded it
-  keeps the serif it had. Rule 4 is amended for a writer's text; the sans route
-  for headings and interface stands.
+  application loads it as the README shows. It stands after Crimson Pro and not
+  before it, because `next/font` declares every subset of a family, Latin
+  included, and the variable of Crimson Pro carries a face that would take the
+  Greek first; so the stack names the families and not their variables. An
+  application that has not loaded it keeps the serif it had. Rule 4 is amended
+  for a writer's text; the sans route for headings and interface stands.
 - `scaleToken` now gives the factor to a `clamp()` limit that is a length, as
   well as to its middle term.

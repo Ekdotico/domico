@@ -633,23 +633,35 @@ cannot be wrapped run by run. A document or a block marked `lang="el"` is set
 in the sans throughout, as it was.
 
 **The serif's Greek companion (owner's decision, 3 December 2026).**
-`--font-serif` names Gentium Book Plus first, a fourth family that is not a
-fourth role: it answers Greek and Greek Extended only, and Crimson Pro still
-answers every Latin glyph. An application that sets a writer's text loads it
-with the `greek` and `greek-ext` subsets and no `latin` one
-(`--font-gentium-book-plus`, see the README and `src/fonts`). A Greek phrase
-inside a document in another language then takes one known face, in the
-serif's own weight and italic, instead of whatever each operating system
-substitutes. Three facts to carry with it:
+`--font-serif` names Gentium Book Plus after Crimson Pro, a fourth family that
+is not a fourth role: Crimson Pro still answers every Latin glyph, and the
+companion answers what it lacks, Greek above all. An application that sets a
+writer's text loads it (`--font-gentium-book-plus`, see the README and
+`src/fonts`). A Greek phrase inside a document in another language then takes
+one known face, in the serif's own weight and italic, instead of whatever each
+operating system substitutes. Four facts to carry with it, each measured in
+Next 16.4.6 with webpack and with Turbopack, built and in development:
 
-- **It stands first, not second.** `next/font` adds to the variable of Crimson
-  Pro a metric fallback face, built on a local Arial, that covers every code
-  point. A companion named after Crimson Pro would find its Greek already taken.
-  With no `latin` subset it never answers a Latin glyph from the first place.
-- **Where it is not loaded, nothing changes.** The first entry reads
-  `var(--font-gentium-book-plus, var(--font-crimson-pro))`, so an application
-  that has not defined the variable has the stack it had, and the sans route
-  above is still the one to take there.
+- **It stands after Crimson Pro, never before.** `next/font` declares every
+  subset of a family, Latin included, each with its `unicode-range`; the
+  `subsets` option only chooses what is preloaded. A companion standing first
+  would therefore draw the serif's Latin: a line of Latin set in a stack that
+  named it first measured the same width as Gentium Book Plus alone, 456px
+  against Crimson Pro's 435px.
+- **The stack names the two families and does not read their variables.** The
+  variable of Crimson Pro carries a second face, built on a local system font
+  with no `unicode-range`, that answers every code point, Greek included. With
+  `var(--font-crimson-pro)` first, the Greek never reaches the companion. The
+  family name skips that face. `adjustFontFallback: false` is no way round it:
+  webpack honours it and Turbopack does not.
+- **Where it is not loaded, nothing changes.** The two names then match no
+  face the application loaded, and the stack reads on to the variable and the
+  fallbacks it had. An application that has Crimson Pro or Gentium Book Plus
+  installed on its readers' machines is the one case where it differs.
+- **It needs the family names `next/font` writes today.** Both built and
+  development output give the plain names, `Crimson Pro` and `Gentium Book Plus`.
+  A version of `next/font` that hashed them would send the Greek back to the
+  system fallback, as before.
 - **It has two weights, 400 and 700.** A heading at `--fw-semi` takes the 700.
   Its size beside Crimson Pro's has not been measured on a specimen, so no
   `size-adjust` and no fit factor is set for it yet.

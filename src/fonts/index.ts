@@ -42,7 +42,7 @@
  *   <html className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
  *
  * The serif has a fourth family beside it, for Greek only. Crimson Pro has no
- * Greek, and `--font-serif` names Gentium Book Plus first, so Greek in the
+ * Greek, and `--font-serif` names Gentium Book Plus after it, so Greek in the
  * reading serif takes one known face instead of a different one per operating
  * system. An application that sets a writer's text loads it:
  *
@@ -56,12 +56,23 @@
  *
  *   <html className={`${serif.variable} ${greekSerif.variable} …`}>
  *
- * No `latin` subset, deliberately: the loader emits an `@font-face` per subset
- * with that subset's `unicode-range`, so Gentium Book Plus never draws a Latin
- * glyph, and it stands first in the stack so that the metric fallback
- * `next/font` adds to Crimson Pro's variable, which covers Greek too, does not
- * take the Greek before it. An application that has not loaded it loses
- * nothing: the stack reads Crimson Pro again where the variable is undefined.
+ * The stack names both families, `'Crimson Pro', 'Gentium Book Plus'`, and
+ * does not read their variables. Two measured facts of `next/font` (Next 16.4.6,
+ * webpack and Turbopack, built and in development) force that:
+ *
+ *   - `subsets` chooses what is preloaded and nothing else. The stylesheet
+ *     declares every subset of the family, Latin included, each with its
+ *     `unicode-range`. So Gentium Book Plus must stand after Crimson Pro,
+ *     which answers the Latin first, or it would draw the serif's Latin.
+ *   - The variable of Crimson Pro carries a second face, built on a local
+ *     system font with no `unicode-range`, which answers every code point,
+ *     Greek included, before anything after the variable in a stack. Naming
+ *     the family skips it. Turbopack ignores `adjustFontFallback: false`, so
+ *     that option is no way round it.
+ *
+ * `variable` is still set, because the loader writes its CSS only once its
+ * class is in the page. An application that has not loaded the companion has
+ * no face of that name, and the stack reads as it did before.
  *
  * Because that duplication cannot be removed, it should be guarded. praktico
  * asserts in `src/app/layout.test.ts` that every option `fontConfig` declares is
@@ -81,7 +92,7 @@
 
 export const fontVariables = {
   serif: '--font-crimson-pro',
-  /** The serif's Greek companion; it stands before Crimson Pro in the `--font-serif` stack. */
+  /** The serif's Greek companion, named after Crimson Pro in the `--font-serif` stack. The stack names the family, not this variable. */
   greekSerif: '--font-gentium-book-plus',
   sans: '--font-commissioner',
   mono: '--font-fira-code',
@@ -114,13 +125,14 @@ export const fontConfig = {
     style: ['normal', 'italic'],
   },
   /**
-   * Greek only. A font loader emits an `@font-face` per subset it is given,
-   * each with that subset's `unicode-range`, so asking for these two and no
-   * `latin` is what keeps Gentium Book Plus from drawing a single Latin glyph.
-   * `preload: false` because most pages carry no Greek, and the files then load
-   * when Greek first appears. The family is not variable: it ships 400 and 700,
-   * so a heading at `--fw-semi` takes the 700. The italic is requested for the
-   * reason the serif's is.
+   * The serif's Greek companion. `subsets` here only picks what would be
+   * preloaded: the loader declares every subset, each with its own
+   * `unicode-range`, so Gentium Book Plus can answer Latin too, and the stack
+   * keeps it after Crimson Pro for that reason. `preload: false` because most
+   * pages carry no Greek, and the files then load when Greek first appears.
+   * The family is not variable: it ships 400 and 700, so a heading at
+   * `--fw-semi` takes the 700. The italic is requested for the reason the
+   * serif's is.
    */
   greekSerif: {
     subsets: ['greek', 'greek-ext'],
@@ -148,9 +160,9 @@ export const fontFaceUrls = {
     'https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,200..900;1,200..900&display=swap',
   /**
    * Google's stylesheet declares every subset of the family, Latin included,
-   * each with its own `unicode-range`. Keep only the `greek` and `greek-ext`
-   * blocks (U+0370-03FF, U+1F00-1FFF) in a stylesheet of your own: left whole,
-   * Gentium Book Plus would stand first for Latin too.
+   * each with its own `unicode-range`. Take it whole: the stack names Crimson
+   * Pro first, which answers the Latin, and Gentium Book Plus answers what it
+   * does not, Greek and Greek Extended above all.
    */
   greekSerif:
     'https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400;1,700&display=swap',

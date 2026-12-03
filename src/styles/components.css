@@ -3257,6 +3257,12 @@ button.ekd-sync-control:hover {
   white-space: nowrap;
   border: 0;
 }
+/* In a passage marked Greek the notice is in Greek. It changes the words and
+   nothing else: the drawing is the rule above's. Its selector is one class
+   more than that rule's, so it wins over it, and the same as the rule after
+   it, which comes later and so wins over this one. The words are the
+   owner's, 4 December 2026. */
+.ekd-editor :where(a)[target="_blank"]:lang(el)::after { content: " (ανοίγει σε νέα καρτέλα)"; }
 /* A link that already holds its own `.sr-only` notice, as the package's
    components write one, is not told twice. This is a rule of its own and not
    a `:not(:has())` in the rule above: a browser that does not know `:has()`
@@ -3404,6 +3410,22 @@ button.ekd-sync-control:hover {
   color: var(--fg-1);
   text-wrap: balance;
   overflow-wrap: break-word;
+}
+/* Greek in the title of a document is the serif's companion, as it is in the
+   text (the owner's decision, 4 December 2026), and not the sans. The span
+   that a PageHeading and an EditableTitle write round a Greek run sets the
+   sans and the serif-fit size, and the field of an EditableTitle is set in the
+   sans while it is edited; under the document's title each takes the title's
+   own face and size back, and nothing else of theirs is undone (the span sets
+   those two and no weight or tracking, and the field and its mirror already
+   take the rest from the heading). It is written as `font: inherit`, the
+   shorthand the field and its mirror already use, so that the face is the
+   title's and is not named again here. A page heading outside a document
+   title keeps all of it. */
+.ekd-document-title .ekd-page-heading-greek { font: inherit; }
+.ekd-document-title .ekd-editable-title-box[data-greek]:focus-within::after,
+.ekd-document-title .ekd-editable-title-box[data-greek] .ekd-editable-title-input:focus {
+  font: inherit;
 }
 
 /* The small label: the sans at the smallest text size, semibold and tracked, in

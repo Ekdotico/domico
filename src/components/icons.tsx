@@ -857,19 +857,6 @@ export function BanIcon(props: IconProps) {
   );
 }
 
-export function AsteriskIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M12 12l8 -4.5" />
-      <path d="M12 12v9" />
-      <path d="M12 12l-8 -4.5" />
-      <path d="M12 12l8 4.5" />
-      <path d="M12 3v9" />
-      <path d="M12 12l-8 4.5" />
-    </Icon>
-  );
-}
-
 export function PageBreakIcon(props: IconProps) {
   return (
     <Icon {...props}>

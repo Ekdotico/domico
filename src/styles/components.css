@@ -3083,9 +3083,11 @@ button.ekd-sync-control:hover {
 .ekd-editor > * + *,
 .ekd-editor :where(blockquote, li) > * + * { margin-block-start: 0.7em; }
 /* A code block stands close under the text before it, 0.2em, and the gap
-   below it is the next block's own. It is before the heading rules, so a
-   heading above it keeps its own space below. */
-.ekd-editor > .ekd-code { margin-block: 0.2em; }
+   below it is the next block's own. The class is inside `:where()`, so the
+   rule is one class like the flow rule above it, and the heading rules after
+   it win by order: a heading above a code block keeps its 0.5em below, with
+   `data-level` or without. */
+.ekd-editor > :where(.ekd-code) { margin-block: 0.2em; }
 .ekd-editor :where(.callout-body) > * + * { margin-block-start: var(--sp-4); }
 .ekd-editor :where(td, th) > * + * { margin-block-start: var(--sp-1); }
 .ekd-editor :where(li) + :where(li),
@@ -3101,9 +3103,12 @@ button.ekd-sync-control:hover {
    the paragraph gap, whatever that block is: a heading above one has 0.5em
    below it, and a heading below one has 1.6em or 1.3em above it, except
    here. That is how the prototype sets them, and it is kept. The class is
-   written twice so that this outranks the level rules above, which hold an
-   attribute and are two classes; it still stands below `data-after`, which
-   follows. */
+   written twice so that these are two classes, which ties them with the
+   level rules above, which hold an attribute; they win by coming after.
+   `data-after`, which follows, is two classes too and still wins by order.
+   It also gives any block after a list or a quote that 0.7em, a table, a
+   figure or a callout included: a rule that gives one of those its own space
+   above must be two classes or more and come after this one. */
 .ekd-editor.ekd-editor > * + :where(blockquote, ul, ol),
 .ekd-editor.ekd-editor > :where(blockquote, ul, ol) + * { margin-block-start: 0.7em; }
 .ekd-editor > :where(p, h1, h2, h3, ul, ol, blockquote),
@@ -3136,7 +3141,7 @@ button.ekd-sync-control:hover {
   overflow-wrap: break-word;
   /* A heading reached by a link stops below a sticky bar, not under it. The
      application sets --topbar-h; unset it is the token's own. */
-  scroll-margin-block-start: calc(var(--topbar-h) + var(--sp-6));
+  scroll-margin-block-start: calc(var(--topbar-h) + var(--sp-7));
 }
 /* The sizes follow the writing size (--fs-writing-h1 to -h3), and the reader's
    setting multiplies them. Level 3 is the one that is italic. The leading is
@@ -3252,6 +3257,12 @@ button.ekd-sync-control:hover {
   white-space: nowrap;
   border: 0;
 }
+/* A link that already holds its own `.sr-only` notice, as the package's
+   components write one, is not told twice. This is a rule of its own and not
+   a `:not(:has())` in the rule above: a browser that does not know `:has()`
+   drops only this rule, and reads the notice twice, where the other way it
+   would drop the notice for every link. */
+.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after { content: none; }
 /* Inline code: the mono, brought to the height of the serif beside it, on the
    surface the catalogue names for it. */
 .ekd-editor :where(code) {
@@ -3352,6 +3363,9 @@ button.ekd-sync-control:hover {
   font-family: var(--font-serif);
   font-size: var(--fs-writing);
 }
+/* The two boundaries are the prototype's own, 1100px and 760px, written as it
+   writes them (`max-width: 1099px`, `max-width: 759px`), so the sheet changes
+   at the same pixel. Other components here change at `max-width: 760px`. */
 @media (max-width: 1099px) {
   .ekd-sheet { --ekd-sheet-inset: var(--sp-8); }
 }
@@ -3419,17 +3433,22 @@ button.ekd-sync-control:hover {
    a double rule is drawn. It is a frame and not a divider, and a divider
    between two parts stays a hairline (--rule). In forced colours a gradient
    is not drawn, so it becomes the two borders it stands for, in the text
-   colour. */
+   colour.
+
+   Under the interface scale the lines stay 2px and 1px, as every rule does,
+   and the gap between them scales: it is 2px at the scale of 1, so nothing
+   moves there, and the element is the two lines and the gap tall. The gap is
+   half of --sp-1, which carries the factor. */
 .ekd-double-rule {
   display: block;
   box-sizing: border-box;
-  block-size: calc(5px * var(--scale));
+  block-size: calc(3px + var(--sp-1) / 2);
   margin: 0;
   padding: 0;
   border: 0;
   background:
     linear-gradient(var(--double), var(--double)) 0 0 / 100% 2px no-repeat,
-    linear-gradient(var(--double), var(--double)) 0 calc(4px * var(--scale)) / 100% 1px no-repeat;
+    linear-gradient(var(--double), var(--double)) 0 calc(2px + var(--sp-1) / 2) / 100% 1px no-repeat;
 }
 @media (forced-colors: active) {
   .ekd-double-rule {

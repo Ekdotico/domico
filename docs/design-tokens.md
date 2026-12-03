@@ -736,7 +736,7 @@ used for different jobs, and either may move again on its own.
 ### Fluid sizes
 
 Three tokens grow with the viewport between two steps of the scale. With the
-four writing sizes below them, they are the only sanctioned interpolation.
+five writing sizes below them, they are the only sanctioned interpolation.
 
 | Token          | Value                                                  | At 375px | At 1000px | At 1600px |
 | -------------- | ------------------------------------------------------ | -------- | --------- | --------- |
@@ -817,7 +817,8 @@ not follow the window that way, and `--scale` stays at its own value of 1
 unless an application sets it (see Interface scale). The 28.5px to 31.5px above
 is `--scale: 1.5`, not the prototype's window scale. Whether `--scale` should
 follow the window is not settled here. The prototype's reader setting for text
-size is not carried either.
+size is not part of these tokens: the inspector carries it (decision
+`v4-inspector`), through a factor the editor's rules apply to the writing sizes.
 
 Pair `--fs-writing` with `--lh-prose` or a tighter step, as the stylesheet that
 applies it decides. These tokens only exist in this release: no rule of the
@@ -1105,10 +1106,13 @@ themselves, so a measured position is still a CSS position.
 - Every plain `px` or `rem` length in the type, spacing, radius and layout sets
   (`--fs-*`, `--sp-*`, `--radius-*`, `--page-w`, `--content-w`, `--form-w`,
   `--gutter`, `--sidebar-w`, `--topbar-h`), written `calc(<length> * var(--scale))`.
-- The fluid middle term of `--fs-display`, `--fs-lede`, `--fs-title` and the
-  four writing sizes, written `calc((1.6vw + 0.9rem) * var(--scale))`; their
-  limits are scaled tokens, or, for `--fs-writing`, lengths that take the factor
-  themselves.
+- The fluid middle term of `--fs-display`, `--fs-lede`, `--fs-title` and four of
+  the five writing sizes (`--fs-writing`, `--fs-writing-title`,
+  `--fs-writing-h1` and `--fs-writing-h2`), written
+  `calc((1.6vw + 0.9rem) * var(--scale))`. Their limits are scaled tokens,
+  except three that are lengths and take the factor themselves: `--fs-writing`,
+  `--fs-writing-title` and the floor of `--fs-writing-h1`. `--fs-writing-h3` has
+  no middle term of its own and takes the factor through `--fs-writing`.
 - `--measure` is `72ch` and follows the type by itself.
 - In the stylesheets, every `rem` length and every `px` length above 3px that is
   not a line or a shadow, in the same form: padding, gaps, margins, the sizes of

@@ -71,7 +71,7 @@
   "fs-writing-h1": {
     "$value": "clamp(1.75rem, 1.45rem + 1.2vw, var(--fs-3xl))",
     "$type": "dimension",
-    "$description": "Heading level 1 of the writing surface, 28px to 38px: the prototype's range as it is. The floor is a literal, because no step of the scale is 28px; the ceiling is --fs-3xl. Taken as the prototype has it on the owner's answer to the type-scale decision (3 December 2026), which has the heading sizes follow the writing size and not snap. Set it with --fs-writing in the same document."
+    "$description": "Heading level 1 of the writing surface, 28px to 38px: the prototype's range as it is. The floor is a literal, because no step of the scale is 28px; the ceiling is --fs-3xl. The owner's answer to the type-scale decision (3 December 2026) has the heading sizes follow the writing size; that is read here as taking the prototype's values as they are, and the owner is asked to confirm it. Set it with --fs-writing in the same document."
   },
   "fs-writing-h2": {
     "$value": "clamp(var(--fs-xl), 1.25rem + 1vw, var(--fs-2xl))",
@@ -81,12 +81,12 @@
   "fs-writing-h3": {
     "$value": "calc(var(--fs-writing) * 1.1)",
     "$type": "dimension",
-    "$description": "Heading level 3 of the writing surface, 1.1 times --fs-writing: 20.9px to 23.1px, the prototype's own definition. It follows the text, and so follows --scale, which --fs-writing already carries, and is not a step of the scale. Taken as the prototype has it on the owner's answer to the type-scale decision (3 December 2026)."
+    "$description": "Heading level 3 of the writing surface, 1.1 times --fs-writing: 20.9px to 23.1px, the prototype's own definition. It follows the text, and so follows --scale, which --fs-writing already carries, and is not a step of the scale. The owner's answer to the type-scale decision (3 December 2026) has the heading sizes follow the writing size; that is read here as taking the prototype's values as they are, and the owner is asked to confirm it."
   },
   "fs-writing-title": {
     "$value": "clamp(2.25rem, 1.6rem + 2.4vw, 3.25rem)",
     "$type": "dimension",
-    "$description": "The title of a document, set above its text: 36px up to a 430px window, 52px from 1100px, in rem so a reader's browser text size and --scale both apply. The prototype's own size for it, taken as it is on the owner's answer to the type-scale decision (3 December 2026), which has the heading sizes follow the writing size. Not a site's title (--fs-title) or a page's display heading (--fs-display): it is for the one heading that names a document."
+    "$description": "The title of a document, set above its text: 36px up to a 430px window, 52px from 1100px, in rem so a reader's browser text size and --scale both apply. The prototype's own size for it. The owner's answer to the type-scale decision (3 December 2026) has the heading sizes follow the writing size; that is read here as taking the prototype's values as they are, and the owner is asked to confirm it. Not a site's title (--fs-title) or a page's display heading (--fs-display): it is for the one heading that names a document."
   },
   "lh-tight": {
     "$value": "1.12",

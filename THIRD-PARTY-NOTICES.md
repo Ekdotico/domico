@@ -20,7 +20,7 @@ the SPDX identifiers for an attribution page.
 ## Icons
 
 Every icon in `src/components/icons.tsx` other than the Ekdotico logo mark
-comes from one of three sets, and `scripts/icon-sources.json` names the source
+comes from one of four sets, and `scripts/icon-sources.json` names the source
 of each.
 
 - **Tabler Icons.** Most icons are Tabler outline icons, with their path data
@@ -32,6 +32,11 @@ of each.
 - **MingCute Icon.** `QuoteIcon` is adapted from MingCute's `quote-left-line`,
   under the Apache License 2.0. Changes: the two heads are filled, and the
   stroke is drawn at this package's weight.
+- **Lucide.** `WholeWordIcon`, `ReplaceAllIcon`, `TableCellsMergeIcon` and
+  `TableCellsSplitIcon` are Lucide's `whole-word`, `replace-all`,
+  `table-cells-merge` and `table-cells-split` from `lucide-react` 1.70.0,
+  with the geometry unchanged and the stroke drawn at this package's weight,
+  under the ISC License. Tabler has no glyph for any of the four.
 
 ```
 MIT License
@@ -79,6 +84,24 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+```
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ```

@@ -13,7 +13,9 @@ import type { SVGProps } from 'react';
  * The rest are drawn to Tabler's construction — the 24-unit grid, the 1.5
  * stroke, round caps and joins — so the set reads as one: seven are Phosphor
  * regular icons redrawn as strokes with Phosphor's design kept, and the quote
- * is drawn after MingCute's with its heads filled. `scripts/icon-sources.json`
+ * is drawn after MingCute's with its heads filled, and four are Lucide's
+ * geometry unchanged, at this package's stroke, where Tabler has no glyph:
+ * whole word, replace all, merge cells and split cell. `scripts/icon-sources.json`
  * records where every icon comes from, and `check:icons` holds each Tabler one
  * to its original.
  *
@@ -601,10 +603,13 @@ export function SettingsIcon(props: IconProps) {
   );
 }
 
-// --- The table toolbar ------------------------------------------------------
+// --- The table toolbar -----------------------------------------------------
 // Thirteen glyphs for the table toolbar and its menu, one for each action a
-// writer takes on a table: rows and columns, cells, and borders. Each is the
-// only content of an icon-only control, which names it.
+// writer takes on a table: rows and columns, cells, and borders. Each is drawn
+// without a name: an icon-only control names it, and beside a text label it is
+// hidden. Five glyphs in the set are a rounded square with rules inside it:
+// `TableIcon`, `BorderAllIcon`, `PanelTopIcon` and the two `TableCells…Icon`.
+// They differ by a rule or two, so give each a tooltip.
 
 export function RowInsertTopIcon(props: IconProps) {
   return (
@@ -666,28 +671,39 @@ export function ColumnRemoveIcon(props: IconProps) {
   );
 }
 
-export function CellsMergeIcon(props: IconProps) {
+/**
+ * Drawn after Lucide's `table-cells-merge` (lucide-react 1.70.0), its geometry
+ * unchanged: a table with the cell rule left out of the middle row. Tabler has
+ * no glyph that shows the cell.
+ */
+export function TableCellsMergeIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M3 7h5l3.5 5h9.5" />
-      <path d="M3 17h5l3.495 -5" />
-      <path d="M18 15l3 -3l-3 -3" />
+      <path d="M12 21v-6" />
+      <path d="M12 9V3" />
+      <path d="M3 15h18" />
+      <path d="M3 9h18" />
+      <rect width="18" height="18" x="3" y="3" rx="2" />
     </Icon>
   );
 }
 
-export function CellsSplitIcon(props: IconProps) {
+/**
+ * Drawn after Lucide's `table-cells-split` (lucide-react 1.70.0), its geometry
+ * unchanged: the same table with a cell rule set in the middle row only.
+ */
+export function TableCellsSplitIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M21 17h-8l-3.5 -5h-6.5" />
-      <path d="M21 7h-8l-3.495 5" />
-      <path d="M18 10l3 -3l-3 -3" />
-      <path d="M18 20l3 -3l-3 -3" />
+      <path d="M12 15V9" />
+      <path d="M3 15h18" />
+      <path d="M3 9h18" />
+      <rect width="18" height="18" x="3" y="3" rx="2" />
     </Icon>
   );
 }
 
-export function HeaderRowIcon(props: IconProps) {
+export function PanelTopIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
@@ -750,20 +766,15 @@ export function BorderNoneIcon(props: IconProps) {
 export function RotateCcwIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M15 4.55a8 8 0 0 0 -6 14.9m0 -4.45v5h-5" />
-      <path d="M18.37 7.16l0 .01" />
-      <path d="M13 19.94l0 .01" />
-      <path d="M16.84 18.37l0 .01" />
-      <path d="M19.37 15.1l0 .01" />
-      <path d="M19.94 11l0 .01" />
+      <path d="M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5" />
     </Icon>
   );
 }
 
-// --- Text layout and the editor's other controls --------------------------------
-// The four alignments and the indent controls, the two block rows that had no
-// glyph, the contents list, the confirmation tick, and the two states of a
-// side panel.
+// --- Text layout and the editor's other controls ---------------------------
+// The four alignments and the indent controls, the "none" sign, the two block
+// rows that had no glyph (a footnote and a page break), the contents list, the
+// confirmation tick, and the two states of a side panel.
 
 export function AlignLeftIcon(props: IconProps) {
   return (
@@ -859,17 +870,18 @@ export function AsteriskIcon(props: IconProps) {
   );
 }
 
-export function SeparatorHorizontalIcon(props: IconProps) {
+export function PageBreakIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M4 12l16 0" />
-      <path d="M8 8l4 -4l4 4" />
-      <path d="M16 16l-4 4l-4 -4" />
+      <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+      <path d="M19 18v1a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-1" />
+      <path d="M3 14h3m4.5 0h3m4.5 0h3" />
+      <path d="M5 10v-5a2 2 0 0 1 2 -2h7l5 5v2" />
     </Icon>
   );
 }
 
-export function TableOfContentsIcon(props: IconProps) {
+export function ListTreeIcon(props: IconProps) {
   return (
     <Icon {...props}>
       <path d="M9 6h11" />
@@ -948,6 +960,43 @@ export function ReplaceIcon(props: IconProps) {
   );
 }
 
+/**
+ * Drawn after Lucide's `replace-all` (lucide-react 1.70.0), its geometry
+ * unchanged. Tabler has a glyph for replace but none for replacing every match.
+ */
+export function ReplaceAllIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14 14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1" />
+      <path d="M14 4a1 1 0 0 1 1-1" />
+      <path d="M15 10a1 1 0 0 1-1-1" />
+      <path d="M19 14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1" />
+      <path d="M21 4a1 1 0 0 0-1-1" />
+      <path d="M21 9a1 1 0 0 1-1 1" />
+      <path d="m3 7 3 3 3-3" />
+      <path d="M6 10V5a2 2 0 0 1 2-2h2" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+    </Icon>
+  );
+}
+
+/**
+ * Drawn after Lucide's `whole-word` (lucide-react 1.70.0), its geometry
+ * unchanged: two letters, and a bracket under them that holds the word whole.
+ * Tabler has no glyph for matching whole words.
+ */
+export function WholeWordIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="7" cy="12" r="3" />
+      <path d="M10 9v6" />
+      <circle cx="17" cy="12" r="3" />
+      <path d="M14 7v8" />
+      <path d="M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1" />
+    </Icon>
+  );
+}
+
 export function ChevronUpIcon(props: IconProps) {
   return (
     <Icon {...props}>
@@ -972,7 +1021,7 @@ export function SlidersHorizontalIcon(props: IconProps) {
   );
 }
 
-// --- The top bar -------------------------------------------------------------
+// --- The top bar ------------------------------------------------------------
 
 export function FilesIcon(props: IconProps) {
   return (

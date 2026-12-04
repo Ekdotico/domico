@@ -32,7 +32,7 @@ for (const name of [
   'window', 'document', 'HTMLElement', 'HTMLTableElement', 'HTMLTableSectionElement',
   'Node', 'Element', 'MutationObserver', 'KeyboardEvent', 'getComputedStyle',
   'requestAnimationFrame', 'cancelAnimationFrame', 'HTMLInputElement', 'HTMLButtonElement',
-  'MouseEvent', 'Event', 'SVGElement',
+  'MouseEvent', 'Event', 'SVGElement', 'PointerEvent',
 ]) {
   Object.defineProperty(globalThis, name, {
     value: name === 'window' ? window : window[name],
@@ -1819,56 +1819,54 @@ await it('Dialog opens, asks before it closes, and returns focus', async () => {
   delete proto.close;
 });
 
-// --- Tooltip --------------------------------------------------------------------
-await it('Tooltip shows on hover and on focus, and Escape dismisses it', async () => {
-  const view = await mount(
-    h('div', null,
-      h(Tooltip, { id: 'tip', content: 'Created without provenance recording.' }, 'Not recorded'),
-      h(Tooltip, { content: 'Opens the list of past versions' }, h(Button, { 'aria-describedby': 'other' }, 'History')),
-      h('button', { id: 'elsewhere' }, 'Elsewhere'),
-    ),
-  );
-  const [wrapper, wrapped] = view.container.querySelectorAll('.ekd-tooltip');
-  const trigger = wrapper.querySelector('button');
-  const tip = document.getElementById('tip');
-  const isOpen = () => wrapper.hasAttribute('data-open');
-  const mouse = (type, relatedTarget) =>
-    act(async () => wrapper.dispatchEvent(new window.MouseEvent(type, { bubbles: true, relatedTarget })));
-  const escape = async () => {
-    let event;
-    await act(async () => {
-      event = key(document.activeElement ?? document.body, { key: 'Escape' });
-    });
-    return event;
+/**
+ * The test's own clock: `setTimeout` and `clearTimeout` are replaced for the length of one case, and `tick(ms)` runs
+ * the timers that fall due, in order, each inside `act`. Nothing in a case waits on the real one.
+ */
+function fakeClock() {
+  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  const pending = new Map();
+  let now = 0;
+  let next = 1;
+  // Only the timers the case is about, 100ms and over: React and jsdom keep their own short ones, on the real clock.
+  globalThis.setTimeout = (fn, ms = 0, ...rest) => {
+    if (ms < 100) return real.setTimeout(fn, ms, ...rest);
+    const id = next++;
+    pending.set(id, { at: now + ms, fn });
+    return id;
   };
+  globalThis.clearTimeout = (id) => {
+    if (typeof id === 'number') pending.delete(id);
+    else real.clearTimeout(id);
+  };
+  return {
+    pending: () => pending.size,
+    async tick(ms) {
+      const to = now + ms;
+      for (;;) {
+        const due = [...pending].filter(([, t]) => t.at <= to).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        now = due[1].at;
+        pending.delete(due[0]);
+        await act(async () => due[1].fn());
+      }
+      now = to;
+    },
+    restore() {
+      Object.assign(globalThis, real);
+    },
+  };
+}
 
-  // Text alone gets a trigger that takes focus, described by the tooltip.
-  assert.equal(trigger.getAttribute('type'), 'button');
-  assert.equal(trigger.textContent, 'Not recorded');
-  assert.equal(trigger.getAttribute('aria-describedby'), 'tip');
-  assert.equal(tip.getAttribute('role'), 'tooltip');
-  assert.ok(wrapper.contains(tip), 'the content is outside the element the pointer is tracked on');
-  // An element is described in place, and keeps the description it had.
-  const history = wrapped.querySelector('button');
-  assert.equal(wrapped.querySelectorAll('button').length, 1, 'a control was wrapped in a second control');
-  assert.equal(history.getAttribute('aria-describedby'), `other ${wrapped.querySelector('[role="tooltip"]').id}`);
+/** A pointer event of the kind React's `onPointerEnter` and `onPointerLeave` are made from. */
+const pointerOn = (target, type, init = {}) =>
+  act(async () => {
+    target.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: document.body, ...init }));
+  });
 
-  // Closed: Escape is not the tooltip's, and is left for whatever encloses it.
-  assert.ok(!isOpen());
-  assert.ok(!(await escape()).defaultPrevented, 'a closed tooltip took Escape');
-
-  // Hover, then Escape with the pointer still there.
-  await mouse('mouseover', document.body);
-  assert.ok(isOpen(), 'hover did not show the tooltip');
-  assert.ok((await escape()).defaultPrevented, 'Escape reached the dialog behind an open tooltip');
-  assert.ok(!isOpen(), 'Escape did not dismiss the tooltip');
-  // It stays dismissed until the pointer arrives again.
-  await mouse('mouseout', document.body);
-  await mouse('mouseover', document.body);
-  assert.ok(isOpen(), 'a dismissed tooltip never came back');
-  await mouse('mouseout', document.body);
-  assert.ok(!isOpen(), 'the tooltip outlived the hover');
-
+// --- Tooltip --------------------------------------------------------------------
+await it('Tooltip opens after 350ms of a mouse and at once on keyboard focus, and closes as the prototype\'s does', async () => {
+  const clock = fakeClock();
   // jsdom answers false to :focus-visible for every element, having no input
   // modality to judge by. This stands in for it: focus is "visible" while the
   // case says the keyboard moved it.
@@ -1878,52 +1876,253 @@ await it('Tooltip shows on hover and on focus, and Escape dismisses it', async (
     if (selector === ':focus-visible') return keyboard && document.activeElement === this;
     return matches.call(this, selector);
   };
-  const elsewhere = document.getElementById('elsewhere');
+  const view = await mount(
+    h('div', null,
+      h(Tooltip, { id: 'tip', content: 'Created without provenance recording.' }, 'Not recorded'),
+      h(Tooltip, { content: 'Opens the list of past versions' }, h(Button, { 'aria-describedby': 'other' }, 'History')),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+    ),
+  );
+  try {
+    const [wrapper, wrapped] = view.container.querySelectorAll('.ekd-tooltip');
+    const trigger = wrapper.querySelector('button');
+    const tip = document.getElementById('tip');
+    const isOpen = (w = wrapper) => w.hasAttribute('data-open');
+    const escape = async () => {
+      let event;
+      await act(async () => {
+        event = key(document.activeElement ?? document.body, { key: 'Escape' });
+      });
+      return event;
+    };
+    const elsewhere = document.getElementById('elsewhere');
 
-  // Keyboard focus, then Escape with focus still there.
-  await act(async () => trigger.focus());
-  assert.ok(isOpen(), 'keyboard focus did not show the tooltip');
-  await escape();
-  assert.ok(!isOpen() && document.activeElement === trigger, 'Escape moved focus, or left the tooltip up');
-  await act(async () => elsewhere.focus());
-  await act(async () => trigger.focus());
-  assert.ok(isOpen());
-  await act(async () => elsewhere.focus());
-  assert.ok(!isOpen(), 'the tooltip outlived the focus');
+    // Text alone gets a trigger that takes focus, described by the tooltip.
+    assert.equal(trigger.getAttribute('type'), 'button');
+    assert.equal(trigger.textContent, 'Not recorded');
+    assert.equal(trigger.getAttribute('aria-describedby'), 'tip');
+    assert.equal(tip.getAttribute('role'), 'tooltip');
+    assert.equal(tip.getAttribute('popover'), 'manual', 'the tip is not a manual popover, so an ancestor\'s overflow can clip it');
+    assert.ok(wrapper.contains(tip), 'the content is outside the element the pointer is tracked on');
+    // An element is described in place, and keeps the description it had.
+    const history = wrapped.querySelector('button');
+    assert.equal(wrapped.querySelectorAll('button').length, 1, 'a control was wrapped in a second control');
+    assert.equal(history.getAttribute('aria-describedby'), `other ${wrapped.querySelector('[role="tooltip"]').id}`);
 
-  // The focus a mouse press leaves behind is not a reason to show it: on the
-  // application's own control the tooltip goes when the pointer does.
-  keyboard = false;
-  const historyWrapper = wrapped;
-  const over = (type) =>
-    act(async () => historyWrapper.dispatchEvent(new window.MouseEvent(type, { bubbles: true, relatedTarget: document.body })));
-  await over('mouseover');
-  await act(async () => { history.focus(); history.click(); });
-  assert.ok(historyWrapper.hasAttribute('data-open'));
-  await over('mouseout');
-  assert.ok(document.activeElement === history, 'the case lost the focus it is about');
-  assert.ok(!historyWrapper.hasAttribute('data-open'), 'the tooltip stayed up on the focus a mouse press left');
+    // Closed: Escape is not the tooltip's, and is left for whatever encloses it.
+    assert.ok(!isOpen());
+    assert.ok(!(await escape()).defaultPrevented, 'a closed tooltip took Escape');
 
-  // The package's own trigger, pressed with no hover and no keyboard: a touch
-  // in an engine that sends neither. The press shows it, the next hides it.
-  await act(async () => elsewhere.focus());
-  await act(async () => trigger.click());
-  assert.ok(isOpen(), 'a press on the trigger did not show the tooltip');
-  await act(async () => trigger.click());
-  assert.ok(!isOpen(), 'a second press did not hide it');
-  // A touch that does send a hover sends it just before the press, and that
-  // press must not close what the hover opened.
-  await mouse('mouseover', document.body);
-  await act(async () => trigger.click());
-  assert.ok(isOpen(), 'the tap that opened the tooltip closed it');
-  // A press anywhere else releases it, once the sticky hover has gone too.
-  await mouse('mouseout', document.body);
-  assert.ok(isOpen(), 'a pinned tooltip left with the pointer');
-  await act(async () => elsewhere.dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
-  assert.ok(!isOpen(), 'a press elsewhere left the tooltip up');
+    // A mouse: nothing at 349ms, open at 350.
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(349);
+    assert.ok(!isOpen(), 'the tooltip opened before 350ms');
+    await clock.tick(1);
+    assert.ok(isOpen(), 'a mouse resting 350ms did not show the tooltip');
+    // Leaving: it stays 119ms and is gone at 120.
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(119);
+    assert.ok(isOpen(), 'the tooltip closed before 120ms');
+    await clock.tick(1);
+    assert.ok(!isOpen(), 'the tooltip outlived the pointer by more than 120ms');
+    assert.equal(clock.pending(), 0, 'a timer was left running');
 
-  window.Element.prototype.matches = matches;
-  await view.unmount();
+    // Gone before 350ms: it never opens, and no timer is left to open it.
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(200);
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(1000);
+    assert.ok(!isOpen(), 'a pointer that left in time still opened the tooltip');
+    assert.equal(clock.pending(), 0);
+
+    // A touch has no hover: its emulated enter opens nothing.
+    await pointerOn(wrapper, 'pointerover', { pointerType: 'touch' });
+    await clock.tick(1000);
+    assert.ok(!isOpen(), 'a touch opened the tooltip by hover');
+
+    // The pointer moves onto the tip, across the gap (1.4.13, hoverable): out of the wrapper, and back in within 120ms.
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen());
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(100);
+    await pointerOn(tip, 'pointerover');
+    await clock.tick(1000);
+    assert.ok(isOpen(), 'the tooltip closed under a pointer that had moved onto it');
+    assert.equal(clock.pending(), 0, 'coming back onto the tooltip started the opening wait again');
+    await pointerOn(tip, 'pointerout');
+    await clock.tick(120);
+    assert.ok(!isOpen(), 'leaving the tip did not close the tooltip');
+
+    // Hover, then Escape with the pointer still there: dismissed until the pointer arrives again.
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen());
+    assert.ok((await escape()).defaultPrevented, 'Escape reached the dialog behind an open tooltip');
+    assert.ok(!isOpen(), 'Escape did not dismiss the tooltip');
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen(), 'a dismissed tooltip never came back');
+    // A press on the control puts it away at once; a scroll does too.
+    await act(async () => history.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
+    assert.ok(isOpen(), 'a press on another control closed this tooltip');
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
+    await pointerOn(wrapped, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen(wrapped));
+    await act(async () => history.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
+    assert.ok(!isOpen(wrapped), 'a press on the control did not close its tooltip at once');
+    await pointerOn(wrapped, 'pointerout');
+    await clock.tick(120);
+    await pointerOn(wrapped, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen(wrapped));
+    await act(async () => window.dispatchEvent(new window.Event('scroll')));
+    assert.ok(!isOpen(wrapped), 'a scroll did not close the tooltip at once');
+    await pointerOn(wrapped, 'pointerout');
+    await clock.tick(1000);
+
+    // Keyboard focus opens it at once, with no wait; Escape with focus still there; blur closes at once.
+    await act(async () => trigger.focus());
+    assert.ok(isOpen(), 'keyboard focus did not show the tooltip');
+    assert.equal(clock.pending(), 0, 'keyboard focus waited on a timer');
+    await escape();
+    assert.ok(!isOpen() && document.activeElement === trigger, 'Escape moved focus, or left the tooltip up');
+    await act(async () => elsewhere.focus());
+    await act(async () => trigger.focus());
+    assert.ok(isOpen());
+    await act(async () => elsewhere.focus());
+    assert.ok(!isOpen(), 'the tooltip outlived the focus');
+
+    // The focus a mouse press leaves behind is not a reason to show it: on the
+    // application's own control the tooltip goes when the pointer does.
+    keyboard = false;
+    await pointerOn(wrapped, 'pointerover');
+    await clock.tick(350);
+    await act(async () => { history.focus(); history.click(); });
+    assert.ok(isOpen(wrapped));
+    await pointerOn(wrapped, 'pointerout');
+    await clock.tick(120);
+    assert.ok(document.activeElement === history, 'the case lost the focus it is about');
+    assert.ok(!isOpen(wrapped), 'the tooltip stayed up on the focus a mouse press left');
+
+    // The package's own trigger, pressed with no hover and no keyboard: a touch.
+    // The press pins it, the next unpins it, and a press elsewhere releases it.
+    await act(async () => elsewhere.focus());
+    await act(async () => trigger.click());
+    assert.ok(isOpen(), 'a press on the trigger did not show the tooltip');
+    await act(async () => trigger.click());
+    assert.ok(!isOpen(), 'a second press did not hide it');
+    // The press itself, a pointerdown on the package's trigger, is not the control's press that puts it away.
+    await act(async () => trigger.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })));
+    await act(async () => trigger.click());
+    assert.ok(isOpen(), 'the press that pins the tooltip closed it');
+    // A hover that opened just before the press must not be closed by it.
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
+    assert.ok(isOpen(), 'a pinned tooltip left with the pointer');
+    await act(async () => elsewhere.dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.ok(!isOpen(), 'a press elsewhere left the tooltip up');
+  } finally {
+    window.Element.prototype.matches = matches;
+    clock.restore();
+    await view.unmount();
+  }
+});
+
+await it('placeTooltip flips, keeps clear of the bars it is given, and stays inside the window', async () => {
+  const { placeTooltip } = await import('../dist/src/components/Tooltip.js');
+  const view = { width: 1000, height: 700 };
+  const tip = { width: 120, height: 30 };
+  const at = (left, top, w = 40, h = 40) => ({ left, top, right: left + w, bottom: top + h });
+  const base = { tip, view, bars: [], placement: 'bottom', gap: 6, margin: 8 };
+  const plain = placeTooltip({ ...base, trigger: at(400, 300) });
+  assert.deepEqual([plain.placement, plain.y, plain.x], ['bottom', 346, 360], 'a tip with room is not 6px under its trigger, centred');
+  assert.equal(placeTooltip({ ...base, placement: 'top', trigger: at(400, 300) }).placement, 'top');
+  assert.equal(placeTooltip({ ...base, placement: 'top', trigger: at(400, 300) }).y, 264, 'a tip above is not 6px over its trigger');
+  // No room below: it opens above. No room above: it opens below.
+  assert.equal(placeTooltip({ ...base, trigger: at(400, 650) }).placement, 'top', 'a tip with no room below did not flip');
+  assert.equal(placeTooltip({ ...base, placement: 'top', trigger: at(400, 10) }).placement, 'bottom', 'a tip with no room above did not flip');
+  // The 8px margin counts: a tip that would stand 7px from the window's foot does not fit.
+  assert.equal(placeTooltip({ ...base, trigger: at(400, 700 - 8 - 6 - 30 - 40 + 1) }).placement, 'top');
+  assert.equal(placeTooltip({ ...base, trigger: at(400, 700 - 8 - 6 - 30 - 40) }).placement, 'bottom');
+  // A bar it must keep clear of: a top bar 52px high, and a status line at the foot.
+  const topBar = { left: 0, top: 0, right: 1000, bottom: 52 };
+  const status = { left: 0, top: 668, right: 1000, bottom: 700 };
+  assert.equal(placeTooltip({ ...base, bars: [topBar], placement: 'top', trigger: at(400, 60) }).placement, 'bottom', 'a tip opened over the top bar');
+  assert.equal(placeTooltip({ ...base, bars: [topBar], placement: 'top', trigger: at(400, 100) }).placement, 'top', 'a tip flipped for a bar it clears');
+  assert.equal(placeTooltip({ ...base, bars: [status], trigger: at(400, 600) }).placement, 'top', 'a tip opened over the status line');
+  // 8px from a bar, not touching it.
+  assert.equal(placeTooltip({ ...base, bars: [topBar], placement: 'top', trigger: at(400, 52 + 8 + 6 + 30) }).placement, 'top');
+  assert.equal(placeTooltip({ ...base, bars: [topBar], placement: 'top', trigger: at(400, 52 + 8 + 6 + 30 - 1) }).placement, 'bottom');
+  // A bar beside the tip, not over it, is no reason to flip.
+  assert.equal(placeTooltip({ ...base, bars: [{ left: 0, top: 0, right: 100, bottom: 700 }], trigger: at(400, 300) }).placement, 'bottom');
+  // Fits on neither side: below, as the prototype's does.
+  assert.equal(placeTooltip({ ...base, bars: [topBar, status], placement: 'top', view: { width: 1000, height: 150 }, trigger: at(400, 60) }).placement, 'bottom');
+  // Sideways: moved in to 8px from each edge, never off the window.
+  assert.equal(placeTooltip({ ...base, trigger: at(0, 300) }).x, 8, 'a tip at the start edge is not 8px inside the window');
+  assert.equal(placeTooltip({ ...base, trigger: at(960, 300) }).x, 1000 - 120 - 8, 'a tip at the end edge is not 8px inside the window');
+});
+
+await it('Tooltip writes where it goes, flips for a bar it is told of, and stays in the top layer', async () => {
+  const proto = window.HTMLElement.prototype;
+  const calls = [];
+  proto.showPopover = function showPopover() { this.dataset.top = ''; calls.push('show'); };
+  proto.hidePopover = function hidePopover() { delete this.dataset.top; calls.push('hide'); };
+  const matches = window.Element.prototype.matches;
+  window.Element.prototype.matches = function patched(selector) {
+    if (selector === ':popover-open') return 'top' in this.dataset;
+    return matches.call(this, selector);
+  };
+  const clock = fakeClock();
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  const view = await mount(
+    h('div', null,
+      h('div', { id: 'bar', 'data-bar': '' }),
+      h(Tooltip, { id: 'tip', content: 'Bold', avoid: ['[data-bar]'], placement: 'top' }, h('button', { id: 'bold' }, 'B')),
+    ),
+  );
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  try {
+    const wrapper = view.container.querySelector('.ekd-tooltip');
+    const tip = document.getElementById('tip');
+    // jsdom lays nothing out: the bar is the top 52px, the trigger stands under it, the tip is 60 by 30.
+    let barOn = true;
+    window.Element.prototype.getBoundingClientRect = function fake() {
+      if (this.id === 'bar') return barOn ? rect(0, 0, 1024, 52) : rect(0, 0, 0, 0);
+      if (this === wrapper) return rect(300, 80, 40, 40);
+      if (this === tip) return rect(0, 0, 60, 30);
+      return rect(0, 0, 0, 0);
+    };
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1024, configurable: true });
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(wrapper.hasAttribute('data-open'));
+    assert.deepEqual(calls, ['show'], 'the tip did not go to the top layer when it opened');
+    // 80 - 6 - 30 = 44 is under the bar's foot (52) and its margin: so below, at 120 + 6.
+    assert.equal(wrapper.getAttribute('data-placement'), 'bottom', 'the tip opened under the top bar instead of flipping');
+    assert.equal(tip.style.top, '126px');
+    assert.equal(tip.style.left, '290px', 'the tip is not centred on its trigger');
+    // The bar goes: it opens on the side that was asked for.
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
+    assert.deepEqual(calls, ['show', 'hide'], 'the tip stayed in the top layer after it closed');
+    barOn = false;
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.equal(wrapper.getAttribute('data-placement'), 'top', 'the tip flipped with no bar and room');
+    assert.equal(tip.style.top, '44px');
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    window.Element.prototype.matches = matches;
+    delete proto.showPopover;
+    delete proto.hidePopover;
+    clock.restore();
+    await view.unmount();
+  }
 });
 
 // --- The editor's controls ------------------------------------------------------

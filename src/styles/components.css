@@ -2385,26 +2385,30 @@ textarea.ekd-field-input {
 }
 
 /* --- Tooltip ------------------------------------------------------------- */
-/* Tooltip. Shown from `data-open`, which the component sets on hover, on
-   keyboard focus and on a press of its own trigger, and clears on Escape.
+/* Tooltip. Shown from `data-open`, which the component sets after 350ms of a
+   mouse, at once on keyboard focus and on a press of its own trigger, and
+   clears on Escape, a scroll, a press on the control, a blur and 120ms after
+   the pointer has left.
 
    Closed, the content is `display: none`, and that is the point of it: a box
-   that is only invisible is still laid out, and an absolutely placed one at
-   the end of a line widens the page it is hidden on, which is a horizontal
-   scrollbar at 320 CSS pixels (WCAG 1.4.10). The trigger is still described by
-   it: `aria-describedby` reads a referenced element whether or not it is
-   rendered.
+   that is only laid out invisibly at the end of a line widens the page it is
+   hidden on, which is a horizontal scrollbar at 320 CSS pixels (WCAG 1.4.10).
+   The trigger is still described by it: `aria-describedby` reads a referenced
+   element whether or not it is rendered.
 
-   A fade in and nothing else. The tooltip does not enter the viewport, so it
-   does not move; and it leaves without a fade, because a fade out would need
-   the box kept laid out for its length. An engine without `@starting-style`
-   shows it at once.
+   The box is `position: fixed` and a manual popover, so it is drawn in the top
+   layer, where no ancestor's `overflow` clips it and no stacking context stands
+   over it, and the component writes its `left` and `top` in viewport pixels
+   (which side, and where, is the component's: it flips where the box would
+   leave the window or touch a bar the page names). The popover's own box (a
+   centred, bordered, padded `Canvas` square) is taken back to nothing below. A
+   browser without the Popover API keeps `position: fixed` and the same
+   coordinates, in the page and not in the top layer.
 
-   ponytail: the component shifts the box sideways to keep it in the viewport,
-   and that is all the collision handling there is. It does not flip to the
-   other side when there is no room under the trigger, and one inside a
-   scrolling dialog is clipped by it. CSS anchor positioning with
-   `position-try` is the upgrade once every supported engine has it. */
+   A fade in and nothing else, as the prototype's: 220ms, and a reader who
+   asks for reduced motion has none. The tooltip does not enter the viewport,
+   so it does not move; and it leaves without a fade, because a fade out would
+   need the box kept laid out for its length. */
 .ekd-tooltip {
   position: relative;
   display: inline-block;
@@ -2427,22 +2431,26 @@ textarea.ekd-field-input {
    stands off whatever it opens over, and check:contrast holds the pair at
    4.5:1 in all eight. The hairline takes the ground's colour, so no pale edge
    is drawn round a dark box, and the box is the size it was. The shadow stays:
-   a lifted surface keeps Domico's. */
+   a lifted surface keeps Domico's.
+
+   The box is the prototype's: a radius of 10px, 6px above the text and 7px
+   below it and 10px each side, and no wider than 22rem or the viewport less
+   8px each side. The side margin matches the component's 8px from the window's
+   edge, so a tip pushed against it is as wide as it can be and no wider. */
 .ekd-tooltip-content {
   display: none;
-  position: absolute;
+  position: fixed;
+  inset: auto; /* popover */
+  margin: 0; /* popover */
+  overflow: visible; /* popover */
   z-index: 1000;
-  inset-block-start: calc(100% + var(--sp-1));
-  inset-inline-start: 0;
   inline-size: max-content;
-  /* Never wider than the viewport less a margin each side, so the component's
-     sideways shift always has somewhere to put it. */
-  max-inline-size: min(calc(20rem * var(--scale)), calc(100vw - 2 * var(--sp-4)));
-  padding: var(--sp-2) var(--sp-3);
+  max-inline-size: min(calc(22rem * var(--scale)), calc(100vw - 2 * var(--sp-2)));
+  padding: calc(6px * var(--scale)) calc(10px * var(--scale)) calc(7px * var(--scale));
   background: var(--fg-1);
   color: var(--bg-surface);
   border: 1px solid var(--fg-1);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
   font-family: var(--font-sans);
   font-size: var(--fs-sm);
@@ -2451,31 +2459,31 @@ textarea.ekd-field-input {
   letter-spacing: var(--tr-normal);
   text-align: start;
   white-space: normal;
-  transition: opacity var(--dur-fast) var(--ease-soft);
+  text-wrap: pretty;
 }
 /* Bridges the gap to the trigger, so the pointer can cross onto the content
-   without leaving the element it is tracked on (WCAG 1.4.13, hoverable). */
+   without leaving the element it is tracked on (WCAG 1.4.13, hoverable). The
+   gap is 6px, the component's own, on the side the tip took. */
 .ekd-tooltip-content::before {
   content: "";
   position: absolute;
   inset-inline: 0;
   inset-block-end: 100%;
-  block-size: var(--sp-1);
-}
-.ekd-tooltip[data-placement="top"] > .ekd-tooltip-content {
-  inset-block-start: auto;
-  inset-block-end: calc(100% + var(--sp-1));
+  block-size: calc(6px * var(--scale));
 }
 .ekd-tooltip[data-placement="top"] > .ekd-tooltip-content::before {
   inset-block-end: auto;
   inset-block-start: 100%;
 }
-.ekd-tooltip[data-open] > .ekd-tooltip-content { display: block; }
-@starting-style {
-  .ekd-tooltip[data-open] > .ekd-tooltip-content { opacity: 0; }
+.ekd-tooltip[data-open] > .ekd-tooltip-content {
+  display: block;
+  animation: ekd-tooltip-in var(--dur-base) var(--ease-crisp);
+}
+@keyframes ekd-tooltip-in {
+  from { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ekd-tooltip-content { transition: none; }
+  .ekd-tooltip[data-open] > .ekd-tooltip-content { animation: none; }
 }
 
 /* --- Toolbar ------------------------------------------------------------- */

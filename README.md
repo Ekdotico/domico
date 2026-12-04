@@ -798,6 +798,10 @@ passes through for a sentence that should be read with the dialog's name.
 <Tooltip content="This document was created without provenance recording and cannot be sealed.">
   Not recorded
 </Tooltip>
+
+<Tooltip content="Bold" avoid={['[data-topbar]', '[data-sticky]', '[data-statusline]']}>
+  <ToggleButton label="Bold" pressed={marks.bold} onClick={toggleBold}><BoldIcon /></ToggleButton>
+</Tooltip>
 ```
 
 Shown on hover and on keyboard focus, and tied to its trigger by
@@ -806,25 +810,48 @@ it without moving the pointer or focus, the pointer can move onto the content,
 and nothing times it out. While it is showing, Escape is the tooltip's and does
 not reach a dialog behind it.
 
-Focus shows it only where the browser would draw a focus ring, so a control
-pressed with a mouse does not keep its tooltip up after the pointer has gone.
+**When it opens.** A mouse opens it after 350ms of resting on the trigger, so
+a pointer crossing a row of controls does not set one flashing after another.
+Keyboard focus opens it at once, and only where the browser would draw a focus
+ring, so a control pressed with a mouse does not keep its tooltip up after the
+pointer has gone. A touch opens nothing by hover. It closes 120ms after the
+pointer has left both the trigger and the tip, which is what lets the pointer
+cross the gap onto the tip, and at once on a blur, on a press on the control,
+on a scroll and on Escape. These are the prototype's figures, and every site
+takes them: a tooltip that came up as the pointer arrived now comes up 350ms
+later.
 
 Pass one focusable element and it is described in place. Pass text and the
 package renders a button for it, so the tooltip exists for a keyboard and for a
-touch: a press on that button shows the tooltip, and a second press, or a press
-anywhere else, hides it. The content is text: a link inside a tooltip cannot be
-reached.
+touch: a press on that button pins the tooltip open, and a second press, or a
+press anywhere else, puts it away. The content is text, and a key hint (`Kbd`,
+below) may stand in it: a link inside a tooltip cannot be reached.
 
-It opens under the start edge of its trigger, or over it with
-`placement="top"`. Closed, it takes no space. Open, it is no wider than the
-viewport less a margin and is moved sideways to stay inside it, so it adds no
-horizontal scroll at a narrow width. It does not flip to the other side of its
-trigger when there is no room.
+**Where it is drawn.** In the top layer, as a manual popover, in viewport
+coordinates the component writes. No ancestor's `overflow` clips it (a
+scrolling dialog, a table's scroller, a card), and no stacking context stands
+over it. A browser without the Popover API gets the same box with `position:
+fixed` in the page, which an `overflow` does not clip but a stacking context
+can cover; the component then reads where that box lands at 0,0 and writes the
+difference, so a transformed ancestor does not move it. The tooltip is centred
+on its trigger and 6px from it, and moved sideways to stay 8px inside the
+window. It is never wider than 22rem or the window less 8px each side, so it
+adds no horizontal scroll at 320 CSS pixels (SC 1.4.10) and its text wraps.
 
-It is drawn as ink: `--fg-1` for the ground and `--bg-surface`, the page's own
-colour, for the text, in every palette, light and dark. The two are measured at
-4.5:1 or more in all eight (12.33:1 in sepia dark, the least), and the box keeps
-its shadow.
+**Which side.** `placement="bottom"` (the default) or `"top"` is the side it
+asks for. It opens on the other side where it does not fit: where it would
+leave the window, or come within 8px of a bar the page keeps over its content.
+`avoid` names those bars as a list of CSS selectors, measured at every opening
+(a top bar, a sticky row, a status line); where it fits on neither side it
+opens below. The side it took is `data-placement` on the wrapper. A page that
+names no bar still flips at the window's edges.
+
+The box is the prototype's: a 10px radius, 6px of padding above the text and 7px
+below, 10px each side, 13px type, and a 220ms fade in (none for a reader who
+asks for reduced motion). It is drawn as ink: `--fg-1` for the ground and
+`--bg-surface`, the page's own colour, for the text, in every palette, light and
+dark. The two are measured at 4.5:1 or more in all eight (12.33:1 in sepia
+dark, the least), and the box keeps its shadow.
 
 ### Which ink on which surface
 

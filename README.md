@@ -2181,7 +2181,7 @@ the helper is given two elements.
 
 | The editor writes | On | What it is |
 |---|---|---|
-| `class="ekd-image"` | A `figure` | The block. `data-node-selected` outlines it, as it does any block, and puts crop marks round its frame (`ProseMirror-selectednode` is answered too, on the block or on an element round it) |
+| `class="ekd-image"` | A `figure` | The block. `data-node-selected` outlines it, as it does any block, and puts crop marks round its frame (`ProseMirror-selectednode` is answered too, on the block or on its node view's wrapper) |
 | `data-state="uploading"` or `data-state="unavailable"` | The block | A block with no picture in it, and why. The `img` is not drawn in either |
 | `class="ekd-image-frame"` | The first child | The picture's box, and the handle's. Its width is the block's width |
 | `--ekd-image-width: 50%` | The frame, in `style` | The width, as a percentage of the text column. `attachImageResize` writes it |
@@ -2216,8 +2216,9 @@ see the edge run away from the pointer at twice its speed. The keys are the
 same: 5, 25, Home and End.
 
 **Crop marks.** While the block is selected (`data-node-selected` or
-`ProseMirror-selectednode`, on the figure or on the element that holds it, as a
-React node view puts it), has focus in it (the handle, or a field of its own,
+`ProseMirror-selectednode`, on the figure or on its node view's wrapper: the
+Ekdotico application's `ImageBlockView` returns the figure as the direct child
+of the `div.react-renderer` that takes the class), has focus in it (the handle, or a field of its own,
 inside the editor) or is uploading (`data-state="uploading"`), eight lines stand
 round the frame, two at each corner: 1px, 12px long, in `--fg-3`, as the
 prototype draws them in its muted ink. How far out they stand says which: 12px
@@ -2225,7 +2226,9 @@ for focus, 6px for a selection, 2px from the line of an upload. The selection
 wins over the others, then the upload, then focus: a selected image that has
 focus, and a selected upload, stand at 6px. The selection is the image's: a
 selected callout, list item or table does not put marks round the pictures in
-it. The marks fade in and out (`--dur-base`, `--ease-soft`, and not at all for a
+it (the prototype's rule is a descendant rule and does; here the marks mean
+"this image is selected", and a selected container has its own 2px accent
+outline). The marks fade in and out (`--dur-base`, `--ease-soft`, and not at all for a
 reader who asked for no motion) and nothing moves: the distance changes at
 once, and the prototype's closing of the marks on an upload, which moves
 something already on screen, is not drawn (`v4-motion`, option a: a fade, and no

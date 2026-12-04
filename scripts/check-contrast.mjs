@@ -117,7 +117,7 @@ const PAIRS = [
   ['accent', 'accent-soft', 4.5],
   ['fg-1', 'warn-soft', 4.5],
   // A border a writer draws on a cell (`data-borders`) against the wash of a
-  // selected cell: 3.08:1 in library light, the least.
+  // selected cell: 3.11:1 in library light, the least.
   ['rule-control', 'accent-soft', 3],
   // The editor, added at 0.27.0.
   //

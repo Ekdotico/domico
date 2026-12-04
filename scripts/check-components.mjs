@@ -4841,6 +4841,8 @@ await it('Footnotes are styled by the documented names, in tokens, and hold the 
   ]) {
     assert.ok(pairs.some(([a, b, t]) => a === fg && b === bg && t >= 4.5), `check:contrast does not hold ${what}: --${fg} on --${bg} at 4.5:1`);
   }
+  // A writer's border on a cell, against the wash of a selected cell: a boundary, 3:1.
+  assert.ok(pairs.some(([a, b, t]) => a === 'rule-control' && b === 'accent-soft' && t >= 3), 'check:contrast does not hold a writer\'s cell border on a selected cell: --rule-control on --accent-soft at 3:1');
 
   // The same rules are in every entry that carries the editor.
   for (const entry of ['base.css', 'components.css']) {

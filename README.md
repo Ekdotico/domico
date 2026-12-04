@@ -2229,10 +2229,14 @@ selected callout, list item or table does not put marks round the pictures in
 it (the prototype's rule is a descendant rule and does; here the marks mean
 "this image is selected", and a selected container has its own 2px accent
 outline). The marks fade in and out (`--dur-base`, `--ease-soft`, and not at all for a
-reader who asked for no motion) and nothing moves: the distance changes at
-once, and the prototype's closing of the marks on an upload, which moves
-something already on screen, is not drawn (`v4-motion`, option a: a fade, and no
-movement). They do not replace the 2px accent outline of a selected block or the
+reader who asked for no motion) and nothing moves. The distance is never
+animated: when a state arrives it changes at once, with the marks still
+invisible; when the last state leaves it is held until the fade has ended, so
+the marks do not jump outward before they go; and when one state changes into
+another (focus to a selection, an upload that ends while selected) it changes
+at once, with the marks in view, as a step. The prototype's closing of the
+marks on an upload, which moves something already on screen, is not drawn
+(`v4-motion`, option a: a fade, and no movement). They do not replace the 2px accent outline of a selected block or the
 ring of the handle: both show. Chromium draws no gradient in forced colours, so
 there the marks are not drawn, and a reader has those two. They are not
 printed. They take no room and the pointer passes through them.
@@ -2567,7 +2571,8 @@ them.
     line and its margin: the editor that moves the cursor off the table with
     a press moves the text under the pointer.
   - **What the editor owes a table that is only read.** The scroller of a wide
-    table (the element with `overflow-x: auto`, `ekd-table-wrap`) has no name
+    table (the element with `overflow-x: auto`, `ekd-table-wrap` or
+    `tableWrapper`, which is what a Tiptap editor renders) has no name
     and, in some browsers, no way for a keyboard to reach it: give it
     `tabindex="0"`, `role="region"` and an `aria-labelledby` that names the
     table's caption. CSS cannot write them.

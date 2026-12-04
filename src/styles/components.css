@@ -4145,18 +4145,27 @@ button.ekd-sync-control:hover {
    `opacity` has something to fade: a transition does not run on a
    pseudo-element that is only now given its content. The fade is the only
    thing that moves, at Domico's own duration and easing (Rule 10), and a reader
-   who asked for none gets none. `inset` is not in the transition, so the
-   distance a state stands at changes at once and nothing moves or closes. The
-   three states are equal in weight, so the order is the decision: focus, then
-   an upload, then a selection, which wins over both (a selected image that
-   has focus stands at 6px, as does a selected upload). */
+   who asked for none gets none. `inset` is never transitioned over time, so
+   nothing moves or closes: on the way in the state's rule says `opacity`
+   alone, and the distance changes at once, with the box still at opacity 0;
+   on the way out the rest rule holds the distance as it was until the fade has
+   ended (`inset var(--dur-base) step-end`: a step easing, which gives no value
+   between the two, so the distance stays as it was for the fade's duration and
+   then changes, with the marks gone; a literal `0s` delay would say the same
+   and is a literal duration, which check:discipline refuses), so the marks do
+   not jump outward at full strength before they fade. A change
+   from one state to another keeps the new state's rule and changes the
+   distance at once, with the marks at full strength, as the prototype's does.
+   The three states are equal in weight, so the order is the decision: focus,
+   then an upload, then a selection, which wins over both (a selected image
+   that has focus stands at 6px, as does a selected upload). */
 .ekd-editor .ekd-image-frame::before {
   content: "";
   position: absolute;
   inset: calc(var(--sp-3) * -1);
   pointer-events: none;
   opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-soft);
+  transition: opacity var(--dur-base) var(--ease-soft), inset var(--dur-base) step-end;
   background:
     linear-gradient(var(--fg-3), var(--fg-3)) left top / var(--sp-3) 1px no-repeat,
     linear-gradient(var(--fg-3), var(--fg-3)) left top / 1px var(--sp-3) no-repeat,
@@ -4167,12 +4176,10 @@ button.ekd-sync-control:hover {
     linear-gradient(var(--fg-3), var(--fg-3)) right bottom / var(--sp-3) 1px no-repeat,
     linear-gradient(var(--fg-3), var(--fg-3)) right bottom / 1px var(--sp-3) no-repeat;
 }
-@media (prefers-reduced-motion: reduce) {
-  .ekd-editor .ekd-image-frame::before { transition: none; }
-}
 /* Focus in the block: at the distance the box has at rest, 12px. */
 .ekd-editor .ekd-image:focus-within .ekd-image-frame::before {
   opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-soft);
 }
 .ekd-editor .ekd-image[data-state="uploading"] .ekd-image-frame::before {
   /* The frame of an upload has a border of its own (1px), and the marks stand
@@ -4180,6 +4187,7 @@ button.ekd-sync-control:hover {
      line that is seen, where the prototype's frame has none. */
   inset: calc(var(--sp-1) / -2 - 1px);
   opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-soft);
 }
 /* The selected image: the block's own marker, on the figure or on the element
    that holds it (a React node view puts it on the element round the view).
@@ -4189,12 +4197,24 @@ button.ekd-sync-control:hover {
 .ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image, :has(> .ekd-image)) .ekd-image-frame::before {
   inset: calc(var(--sp-3) / -2);
   opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-soft);
 }
 /* A selected upload stands 6px from the line that is seen, as the prototype's
    does: the border of its frame is added to the selection's distance, as it is
    to the upload's own. This rule is the heavier of the two and is after both. */
 .ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before {
   inset: calc(var(--sp-3) / -2 - 1px);
+  transition: opacity var(--dur-base) var(--ease-soft);
+}
+/* A reader who asked for no motion gets none: the rule names the rest rule and
+   every state's, because each of those weighs more than the rest rule alone, and
+   it comes after them all. */
+@media (prefers-reduced-motion: reduce) {
+  .ekd-editor .ekd-image-frame::before,
+  .ekd-editor .ekd-image:focus-within .ekd-image-frame::before,
+  .ekd-editor .ekd-image[data-state="uploading"] .ekd-image-frame::before,
+  .ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image, :has(> .ekd-image)) .ekd-image-frame::before,
+  .ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before { transition: none; }
 }
 .ekd-image-frame[data-resizing] {
   outline: 2px solid var(--accent);

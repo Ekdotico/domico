@@ -6096,11 +6096,28 @@ await it('The editor draws the states of a table and an image, and keeps their p
       assert.ok(layers.includes(`linear-gradient(var(--fg-3), var(--fg-3)) ${corner} / ${size} no-repeat`), `the crop marks have no arm ${size} at ${corner}, 1px in --fg-3`);
     }
   }
-  // A fade, at Domico's duration and easing, of the opacity alone: the distance changes at once and nothing moves.
-  assert.equal(declared(base, 'transition'), 'opacity var(--dur-base) var(--ease-soft)', 'the crop marks do not fade, or they transition more than their opacity (the inset moves)');
-  const motionOff = rules.find((r) => r.context === MOTION_OFF && r.selector === BASE);
-  assert.ok(motionOff && /(^|;)\s*transition:\s*none\s*;?\s*$/.test(motionOff.body.trim()), 'the crop marks fade for a reader who asked for no motion');
-  assert.ok(placeOf(MOTION_OFF, BASE) > at(BASE), 'the reduced-motion rule of the crop marks is before the rule it overrides');
+  const PICKED_UP = '.ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before';
+  // A fade, at Domico's duration and easing, of the opacity alone, and nothing moves. On the way in each state's rule
+  // transitions opacity alone, so the distance changes at once with the box still at opacity 0; on the way out the rest
+  // rule holds the distance until the fade has ended: `inset` takes the fade's duration with a step easing, which gives no
+  // value between the two, so that the marks do not jump outward at full strength and then fade (`0s` with a delay says the
+  // same and is a literal duration, which check:discipline refuses). `inset` is never transitioned over time: the easing
+  // is a step, and no other easing is read as the hold.
+  const FADE = 'opacity var(--dur-base) var(--ease-soft)';
+  const HOLD = 'inset var(--dur-base) step-end';
+  assert.equal(declared(base, 'transition'), `${FADE}, ${HOLD}`, 'the crop marks do not fade, or the distance moves with them, or it changes before they have faded: they jump before they go');
+  assert.deepEqual(selectors(declared(base, 'transition')), [FADE, HOLD], 'the crop marks transition more than their opacity and the holding of their distance');
+  for (const state of [FOCUS, UPLOAD, PICKED, PICKED_UP]) {
+    sameBlock(state);
+    assert.equal(declared(ruleFor(state), 'transition'), FADE, `the crop marks of ${state} transition more than their opacity, or do not fade in: their distance is held back, or moves`);
+  }
+  // A reader who asked for no motion gets none, from the rest rule and from every state's rule, which weigh more than it
+  // and so would win over a rule on the rest selector alone; the block is after them all.
+  const motionOff = (selector) => rules.find((r) => r.context === MOTION_OFF && r.selector === selector);
+  for (const selector of [BASE, FOCUS, UPLOAD, PICKED, PICKED_UP]) {
+    assert.ok(motionOff(selector) && /(^|;)\s*transition:\s*none\s*;?\s*$/.test(motionOff(selector).body.trim()), `the crop marks of ${selector} fade for a reader who asked for no motion`);
+    assert.ok(placeOf(MOTION_OFF, selector) > at(selector), `the reduced-motion rule of ${selector} is before the rule it overrides`);
+  }
   for (const state of [FOCUS, UPLOAD, PICKED]) assert.equal(declared(ruleFor(state), 'opacity'), '1', `the crop marks of ${state} are not shown`);
   // Where each state stands: 12px for focus (the box's own), 6px for a selection, 2px from the line that is seen for an upload.
   assert.equal(declared(base, 'inset'), 'calc(var(--sp-3) * -1)', 'the crop marks of focus are not 12px out');
@@ -6110,13 +6127,14 @@ await it('The editor draws the states of a table and an image, and keeps their p
   // Equal in weight, so the order is the decision: focus, an upload, then a selection, which wins over both.
   assert.ok(at(BASE) < at(FOCUS) && at(FOCUS) < at(UPLOAD) && at(UPLOAD) < at(PICKED), 'the crop marks of a state are before the state they override: a selection wins over an upload, and an upload over focus');
   // A selected upload stands 6px from the line that is seen: the upload's border is added to the selection's distance.
-  const PICKED_UP = '.ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before';
-  sameBlock(PICKED_UP);
   assert.equal(declared(ruleFor(PICKED_UP), 'inset'), 'calc(var(--sp-3) / -2 - 1px)', 'the crop marks of a selected upload are not 6px from its border');
   assert.ok(at(PICKED_UP) > at(PICKED), 'the crop marks of a selected upload are before the selection\'s, which wins over them');
   only(MARKS, 'inset', [BASE, UPLOAD, PICKED, PICKED_UP], 'the crop marks\' distance');
   only(MARKS, 'opacity', [BASE, FOCUS, UPLOAD, PICKED], 'the crop marks\' opacity');
-  only(MARKS, 'transition', [BASE, `${BASE} @ ${MOTION_OFF}`], 'the crop marks\' transition');
+  only(MARKS, 'transition', [BASE, FOCUS, UPLOAD, PICKED, PICKED_UP, ...[BASE, FOCUS, UPLOAD, PICKED, PICKED_UP].map((s) => `${s} @ ${MOTION_OFF}`)], 'the crop marks\' transition');
+  only(MARKS, 'transition-delay', [], 'the crop marks\' delay');
+  only(MARKS, 'transition-duration', [], 'the crop marks\' duration');
+  only(MARKS, 'transition-property', [], 'the crop marks\' transitioned property');
   for (const property of ['content', 'position', 'background', 'pointer-events']) only(MARKS, property, [BASE], `the crop marks' ${property}`);
   // They do not move or replace the outline of a selection or the ring of the handle (which has focus when they show).
   for (const property of ['animation', 'animation-name', 'outline', 'outline-color', 'outline-width', 'box-shadow', 'filter', 'transform', 'translate', 'z-index', 'visibility', 'display']) {

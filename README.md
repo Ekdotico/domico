@@ -749,10 +749,11 @@ no ink holds on `--danger` in all eight palettes. Its label names what is
 removed.
 
 **The size.** A button is 15px text at weight 500, and its target is 40px high,
-on a coarse pointer (a finger) 44px, whatever the variant and whether it is a
-`Button` or a `ButtonLink`; its width is its label and its padding. The
-icon-only form is a 40px square (44px on a coarse pointer) holding a 16px
-glyph. An icon and its word are 6px apart, and the label is not tracked. The
+on a coarse pointer (a finger) or in a window under 760px wide 44px, whatever
+the variant and whether it is a `Button` or a `ButtonLink`; its width is its
+label and its padding. The icon-only form is a 40px square (44px in the same
+cases) holding a 16px glyph, and it keeps its square in a squeezed row. An icon
+and its word are 6px apart, and the label is not tracked. The
 values are the prototype's, by the owner's decision of 3 December 2026, and
 every site that takes the package takes them. A button in a row with a text
 field is now within half a pixel of its height (the field is 40.5px), where it
@@ -1314,7 +1315,8 @@ under its glyph together (2px high, in `--accent`, 3:1 or more against the wash
 and against each surface a toolbar sits on), so the state does not depend on
 telling two hues apart: the bar is a shape the other toggles in the row do not
 have. The bar does not draw in. In forced colours it takes the button's text
-colour, and the toggle's boundary is the heavier of the two.
+colour, and the toggle's boundary is the heavier of the two. A toggle that is
+pressed and unavailable shows neither, in colour or in forced colours.
 
 The icons for the nine marks are `BoldIcon`, `ItalicIcon`, `UnderlineIcon`,
 `StrikethroughIcon`, `CodeIcon`, `SuperscriptIcon`, `SubscriptIcon`, `LinkIcon`,
@@ -1387,14 +1389,16 @@ no key and can set no attribute on the element that does. The package
 therefore ships the control in two parts: the component, which draws the list,
 and the functions the application calls from its own text region.
 
-**The rows.** A row is 40px high at its least (44px on a coarse pointer), with
-a hairline between one row and the next and none above the first. The chosen
+**The rows.** The text of the list is 15px. A row is 40px high at its least
+(44px on a coarse pointer or in a window under 760px wide), with a straight
+hairline between one row and the next and none above the first. The chosen
 row, the one `activeId` names, is drawn with a wash and a full frame in
 `--accent` on every side, not a stripe at one edge: the owner decided that on
 3 December 2026, and it holds for every list in the package that marks one
-item. The cap on the list's height counts rows of 40px, so on a coarse pointer
-a list of eight shows a little under eight, and the last row is cut by the edge
-of the list.
+item. The row after the chosen one has no hairline, so the frame stands alone.
+The cap on the list's height counts rows of 40px, so where a row is 44px a list
+of eight shows 7.3 rows, and the last is cut by the edge of the list. Whether
+the cap should be exact there is a question with the owner.
 
 | Export | What it is |
 |---|---|
@@ -1901,13 +1905,15 @@ makes everything outside itself inert, a popover included, so render the list
 inside the dialog that holds the text.
 
 **Rows.** The list shows `maxVisible` rows, 8 unless given, and scrolls. The
-active option is scrolled into view when it changes. A row is 32 pixels high
-at its least and grows with its text. The height the list is held to is
-counted in rows that grow the same way, so a reader who has raised the text
-size alone still sees `maxVisible` rows, where the viewport has room for them
-(WCAG 1.4.4). The active row is marked by a boundary in `--accent`, two pixels
-wide, and the accent wash together, and by the system's selection colours in
-forced colours. Nothing in the list moves or fades.
+active option is scrolled into view when it changes. A row is 40 pixels high
+at its least (44 on a coarse pointer or in a window under 760px wide), in text
+of 15px, and grows with its text. The height the list is held to is counted in
+rows that grow the same way, so a reader who has raised the text size alone
+still sees `maxVisible` rows, where the viewport has room for them and the row
+is 40px (WCAG 1.4.4); where it is 44px the list shows about 7.3 of eight. The
+active row is marked by a full frame in `--accent`, two pixels wide, and the
+accent wash together, and by the system's selection colours in forced colours.
+Nothing in the list moves or fades.
 
 In a page that reads right to left the row is mirrored: the label is at the
 right and the detail at the left. The label and the detail each take their

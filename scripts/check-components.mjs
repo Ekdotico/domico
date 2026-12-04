@@ -4109,38 +4109,97 @@ await it('OptionList renders on the server, hydrates without a mismatch, and sho
   assert.ok(read('../dist/styles/components.css').includes('.ekd-option-list {'));
 });
 
+/**
+ * The stylesheet as a list of rules, read as the browser takes them: a selector's rule is every rule that names it,
+ * in file order, and a property is read from the last that sets it (`ruleFor`, `declared`); `at` and `placeOf` say
+ * where a rule and an at-rule stand among every block of the file. D4's case wrote these and D5's case reads with
+ * them. `raw` is the stylesheet as it is built, comments stripped; `css` the same through `unscaleCss`.
+ */
+function cssRules(raw) {
+  const css = unscaleCss(raw);
+  const blocks = (text) => {
+    const out = [];
+    for (let i = 0; i < text.length;) {
+      const open = text.indexOf('{', i);
+      if (open < 0) break;
+      let depth = 1;
+      let j = open + 1;
+      while (j < text.length && depth) {
+        if (text[j] === '{') depth++;
+        else if (text[j] === '}') depth--;
+        j++;
+      }
+      const prelude = text.slice(i, open).trim();
+      const body = text.slice(open + 1, j - 1);
+      out.push(prelude.startsWith('@') ? { prelude, body, inner: blocks(body) } : { prelude, body });
+      i = j;
+    }
+    return out;
+  };
+  const selectors = (prelude) => {
+    const out = [];
+    let depth = 0;
+    let from = 0;
+    for (let i = 0; i < prelude.length; i++) {
+      if (prelude[i] === '(' || prelude[i] === '[') depth++;
+      if (prelude[i] === ')' || prelude[i] === ']') depth--;
+      if (prelude[i] === ',' && depth === 0) { out.push(prelude.slice(from, i).trim()); from = i + 1; }
+    }
+    out.push(prelude.slice(from).trim());
+    return out;
+  };
+  const everything = blocks(css);
+  const top = everything.filter((b) => !b.inner);
+  const media = everything.filter((b) => b.inner);
+  const rawTop = blocks(raw).filter((b) => !b.inner);
+  // The browser takes the last declaration among rules of equal weight, and a rule that names a selector twice
+  // is two rules of one weight: so a selector's rule is every rule that names it, in file order, and a property
+  // is read from the last that sets it. A rule added later in the file that undoes a promise is seen here.
+  const ruleFor = (selector, list = top) => {
+    const same = list.filter((b) => selectors(b.prelude).includes(selector));
+    return same.length ? { prelude: same.at(-1).prelude, body: same.map((b) => b.body).join(';'), count: same.length } : undefined;
+  };
+  // Where the last rule that names a selector stands, among every block of the file, `@media` and `@supports` included.
+  const at = (selector) => everything.findLastIndex((b) => !b.inner && selectors(b.prelude).includes(selector));
+  // Where the last at-rule with this query that holds a rule for the selector stands.
+  const placeOf = (query, selector) => everything.findLastIndex((b) => b.inner && b.prelude === query && b.inner.some((r) => selectors(r.prelude).includes(selector)));
+  const declared = (rule, property) => rule?.body.split(';').map((d) => d.trim()).findLast((d) => d.startsWith(`${property}:`))?.slice(property.length + 1).trim();
+  return { css, blocks, selectors, everything, top, media, rawTop, ruleFor, at, placeOf, declared };
+}
+
 // The shared controls take the prototype's values (slice D5): the button, the
 // pressed toggle, the tooltip and the option list. Each promise below is held
-// by the cascade where jsdom computes it (a rule's declarations on a real
-// element, with `var()` left as written) and by the rule's text where it
-// cannot: jsdom runs no media query, draws no generated content, and reads
-// `:where()` as it is. The stylesheet is read twice. Through `unscaleCss` a
-// scaled length reads as the length it is, so `calc(6px * var(--scale))` is
-// `6px` to the cascade; and raw, where a promise is the wrapper itself, since
-// a line that scales cannot be seen once the factor is stripped.
+// three ways, because each way alone is undone by a rule that the others see.
+//
+// 1. By the browser's own order: `cssRules` (D4's readers, shared) reads a
+//    selector's rule as every rule that names it, a property from the last
+//    that sets it, and `at` and `placeOf` say where a rule and an at-rule stand.
+// 2. By who sets what: for each promised property, every rule in the whole
+//    aggregate stylesheet that names the control's class, in a media query or
+//    out of one, in any weight, is listed, and the list is compared to the
+//    rules that are meant to set it. A later rule, a heavier selector or a
+//    block moved above the rule it overrides is another entry in that list.
+//    `!important` is refused in the five families.
+// 3. By the cascade in jsdom, on the markup the package draws, inside its
+//    wrappers (a button inside `.ekd-tooltip`, the tooltip's content inside
+//    `.ekd-tooltip[data-open]`, a row in the list): jsdom applies rules in file
+//    order and resolves no `var()`, so a value is the token it names.
+//
+// jsdom runs no media query and draws no generated content, so those are held by
+// the text and the place of the rule; and a scaled length is read raw as well as
+// through `unscaleCss`, since the factor is the promise and the strip hides it.
 await it('The button, the pressed toggle, the tooltip and the option list take the prototype\'s values', async () => {
   const { readFileSync } = await import('node:fs');
   const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
   const raw = (file) => strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8'));
-  const flat = (file) => unscaleCss(raw(file));
+  const agg = cssRules(raw('components.css'));
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = agg;
+  const COARSE = '@media (pointer: coarse), (max-width: 759px)';
+  const FORCED = '@media (forced-colors: active)';
   const escaped = (selector) => selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // A top-level rule's declarations by its whole selector; the media blocks of
-  // the file are taken out first, so a rule of the same selector inside one
-  // is never read as the base.
-  const topLevel = (css) => css.replace(/@media [^{]*\{\n[\s\S]*?\n\}/g, '');
-  const declarations = (css, selector) => {
-    const body = topLevel(css).match(new RegExp(`(?:^|\\n)[ \\t]*${escaped(selector)} \\{([^}]*)\\}`))?.[1];
-    assert.ok(body != null, `the stylesheet has no rule for ${selector}`);
-    return new Map(body.split(';').map((line) => line.trim()).filter(Boolean).map((line) => {
-      const colon = line.indexOf(':');
-      return [line.slice(0, colon).trim(), line.slice(colon + 1).trim().replace(/\s+/g, ' ')];
-    }));
-  };
-  const mediaBlock = (css, prelude) => css.match(new RegExp(`@media ${escaped(prelude)} \\{\\n([\\s\\S]*?)\\n\\}`))?.[1];
-  const holds = (declared, expected, where) => {
-    for (const [property, value] of Object.entries(expected)) {
-      assert.equal(declared.get(property), value, `${where} does not declare ${property}: ${value}`);
-    }
+  const styleOf = (markup, id) => {
+    const win = new JSDOM(`<style>${css}</style>${markup}`).window;
+    return win.getComputedStyle(win.document.getElementById(id));
   };
   // The token values, as the pixels they are at --scale 1.
   const tokens = unscaleCss(readFileSync(new URL('../tokens/generated/tokens.css', import.meta.url), 'utf8'));
@@ -4149,143 +4208,213 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
     assert.ok(value, `--${name} is not a length in the token layer`);
     return Number(value[1]) * (value[2] === 'rem' ? 16 : 1);
   };
-  const styleOf = (css, markup, id) => {
-    const win = new JSDOM(`<style>${css}</style>${markup}`).window;
-    return win.getComputedStyle(win.document.getElementById(id));
-  };
+
+  // Every rule of the aggregate with the at-rule it stands in, one entry per selector of a list, in file order.
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  // The rules that name a control's class and set a property, as "selector" or "selector @ at-rule", in file order.
+  const setters = (family, ...properties) => rules
+    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const only = (family, property, expected, what) => assert.deepEqual(setters(family, property), expected, `${what}: a rule other than the intended ones sets ${property}`);
+  const none = (family, properties, what) => properties.forEach((p) => only(family, p, [], what));
+
+  const BUTTON = /\.ekd-button(?![\w-])/;
+  const TOGGLE = /\.ekd-toggle(?![\w-])/;
+  const TIP = /\.ekd-tooltip-content(?![\w-])/;
+  const ROW = /\.ekd-option(?![\w-])/;
+  const LIST = /\.ekd-option-list(?![\w-])/;
+  // No `!important` in any of the five families: it outranks every order and weight that is read here.
+  for (const [name, family] of [['button', BUTTON], ['toggle', TOGGLE], ['tooltip', TIP], ['option row', ROW], ['option list', LIST]]) {
+    const bad = rules.filter((r) => family.test(r.selector) && /!important/.test(r.body)).map((r) => r.selector);
+    assert.deepEqual(bad, [], `the ${name} family has an !important, which outranks every rule read here`);
+  }
 
   // ---- The button -----------------------------------------------------------
-  const buttonCss = flat('button.css');
-  const buttonRaw = raw('button.css');
-  // Every variant, as a button and as a link: 15px at weight 500, a target of
-  // 40px both ways, and a 6px gap. The variants set none of the five, so the
-  // base rule is what each takes; the cascade is read on each so that a
-  // variant that sets one of them is caught on its own.
+  const ICON = '.ekd-button[data-icon-only]';
+  const base = ruleFor('.ekd-button');
+  const val = (rule, property) => declared(rule, property);
+  assert.equal(val(base, 'font-size'), 'var(--fs-base)', 'the button is not 15px');
+  assert.equal(val(base, 'font-weight'), 'var(--fw-medium)', 'the button is not at weight 500');
+  assert.equal(val(base, 'letter-spacing'), 'var(--tr-normal)', 'the button is tracked, and its label is wider than the prototype\'s');
+  assert.equal(val(base, 'line-height'), 'var(--lh-normal)');
+  assert.equal(val(base, 'min-block-size'), 'var(--sp-8)', 'the button is not 40px high');
+  assert.equal(val(base, 'gap'), '6px', 'the button has not a 6px gap');
+  for (const property of ['font-size', 'font-weight', 'letter-spacing', 'line-height', 'gap']) only(BUTTON, property, ['.ekd-button'], `the button's ${property}`);
+  // The target is a height, and only the icon-only square has a width of its own; a least width, a fixed height
+  // or `nowrap` on the labelled button would take away the floor a flex item has, or the room a wrapped label needs.
+  const both = (selector) => [selector, `${selector} @ ${COARSE}`];
+  only(BUTTON, 'min-block-size', both('.ekd-button'), 'the button\'s target');
+  for (const property of ['block-size', 'height', 'max-block-size', 'max-height']) only(BUTTON, property, property === 'block-size' ? both(ICON) : [], `a button's ${property}`);
+  only(BUTTON, 'inline-size', both(ICON), 'the icon-only square\'s width');
+  none(BUTTON, ['width', 'min-inline-size', 'min-width', 'max-inline-size', 'max-width', 'white-space', 'text-wrap'], 'the button');
+  only(BUTTON, 'padding', ['.ekd-button', ICON], 'the button\'s padding');
+  none(BUTTON, ['padding-block', 'padding-inline', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'], 'the button');
+  only(BUTTON, 'flex', ['.ekd-button > svg', ICON], 'the button\'s flex');
+  none(BUTTON, ['flex-shrink', 'flex-basis', 'flex-grow'], 'the button');
+  assert.equal(val(ruleFor(ICON), 'flex'), 'none', 'an icon-only button can shrink below its square in a squeezed row');
+  assert.equal(val(ruleFor(ICON), 'inline-size'), 'var(--sp-8)');
+  assert.equal(val(ruleFor(ICON), 'block-size'), 'var(--sp-8)');
+  assert.equal(val(ruleFor(ICON), 'padding'), '0');
+  assert.ok(!rules.some((r) => BUTTON.test(r.selector) && /::(?:after|before)/.test(r.selector) && /\[data-icon-only\]/.test(r.selector)), 'the icon-only button draws a pseudo-element past its box');
+  // Every variant, as a button and as a link, and inside the tooltip that wraps an icon-only one: the cascade in jsdom.
   for (const tag of ['button', 'a']) {
     for (const variant of ['primary', 'secondary', 'quiet', 'destructive']) {
-      const style = styleOf(buttonCss, `<${tag} id="b" class="ekd-button" data-variant="${variant}"${tag === 'a' ? ' href="/"' : ''}>x</${tag}>`, 'b');
+      const style = styleOf(`<span class="ekd-tooltip"><${tag} id="b" class="ekd-button" data-variant="${variant}"${tag === 'a' ? ' href="/"' : ''}>x</${tag}></span>`, 'b');
       const where = `a ${variant} ${tag === 'a' ? 'ButtonLink' : 'Button'}`;
       assert.equal(style.getPropertyValue('font-size'), 'var(--fs-base)', `${where} is not 15px`);
       assert.equal(style.getPropertyValue('font-weight'), 'var(--fw-medium)', `${where} is not at weight 500`);
-      assert.equal(style.getPropertyValue('letter-spacing'), 'var(--tr-normal)', `${where} is tracked, and its label is wider than the prototype's`);
+      assert.equal(style.getPropertyValue('letter-spacing'), 'var(--tr-normal)', `${where} is tracked`);
       assert.equal(style.getPropertyValue('min-block-size'), 'var(--sp-8)', `${where} is not 40px high`);
-      assert.ok(['', '0', 'auto'].includes(style.getPropertyValue('min-inline-size')), `${where} has a least width, which takes a flex item's floor, its own word, away`);
       assert.equal(style.getPropertyValue('gap'), '6px', `${where} has not a 6px gap`);
+      assert.ok(['', '0', 'auto'].includes(style.getPropertyValue('min-inline-size')), `${where} has a least width`);
+      assert.ok(['', 'auto', 'none'].includes(style.getPropertyValue('block-size')) && ['', 'auto', 'none'].includes(style.getPropertyValue('height')), `${where} has a fixed height, and a wrapped label overflows it`);
     }
   }
-  assert.equal(px('fs-base'), 15, '--fs-base is no longer 15px, which the button is promised at');
-  assert.equal(px('sp-8'), 40, '--sp-8 is no longer 40px, which the button target is promised at');
-  assert.match(tokens, /--fw-medium:\s*500;/, '--fw-medium is no longer 500, which the button is promised at');
-  // One line of text never reaches the least height, so a button of one line
-  // is the target and not a fraction over it: the line, the block padding and
-  // the two borders, at the line height the button declares.
-  const base = declarations(buttonCss, '.ekd-button');
-  const [padBlock, padInline] = base.get('padding').split(' ');
-  assert.equal(base.get('line-height'), 'var(--lh-normal)');
-  const line = 15 * Number(tokens.match(/--lh-normal:\s*([\d.]+);/)[1]);
+  const iconStyle = styleOf('<span class="ekd-tooltip"><button id="i" class="ekd-button" data-variant="quiet" data-icon-only></button></span>', 'i');
+  assert.equal(iconStyle.getPropertyValue('block-size'), 'var(--sp-8)', 'the icon-only button, inside its tooltip, is not 40px high');
+  assert.equal(iconStyle.getPropertyValue('inline-size'), 'var(--sp-8)', 'the icon-only button, inside its tooltip, is not 40px wide');
+  assert.equal(px('fs-base'), 15, '--fs-base is no longer 15px');
+  assert.equal(px('sp-8'), 40, '--sp-8 is no longer 40px');
+  assert.match(tokens, /--fw-medium:\s*500;/, '--fw-medium is no longer 500');
+  // One line of text never reaches the least height, so a button of one line is the target and not a fraction over it.
+  const [padBlock, padInline] = val(base, 'padding').split(' ');
+  const line = px('fs-base') * Number(tokens.match(/--lh-normal:\s*([\d.]+);/)[1]);
   assert.equal(padBlock, 'var(--sp-1)', 'the block padding is not the step that keeps one line under the target');
   assert.ok(line + 2 * px('sp-1') + 2 < px('sp-8'), `one line is ${line + 2 * px('sp-1') + 2}px, which meets the ${px('sp-8')}px target and makes a button taller than it`);
   assert.ok(line + 2 * px('sp-1') + 2 > px('sp-8') - 12, 'the block padding is so small that a wrapped label touches the border');
-  // The gap is a length with the interface scale in it: stripped by
-  // `unscaleCss` it reads 6px above, and here it is read with the factor.
-  assert.match(buttonRaw, /\.ekd-button \{[^}]*gap:\s*calc\(6px \* var\(--scale\)\);/, 'the gap beside an icon does not take the interface scale');
-  assert.ok(!/\.ekd-button \{[^}]*text-transform/.test(buttonRaw));
-  // No rule of the button, in a media query or out of one, sets a least width.
-  assert.ok(!/\.ekd-button[^{}]*\{[^}]*min-inline-size/.test(buttonRaw), 'a button rule sets a least width, and a flex row can squeeze the button past its word');
-  // The icon-only form is the target, square, and the 24px ::after it needed
-  // at 20px is gone.
-  holds(declarations(buttonCss, '.ekd-button[data-icon-only]'), { 'inline-size': 'var(--sp-8)', 'block-size': 'var(--sp-8)', padding: '0' }, 'the icon-only button');
-  assert.ok(!/\.ekd-button\[data-icon-only\]::after/.test(buttonCss), 'the icon-only button still reaches past its box with an ::after');
-  // 44px where the pointer is coarse, in a media query that comes after the
-  // base rules, so it wins, for the box and for the icon-only square.
-  const coarse = mediaBlock(buttonRaw, '(pointer: coarse)');
-  assert.ok(coarse, 'the button has no coarse-pointer block');
-  assert.match(coarse, /\.ekd-button \{\s*min-block-size:\s*calc\(44px \* var\(--scale\)\);\s*\}/, 'a coarse pointer does not give the button a 44px target');
-  assert.match(coarse, /\.ekd-button\[data-icon-only\] \{\s*inline-size:\s*calc\(44px \* var\(--scale\)\);\s*block-size:\s*calc\(44px \* var\(--scale\)\);\s*\}/, 'a coarse pointer does not give the icon-only square 44px');
-  assert.ok(buttonRaw.indexOf('@media (pointer: coarse)') > buttonRaw.indexOf('.ekd-button[data-icon-only] {'), 'the coarse block comes before the rule it overrides');
-  // The edge margins are the inline padding and the border, on every variant:
-  // no variant sets its own padding, so the one the margin is computed from
-  // is the one every quiet button has.
+  // The gap and the touch sizes are lengths with the interface scale in them: read raw, since `unscaleCss` strips the factor.
+  assert.match(raw('components.css'), /\.ekd-button \{[^}]*gap:\s*calc\(6px \* var\(--scale\)\);/, 'the gap beside an icon does not take the interface scale');
+  const coarseRaw = agg.blocks(raw('components.css')).filter((b) => b.inner && b.prelude === COARSE);
+  // The block is one, comes after the rules it overrides, and holds the button's and the row's targets, 44px, scaled.
+  const holders = (selector) => everything.filter((b) => b.inner && b.prelude === COARSE && b.inner.some((r) => selectors(r.prelude).includes(selector))).length;
+  for (const selector of ['.ekd-button', ICON, '.ekd-option']) {
+    assert.equal(holders(selector), 1, `${selector} is in ${holders(selector)} blocks of ${COARSE}, not one`);
+    assert.ok(at(selector) < placeOf(COARSE, selector), `the ${COARSE} block comes before ${selector}, so the base rule wins on touch`);
+  }
+  const coarseBody = (selector) => coarseRaw.flatMap((b) => b.inner).find((r) => selectors(r.prelude).includes(selector))?.body.replace(/\s+/g, ' ').trim();
+  assert.equal(coarseBody('.ekd-button'), 'min-block-size: calc(44px * var(--scale));', 'a coarse pointer, or a narrow window, does not give the button a 44px target');
+  assert.equal(coarseBody(ICON), 'inline-size: calc(44px * var(--scale)); block-size: calc(44px * var(--scale));', 'it does not give the icon-only square 44px');
+  assert.equal(coarseBody('.ekd-option'), 'min-block-size: calc(44px * var(--scale));', 'it does not give a row 44px');
+  assert.ok(!everything.some((b) => b.inner && /pointer|max-width: 759px/.test(b.prelude) && b.prelude !== COARSE && b.inner.some((r) => selectors(r.prelude).some((s) => BUTTON.test(s) || ROW.test(s)))), 'another media query sets a size of the button or a row');
+  // The edge margins are the inline padding and the border, on every variant: no variant sets its own padding.
   assert.equal(padInline, 'var(--sp-4)');
   for (const edge of ['start', 'end']) {
     assert.equal(
-      declarations(buttonCss, `.ekd-button[data-variant="quiet"][data-edge="${edge}"]:not([data-icon-only])`).get(`margin-inline-${edge}`),
+      val(ruleFor(`.ekd-button[data-variant="quiet"][data-edge="${edge}"]:not([data-icon-only])`), `margin-inline-${edge}`),
       `calc(-1 * (${padInline} + 1px))`,
       `the ${edge} margin is not the inline padding and the border`,
     );
   }
-  for (const variant of ['primary', 'secondary', 'quiet', 'destructive']) {
-    for (const prefix of ['', 'a']) {
-      const own = topLevel(buttonCss).match(new RegExp(`(?:^|\\n)${prefix}\\.ekd-button\\[data-variant="${variant}"\\][^{]*\\{([^}]*)\\}`, 'g')) ?? [];
-      for (const rule of own) assert.ok(!/\bpadding/.test(rule), `the ${variant} variant sets its own padding, and the edge margin no longer follows it`);
-    }
-  }
 
   // ---- The pressed toggle ---------------------------------------------------
-  const toolbarCss = flat('toolbar.css');
-  const toolbarRaw = raw('toolbar.css');
-  holds(declarations(toolbarCss, '.ekd-toggle'), { position: 'relative' }, 'the toggle');
-  holds(declarations(toolbarCss, '.ekd-toggle[aria-pressed="true"]'), { background: 'var(--accent-soft)' }, 'the pressed toggle');
-  assert.ok(!declarations(toolbarCss, '.ekd-toggle[aria-pressed="true"]').has('border-color'), 'the pressed toggle draws a boundary again, beside the bar');
-  // The bar: a shape, so the state is not the hue alone; 2px high, inset 6px
-  // from the box's ends and 2px from its foot (the box has a 1px border, so
-  // 5px and 1px inside it), in --accent, which check:contrast holds at 3:1.
-  const bar = declarations(toolbarCss, '.ekd-toggle[aria-pressed="true"]::after');
-  holds(bar, { content: '""', position: 'absolute', 'block-size': '2px', 'inset-block-end': '1px', 'inset-inline': '5px', background: 'var(--accent)' }, 'the pressed toggle\'s bar');
-  assert.match(toolbarRaw, /\.ekd-toggle\[aria-pressed="true"\]::after \{[^}]*inset-inline:\s*calc\(5px \* var\(--scale\)\);/, 'the bar\'s inset does not take the interface scale');
-  assert.ok(!bar.has('transition') && !bar.has('animation') && !bar.has('transform'), 'the bar draws in, and moves a surface already on screen');
-  // Disabled shows no bar, and forced colours give the bar a colour of its own
-  // because an author's background is forced to the ground there.
-  assert.match(toolbarCss, /\.ekd-toggle:disabled::after,\n\.ekd-toggle\[aria-disabled="true"\]::after \{ display: none; \}/, 'a disabled pressed toggle still shows its bar');
-  const forcedToggle = mediaBlock(toolbarCss, '(forced-colors: active)');
-  assert.match(forcedToggle ?? '', /\.ekd-toggle\[aria-pressed="true"\]::after \{\s*forced-color-adjust:\s*none;\s*background:\s*ButtonText;\s*\}/, 'the pressed bar does not survive forced colours');
-  assert.match(forcedToggle ?? '', /\.ekd-toggle\[aria-pressed="true"\] \{ border-width: 2px; \}/);
-  // Pressed is also the toggle's ground: a state with a wash and a bar, and
-  // the toggle's own size is unchanged.
-  holds(declarations(toolbarCss, '.ekd-toggle'), { 'min-inline-size': 'var(--sp-7)', 'min-block-size': 'var(--sp-7)' }, 'the toggle');
+  const BAR = '.ekd-toggle[aria-pressed="true"]::after';
+  const PRESSED = '.ekd-toggle[aria-pressed="true"]';
+  assert.equal(val(ruleFor('.ekd-toggle'), 'position'), 'relative', 'the toggle does not hold its bar');
+  assert.equal(val(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)', 'the toggle is not 32px');
+  assert.equal(val(ruleFor('.ekd-toggle'), 'min-block-size'), 'var(--sp-7)', 'the toggle is not 32px');
+  only(TOGGLE, 'min-block-size', ['.ekd-toggle'], 'the toggle\'s size');
+  only(TOGGLE, 'min-inline-size', ['.ekd-toggle'], 'the toggle\'s size');
+  assert.equal(val(ruleFor(PRESSED), 'background'), 'var(--accent-soft)', 'the pressed toggle has no wash');
+  // The bar is the only mark, so no later rule draws a boundary beside it, in colour or in the bar's size.
+  only(TOGGLE, 'border-color', ['.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]'], 'the toggle\'s boundary');
+  only(TOGGLE, 'border-width', [`${PRESSED}:not(:disabled, [aria-disabled="true"]) @ ${FORCED}`], 'the toggle\'s boundary');
+  none(TOGGLE, ['border-top-color', 'border-bottom-color', 'border-left-color', 'border-right-color', 'border-block-color', 'border-inline-color', 'outline', 'box-shadow'], 'the toggle');
+  only(TOGGLE, 'border', ['.ekd-toggle'], 'the toggle\'s border');
+  assert.equal(val(ruleFor('.ekd-toggle'), 'border'), '1px solid transparent');
+  const bar = ruleFor(BAR);
+  assert.equal(bar?.count, 1, 'the bar is drawn by more than one rule');
+  for (const [property, value] of Object.entries({ content: '""', position: 'absolute', 'block-size': '2px', 'inset-block-end': '1px', 'margin-inline': '-1px', background: 'var(--accent)' })) {
+    assert.equal(val(bar, property), value, `the pressed toggle's bar does not declare ${property}: ${value}`);
+  }
+  assert.match(raw('components.css'), /\.ekd-toggle\[aria-pressed="true"\]::after \{[^}]*inset-inline:\s*calc\(6px \* var\(--scale\)\);/, 'the bar\'s inset does not take the interface scale');
+  assert.equal(val(bar, 'inset-inline'), '6px');
+  only(TOGGLE, 'block-size', [BAR], 'the bar\'s height');
+  none(TOGGLE, ['height', 'max-block-size', 'width', 'inline-size', 'inset-block-start', 'top'], 'the toggle and its bar');
+  only(TOGGLE, 'content', [BAR], 'the bar\'s content');
+  only(TOGGLE, 'inset-inline', [BAR], 'the bar\'s inset');
+  only(TOGGLE, 'margin-inline', [BAR], 'the bar\'s margin');
+  assert.deepEqual(setters(TOGGLE, 'background'), ['.ekd-toggle', '.ekd-toggle:hover', PRESSED, BAR, '.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]', `${BAR} @ ${FORCED}`], 'a rule other than the intended ones sets the toggle\'s ground, or the bar\'s');
+  // No motion on a surface already on screen: no transition, animation or transform on the bar.
+  assert.deepEqual(rules.filter((r) => TOGGLE.test(r.selector) && /::after/.test(r.selector) && /(^|;)\s*(transition|animation|transform|translate|scale|rotate)\s*:/.test(r.body)).map((r) => r.selector), [], 'the bar draws in, and moves a surface already on screen');
+  // Order: hover, then pressed (so hover does not hide the wash), then the bar, then unavailable (which holds over them).
+  assert.ok(at('.ekd-toggle:hover') < at(PRESSED) && at(PRESSED) < at(BAR) && at(BAR) < at('.ekd-toggle:disabled'), 'the toggle\'s rules are out of order: hover, pressed, bar, unavailable');
+  // Unavailable shows no bar and, in forced colours, no heavier boundary either: the two modes agree.
+  assert.equal(val(ruleFor('.ekd-toggle:disabled::after'), 'display'), 'none', 'a disabled pressed toggle still shows its bar');
+  assert.equal(val(ruleFor('.ekd-toggle[aria-disabled="true"]::after'), 'display'), 'none', 'a pressed toggle that is aria-disabled still shows its bar');
+  only(TOGGLE, 'display', ['.ekd-toggle', '.ekd-toggle:disabled::after', '.ekd-toggle[aria-disabled="true"]::after'], 'the toggle\'s display');
+  const forcedBlock = everything.find((b) => b.inner && b.prelude === FORCED && b.inner.some((r) => selectors(r.prelude).includes(BAR)));
+  assert.ok(forcedBlock, 'the pressed bar does not survive forced colours');
+  const forcedBar = ruleFor(BAR, forcedBlock.inner);
+  assert.equal(val(forcedBar, 'forced-color-adjust'), 'none', 'the bar is forced to the ground in forced colours');
+  assert.equal(val(forcedBar, 'background'), 'ButtonText', 'the bar is not the button\'s text colour in forced colours');
+  assert.equal(val(ruleFor(`${PRESSED}:not(:disabled, [aria-disabled="true"])`, forcedBlock.inner), 'border-width'), '2px', 'the pressed toggle has no heavier boundary in forced colours, or an unavailable one has');
+  assert.ok(placeOf(FORCED, BAR) > at(BAR), 'the forced-colours rule for the bar comes before the bar, and loses to it');
 
   // ---- The tooltip ----------------------------------------------------------
-  const tooltipCss = flat('tooltip.css');
-  const tip = declarations(tooltipCss, '.ekd-tooltip-content');
-  holds(tip, {
-    background: 'var(--fg-1)',
-    color: 'var(--bg-surface)',
-    border: '1px solid var(--fg-1)',
-    'box-shadow': 'var(--shadow-2)',
-  }, 'the tooltip');
-  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(|color-mix\(/i.test(JSON.stringify([...tip])), 'the tooltip names a raw colour');
+  const tip = ruleFor('.ekd-tooltip-content');
+  for (const [property, value] of Object.entries({ background: 'var(--fg-1)', color: 'var(--bg-surface)', border: '1px solid var(--fg-1)', 'box-shadow': 'var(--shadow-2)' })) {
+    assert.equal(val(tip, property), value, `the tooltip does not declare ${property}: ${value}`);
+    only(TIP, property, ['.ekd-tooltip-content'], `the tooltip's ${property}`);
+  }
+  none(TIP, ['background-color', 'border-color', 'filter', 'mix-blend-mode'], 'the tooltip');
+  assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(|color-mix\(/i.test(tip.body), 'the tooltip names a raw colour');
+  const open = styleOf('<span class="ekd-tooltip" data-open data-placement="bottom"><button class="ekd-button">x</button><span id="t" class="ekd-tooltip-content">Bold</span></span>', 't');
+  assert.equal(open.getPropertyValue('color'), 'var(--bg-surface)', 'the open tooltip\'s text is not the surface colour');
+  assert.ok(['var(--fg-1)'].includes(open.getPropertyValue('background-color')) || open.getPropertyValue('background') === 'var(--fg-1)' || open.getPropertyValue('background-color') === '', 'the open tooltip\'s ground is not the ink');
 
   // ---- The option list ------------------------------------------------------
-  const listCss = flat('option-list.css');
-  const listRaw = raw('option-list.css');
-  holds(declarations(listCss, '.ekd-option'), { 'min-block-size': 'var(--sp-8)', 'box-sizing': 'border-box', border: '1px solid transparent' }, 'the row');
-  assert.match(mediaBlock(listRaw, '(pointer: coarse)') ?? '', /\.ekd-option \{ min-block-size: calc\(44px \* var\(--scale\)\); \}/, 'a coarse pointer does not give a row 44px');
-  // Hairlines: the first row has none, every row after it has --rule above
-  // it, and the chosen row's frame colours all four of its sides over it.
-  const rows = '<div class="ekd-option-list-options"><div id="r1" class="ekd-option" aria-selected="false">a</div><div id="r2" class="ekd-option" aria-selected="false">b</div><div id="r3" class="ekd-option" aria-selected="true">c</div><div id="r4" class="ekd-option" aria-selected="false">d</div></div>';
-  const above = (id) => styleOf(listCss, rows, id).getPropertyValue('border-block-start-color');
+  const row = ruleFor('.ekd-option');
+  assert.equal(val(row, 'min-block-size'), 'var(--sp-8)', 'a row is not 40px');
+  assert.equal(val(row, 'box-sizing'), 'border-box');
+  assert.equal(val(row, 'border'), '1px solid transparent');
+  assert.equal(val(row, 'border-radius'), '0', 'a plain row has a radius, and its hairline ends in a hook at each corner');
+  only(ROW, 'min-block-size', both('.ekd-option'), 'a row\'s height');
+  none(ROW, ['block-size', 'height', 'max-block-size', 'max-height'], 'a row');
+  only(ROW, 'border-radius', ['.ekd-option', '.ekd-option[aria-selected="true"]'], 'a row\'s radius');
+  assert.equal(val(ruleFor('.ekd-option[aria-selected="true"]'), 'border-radius'), 'var(--radius-sm)', 'the chosen row has no radius, so its frame is square');
+  assert.equal(val(ruleFor('.ekd-option-list'), 'font-size'), 'var(--fs-base)', 'the list\'s text is not 15px');
+  only(LIST, 'font-size', ['.ekd-option-list'], 'the list\'s text');
+  none(ROW, ['font-size'], 'a row');
+  // The hairline: the first row has none, every row after it has --rule above it, the chosen row's frame is whole on four
+  // sides, and the row after the chosen one has none, so the frame stands alone. By the rules that set the top border
+  // and their order, since jsdom reads a shorthand with a `var()` as nothing.
+  only(ROW, 'border-block-start-color', ['.ekd-option + .ekd-option', '.ekd-option[aria-selected="true"] + .ekd-option'], 'the hairline between rows');
+  none(ROW, ['border-top', 'border-top-color', 'border-block-start', 'border-block', 'border-block-color', 'border-top-width', 'border-block-start-width', 'border-width', 'border-bottom', 'border-bottom-color', 'border-block-end', 'border-block-end-color', 'border-left', 'border-left-color', 'border-right', 'border-right-color', 'border-inline', 'border-inline-start', 'border-inline-end', 'border-inline-color', 'border-inline-start-color', 'border-inline-end-color', 'border-inline-width', 'border-inline-start-width', 'border-inline-end-width', 'outline'], 'a row');
+  only(ROW, 'border-color', ['.ekd-option[aria-selected="true"]', `.ekd-option[aria-selected="true"] @ ${FORCED}`], 'the chosen row\'s frame');
+  assert.equal(val(ruleFor('.ekd-option + .ekd-option'), 'border-block-start-color'), 'var(--rule)');
+  assert.equal(val(ruleFor('.ekd-option[aria-selected="true"] + .ekd-option'), 'border-block-start-color'), 'transparent', 'the row after the chosen one has a hairline touching the frame');
+  assert.equal(val(ruleFor('.ekd-option[aria-selected="true"]'), 'border-color'), 'var(--accent)', 'the chosen row is not framed on every side');
+  assert.equal(val(ruleFor('.ekd-option[aria-selected="true"]'), 'background'), 'var(--accent-soft)', 'the chosen row has no wash');
+  assert.equal(val(ruleFor('.ekd-option[aria-selected="true"]'), 'box-shadow'), 'inset 0 0 0 1px var(--accent)');
+  // Order: the row, the hairline, the chosen row's frame over it, and the frame standing alone over the hairline below.
+  assert.ok(at('.ekd-option') < at('.ekd-option + .ekd-option') && at('.ekd-option + .ekd-option') < at('.ekd-option[aria-selected="true"]') && at('.ekd-option[aria-selected="true"]') < at('.ekd-option[aria-selected="true"] + .ekd-option'), 'the row, the hairline, the chosen row and the row after it are out of order, and a frame is met by a hairline');
+  // The same in jsdom, on four rows and the chosen one third: row 1 none, row 2 the hairline, row 4 none.
+  const rows = '<div class="ekd-option-list"><div class="ekd-option-list-options"><div id="r1" class="ekd-option" aria-selected="false">a</div><div id="r2" class="ekd-option" aria-selected="false">b</div><div id="r3" class="ekd-option" aria-selected="true">c</div><div id="r4" class="ekd-option" aria-selected="false">d</div></div></div>';
+  const above = (id) => styleOf(rows, id).getPropertyValue('border-block-start-color');
   assert.notEqual(above('r1'), 'var(--rule)', 'the first row has a hairline above it');
-  assert.equal(styleOf(listCss, rows, 'r1').getPropertyValue('border-top-color'), 'rgba(0, 0, 0, 0)', 'the first row\'s top border is drawn');
+  assert.equal(styleOf(rows, 'r1').getPropertyValue('border-top-color'), 'rgba(0, 0, 0, 0)', 'the first row\'s top border is drawn');
   assert.equal(above('r2'), 'var(--rule)', 'a row after the first has no hairline above it');
-  assert.equal(above('r4'), 'var(--rule)', 'the row after the chosen one has no hairline above it');
-  holds(declarations(listCss, '.ekd-option[aria-selected="true"]'), {
-    'border-color': 'var(--accent)',
-    background: 'var(--accent-soft)',
-    'box-shadow': 'inset 0 0 0 1px var(--accent)',
-  }, 'the chosen row (a frame on every side, and the wash)');
-  // The hairline must not out-weigh the frame: the same specificity, and the
-  // frame comes later, so the frame's border-color wins on the shared side.
-  const order = (selector) => listCss.indexOf(`\n${selector} {`);
-  assert.ok(order('.ekd-option + .ekd-option') > 0 && order('.ekd-option + .ekd-option') < order('.ekd-option[aria-selected="true"]'), 'the hairline is drawn over the chosen row\'s frame');
-  // No stripe at one edge, by any mechanism: no pseudo-element on a row, no
-  // gradient, no border on one side only, no inline-start inset line.
-  assert.ok(!/\.ekd-option[^{,]*::(?:before|after)/.test(listCss), 'a row draws a pseudo-element, which is how a stripe is made');
-  assert.ok(!/gradient\(/.test(listCss), 'the option list draws a gradient');
-  assert.ok(!/\.ekd-option[^{]*\{[^}]*\bborder-(?:inline|left|right)(?:-start|-end)?(?:-width|-color)?:/.test(listCss), 'a row has a border on one inline side only');
-  assert.ok(!/inset \d/.test(listCss.replace('inset 0 0 0 1px var(--accent)', '')), 'a row draws an inset line other than the frame\'s own');
-  // Hairlines and the frame are 1px on every screen: nothing in the list
-  // takes the interface scale in a border, and the row's border is 1px.
-  assert.ok(!/border[^;]*var\(--scale\)/.test(listRaw), 'a border in the option list takes the interface scale');
+  assert.equal(above('r4'), 'rgba(0, 0, 0, 0)', 'the row after the chosen one has a hairline above it');
+  assert.equal(styleOf(rows, 'r1').getPropertyValue('min-block-size'), 'var(--sp-8)');
+  assert.ok(['0', '0px'].includes(styleOf(rows, 'r1').getPropertyValue('border-radius')), 'a plain row is rounded');
+  // No stripe at one edge, by any mechanism: no pseudo-element on a row, no gradient, no one-sided border.
+  assert.deepEqual(rules.filter((r) => ROW.test(r.selector) && /::(?:before|after)/.test(r.selector)).map((r) => r.selector), [], 'a row draws a pseudo-element, which is how a stripe is made');
+  assert.deepEqual(rules.filter((r) => (ROW.test(r.selector) || LIST.test(r.selector)) && /gradient\(/.test(r.body)).map((r) => r.selector), [], 'the option list draws a gradient');
+  assert.deepEqual(rules.filter((r) => ROW.test(r.selector) && /inset \d/.test(r.body.replace('inset 0 0 0 1px var(--accent)', ''))).map((r) => r.selector), [], 'a row draws an inset line other than the frame\'s own');
+  // Hairlines and the frame are 1px on every screen: nothing takes the interface scale in a border.
+  assert.ok(!/border[^;]*var\(--scale\)/.test(raw('components.css').match(/\.ekd-option \{[\s\S]*?\.ekd-option-list-empty/)[0]), 'a border in the option list takes the interface scale');
+  // The sum the component counts in is the row: the least term is the row's height, the padding is the row's, and the
+  // 2px are the two borders. Hold them together, or a reader at 200% sees fewer rows than `maxVisible`.
+  const sum = readFileSync(new URL('../dist/src/components/OptionList.js', import.meta.url), 'utf8').match(/max\(var\(--sp-(\d+)\), 1lh \+ 2 \* var\(--sp-(\d+)\) \+ (\d+)px\)/);
+  assert.ok(sum, 'the component no longer counts a row as `max(least, 1lh + 2 * padding + borders)`');
+  assert.equal(`var(--sp-${sum[1]})`, val(row, 'min-block-size'), 'the component counts rows of a height the stylesheet does not give them');
+  assert.equal(`var(--sp-${sum[2]})`, val(row, 'padding').split(' ')[0], 'the component counts a row\'s padding as one the stylesheet does not give it');
+  assert.equal(Number(sum[3]), 2 * Number(val(row, 'border').match(/^(\d+)px/)[1]), 'the component counts a row\'s borders as other than its two');
 });
 
 // The two entries with no component. What can be held here is the contract:
@@ -5616,54 +5745,7 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   const raw = readFileSync(new URL('../dist/styles/editor.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   // The width of a line is not scaled, and `unscaleCss` strips the factor, so a line
   // that scaled would read as one that did not: the stylesheet is also read as it is built.
-  const css = unscaleCss(raw);
-  const blocks = (text) => {
-    const out = [];
-    for (let i = 0; i < text.length;) {
-      const open = text.indexOf('{', i);
-      if (open < 0) break;
-      let depth = 1;
-      let j = open + 1;
-      while (j < text.length && depth) {
-        if (text[j] === '{') depth++;
-        else if (text[j] === '}') depth--;
-        j++;
-      }
-      const prelude = text.slice(i, open).trim();
-      const body = text.slice(open + 1, j - 1);
-      out.push(prelude.startsWith('@') ? { prelude, body, inner: blocks(body) } : { prelude, body });
-      i = j;
-    }
-    return out;
-  };
-  const selectors = (prelude) => {
-    const out = [];
-    let depth = 0;
-    let from = 0;
-    for (let i = 0; i < prelude.length; i++) {
-      if (prelude[i] === '(' || prelude[i] === '[') depth++;
-      if (prelude[i] === ')' || prelude[i] === ']') depth--;
-      if (prelude[i] === ',' && depth === 0) { out.push(prelude.slice(from, i).trim()); from = i + 1; }
-    }
-    out.push(prelude.slice(from).trim());
-    return out;
-  };
-  const everything = blocks(css);
-  const top = everything.filter((b) => !b.inner);
-  const media = everything.filter((b) => b.inner);
-  const rawTop = blocks(raw).filter((b) => !b.inner);
-  // The browser takes the last declaration among rules of equal weight, and a rule that names a selector twice
-  // is two rules of one weight: so a selector's rule is every rule that names it, in file order, and a property
-  // is read from the last that sets it. A rule added later in the file that undoes a promise is seen here.
-  const ruleFor = (selector, list = top) => {
-    const same = list.filter((b) => selectors(b.prelude).includes(selector));
-    return same.length ? { prelude: same.at(-1).prelude, body: same.map((b) => b.body).join(';'), count: same.length } : undefined;
-  };
-  // Where the last rule that names a selector stands, among every block of the file, `@media` and `@supports` included.
-  const at = (selector) => everything.findLastIndex((b) => !b.inner && selectors(b.prelude).includes(selector));
-  // Where the last at-rule with this query that holds a rule for the selector stands.
-  const placeOf = (query, selector) => everything.findLastIndex((b) => b.inner && b.prelude === query && b.inner.some((r) => selectors(r.prelude).includes(selector)));
-  const declared = (rule, property) => rule?.body.split(';').map((d) => d.trim()).findLast((d) => d.startsWith(`${property}:`))?.slice(property.length + 1).trim();
+  const { css, blocks, selectors, everything, top, media, rawTop, ruleFor, at, placeOf, declared } = cssRules(raw);
   const computed = (markup, id, property) => {
     const win = new JSDOM(`<style>${css}</style><div class="ekd-editor" lang="en">${markup}</div>`).window;
     return win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(property);

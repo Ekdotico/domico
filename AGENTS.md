@@ -153,11 +153,13 @@ prevent. A card that needs to signal tone gets a full hairline and a background
 wash. That includes a callout in a document: the prototype draws one with a
 line in the tone's colour beside the text, and Domico does not. A chosen or
 current row, menu item or option is the same: Domico's frame and wash, on every
-side (the owner's decision of 3 December 2026). One mark of this kind is
-allowed and it is not a precedent: the 2px bar under the glyph of a pressed
-`ToggleButton`, which the owner kept from the prototype's toolbar. It is inside
-a control that is a square, under its icon, and it never marks a row, a card or
-an item of a list.
+side (the owner's decision of 3 December 2026). An underline under the label of
+a control in a row of controls (the active tab, the pressed toggle) is not an
+edge stripe: it is inset from both ends and marks a control's state, not a row,
+a card or a list item. The toolbar's bar comes from the owner's answers of 3
+December 2026 on the shared controls (`v4-shared-controls`, option a, which
+brings the prototype's pressed toggle) and on motion (`v4-motion`, option a,
+which makes it appear and not draw in).
 
 **Contrast is owed by all eight palettes, not the default one.** A check that
 samples the default theme, or only the light modes, will report one failure

@@ -4183,7 +4183,7 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   const [padBlock, padInline] = base.get('padding').split(' ');
   assert.equal(base.get('line-height'), 'var(--lh-normal)');
   const line = 15 * Number(tokens.match(/--lh-normal:\s*([\d.]+);/)[1]);
-  assert.equal(padBlock, 'var(--sp-1)');
+  assert.equal(padBlock, 'var(--sp-1)', 'the block padding is not the step that keeps one line under the target');
   assert.ok(line + 2 * px('sp-1') + 2 < px('sp-8'), `one line is ${line + 2 * px('sp-1') + 2}px, which meets the ${px('sp-8')}px target and makes a button taller than it`);
   assert.ok(line + 2 * px('sp-1') + 2 > px('sp-8') - 12, 'the block padding is so small that a wrapped label touches the border');
   // The gap is a length with the interface scale in it: stripped by

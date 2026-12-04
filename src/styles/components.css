@@ -3918,14 +3918,6 @@ button.ekd-sync-control:hover {
     border-block-start-style: var(--ekd-table-forced-head);
     border-block-end-style: var(--ekd-table-forced-foot);
   }
-  /* A selected cell has no wash and no frame here (a box-shadow is not drawn),
-     and the grid of the table that has the cursor is dotted on every other cell
-     and left off this one: its outline, in the system's selection ink, is the
-     sign that it is selected. */
-  .ekd-editor :is(th, td):is([data-cell-selected], .selectedCell) {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
 }
 /* The handle on the edge of the column being resized. */
 .ekd-editor :is(.ekd-column-resize, .column-resize-handle) {

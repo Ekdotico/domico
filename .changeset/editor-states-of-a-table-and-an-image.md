@@ -38,9 +38,6 @@ change nothing there. The image's place does change, below.
   accent outline of a selection and the ring of the handle stay and both show.
   They are not printed, and in Chromium's forced colours, where no gradient is
   drawn, the outline and the ring remain.
-- **A selected cell has an outline under forced colours** (2px, `Highlight`),
-  because the grid below leaves it the one cell with no dotted line there.
-
 **What the editor can now write.**
 
 - `data-table-current` on a table's figure, or on the element that holds it (a

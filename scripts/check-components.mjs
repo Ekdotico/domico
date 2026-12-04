@@ -6310,7 +6310,9 @@ await it('The editor draws the states of a table and an image, and keeps their p
 
   // ---- A selected cell in forced colours -------------------------------------
   // Its wash and its frame are not drawn there, and the grid of the table that has the cursor is dotted on every other
-  // cell: its outline is the sign that it is selected.
+  // cell: its outline is the sign that it is selected. The rule is the editor's own since its first release (in the
+  // forced-colours block that holds the footnotes' rules, which is where it is read from), and measured in Chromium
+  // under forced colours, light and dark, as 2px solid at an offset of -2px; D4b holds it, and adds none.
   const SELECTED = '.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)';
   const selectedForced = rules.find((r) => r.context === FORCED && r.selector === SELECTED);
   assert.ok(selectedForced && /(^|;)\s*outline:\s*2px solid Highlight\s*;/.test(selectedForced.body) && /outline-offset:\s*-2px/.test(selectedForced.body), 'a selected cell has no outline in the system\'s selection ink under forced colours');

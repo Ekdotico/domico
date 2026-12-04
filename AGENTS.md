@@ -84,7 +84,10 @@ on the editor, for a prompt that starts after a control, and
 stand in a gutter, `--ekd-text-scale` and `--ekd-leading-scale` on the editor or
 an ancestor, for the reader's own setting for the size and the leading of a
 document's text (each is 1 unset), and `--ekd-sheet-margin` on the sheet or an
-ancestor, for the room at its end edge where notes stand.
+ancestor, for the room at its end edge where notes stand. The `--ekd-table-*`
+properties are the package's own, written by each table block for its lines,
+and an application never sets one: a table's lines are chosen with
+`data-frame`, `data-line-style` and `data-borders`, which the editor writes.
 
 **4 — Stop and recommend; do not improvise.** If a change cannot be made with
 the tokens that exist: stop, name the closest existing token, and recommend
@@ -147,7 +150,8 @@ opening.
 pattern, not on the property: a 3px tinted `::before` evades the letter of a ban
 written about `border-left` while being precisely what the ban exists to
 prevent. A card that needs to signal tone gets a full hairline and a background
-wash.
+wash. That includes a callout in a document: the prototype draws one with a
+line in the tone's colour beside the text, and Domico does not.
 
 **Contrast is owed by all eight palettes, not the default one.** A check that
 samples the default theme, or only the light modes, will report one failure
@@ -217,8 +221,9 @@ same thing twice in a smaller voice.
 
 The pieces remain in the package and are not to be reached for by default:
 the `.eyebrow` role in `type.css`, the `eyebrow` prop of `AccessGate`, and the
-`.ekd-label` class of `editor.css`, which is for a table's head cells and a
-running head and never for a line above a heading. Use
+`.ekd-label` class of `editor.css`, which is for a running head and for a
+table's head cells (those take it without a class, on their paragraph) and
+never for a line above a heading. Use
 one only where a heading cannot carry what the label says and you can state
 why, and say so in the pull request. Do not write a local copy under another
 name (`.section-eyebrow`, `.doc-eyebrow`) to get the same effect.

@@ -3615,6 +3615,15 @@ await it('OptionList sets an icon or a character before a label, marks the lette
     await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ avoid: bars })));
     assert.equal(box().dataset.placement, 'above');
     assert.ok(parseFloat(box().style.top) + 266 <= 764 + 0.01, 'the list went under the status line');
+    // The band decides where the bars are what decides it: 4px from the top bar's foot, and not 16. A list that
+    // prefers above has 240px above a caret at 300 (room from 56), which is short of its 266, and 270px above a
+    // caret at 330, which is enough; without the bars it would have 280 and 310, and go above at both.
+    cursor = { x: 400, y: 300, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above', avoid: bars })));
+    assert.equal(box().dataset.placement, 'below', 'a list that avoids the top bar had room above it that the bar takes');
+    cursor = { x: 400, y: 330, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above', avoid: bars })));
+    assert.equal(at(), '400px 60px above', 'a list is not 4px from the top bar it avoids');
     // A bar the page does not have is no bar.
     cursor = { x: 400, y: 80, width: 1, height: 20 };
     await view.rerender(h('div', null, list({ prefer: 'above', avoid: ['[data-no-such-bar]'] })));

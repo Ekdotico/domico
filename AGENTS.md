@@ -275,6 +275,25 @@ Do not pass `label` or `triggerLabel`, and do not wrap it — an application
 supplies placement and nothing else. Two instances on one page means two
 elements claiming the same accessible name.
 
+## Key hints, tooltips, and the bars they keep clear of
+
+A shortcut shown beside a control is the package's `Kbd`, in the control's
+tooltip or its menu, and never a `<kbd>` of the application's own with a
+rule on it. The chip is a picture and is hidden from a screen reader, so the
+control it belongs to carries the shortcut too: `aria-keyshortcuts` with
+`shortcutAria` from `@ekdotico/domico/a11y`, which names both platforms and
+reads none, so it can be written during render. `shortcutLabel` reads the
+platform and belongs to an effect or an event handler.
+
+A tooltip, and a list at the text cursor, open on the side that has room. An
+application that keeps a bar over its content (a top bar, a sticky row, a
+status line) names it once, by selector, in `avoid`, and does not write a
+position, a `z-index` or a flip of its own: the box is drawn in the top layer in
+viewport coordinates, and a rule an application writes on `.ekd-tooltip-content`
+or `.ekd-option-list` is the override the discipline check refuses. A panel
+that a toolbar opens is marked `data-toolbar-panel`, which takes its controls out of
+the row's roving focus and is all the package asks of it.
+
 ## Rule 15, stated plainly, because it is the one that compounds
 
 **Documentation that contradicts the code is a defect with a severity.** It

@@ -3475,6 +3475,11 @@ button.ekd-sync-control:hover {
   line-height: var(--lh-normal);
   color: var(--fg-3);
 }
+/* A head cell's label follows the reader's text size, as the cells under it
+   do (the prototype's head cells are in em of the table); a running head,
+   which is not in the text, keeps `.ekd-label`'s own size. The factor is the
+   one the text takes, unset 1. */
+.ekd-editor :where(th) > :where(p) { font-size: calc(var(--fs-2xs) * var(--ekd-text-scale, 1)); }
 
 /* The double rule: a line 2px thick and, 4px below its top, a hairline. It
    frames a table, closes a statement, stands under a section heading. It is an
@@ -3587,8 +3592,10 @@ button.ekd-sync-control:hover {
    head cells in the small label (see `.ekd-label`).
 
    The lines a writer chooses. Three attributes, each named by the element
-   that holds it and each with a closed set of values; any other is read as
-   none and draws nothing.
+   that holds it and each with a closed set of values. An unknown value of
+   `data-frame` or `data-line-style` is ignored, as if the attribute were
+   absent (the table draws its default); `data-borders` is read by the letters
+   it holds, and a value with none of them draws no border.
      `data-frame` on the figure: `top`, `bottom` or `none`. Absent is both:
        the double rule at the head of the table and at its foot. The foot is
        the head turned over, the hairline above and the 2px line below, the
@@ -3603,7 +3610,8 @@ button.ekd-sync-control:hover {
        table's own rule under the row. Absent keeps the table's own rules.
        The letters are the sides of the page, not of the text's direction.
    A table whose every cell has an empty `data-borders` has no rule at all,
-   the double rule included.
+   the double rule included (under forced colours its cells are still edged,
+   as the prototype's are, and it has no rule at its head and foot).
 
    Nothing here is drawn from a descendant selector of the figure, because a
    table may stand in a cell of another and would take its lines. The figure
@@ -3713,6 +3721,10 @@ button.ekd-sync-control:hover {
 .ekd-editor :is(.ekd-table-wrap, .tableWrapper):not(:has(> table > :is(tbody, thead, tfoot) > tr > :is(td, th):not([data-borders=""]))) {
   background: none;
   border-block-color: transparent;
+  /* Under forced colours a transparent border is drawn in the text colour, so
+     the sides are off by their style there, as `data-frame="none"` has them. */
+  --ekd-table-forced-head: none;
+  --ekd-table-forced-foot: none;
 }
 .ekd-editor :where(table) {
   inline-size: 100%;
@@ -3742,11 +3754,20 @@ button.ekd-sync-control:hover {
   border-block-end-color: var(--rule);
   vertical-align: top;
   text-align: start;
-  overflow-wrap: anywhere;
+  /* A word is kept whole and the table scrolls in its wrapper, as in the
+     prototype (a column that is narrower than the table does not squeeze the
+     table to the width of one letter): `break-word` breaks a word only when it
+     would overflow, and leaves the cell's least width at its longest word. It
+     was `anywhere`, which lowers the least width to one letter. A long address
+     widens the table, which scrolls, and never the page. */
+  overflow-wrap: break-word;
 }
 .ekd-editor :where(tr:first-child > td, tr:first-child > th) { padding-block-start: 0.65em; }
 .ekd-editor :where(th) {
   background: var(--bg-surface-2);
+  /* A head cell that holds no paragraph is the label's weight too, and not the
+     browser's bold. */
+  font-weight: var(--fw-semi);
   border-block-end-color: var(--rule-control);
 }
 /* The last row has no rule under it: the foot of the table closes it. */
@@ -4053,14 +4074,17 @@ button.ekd-sync-control:hover {
    application's.
 
    The focus ring is the system's, written out here so that it does not depend
-   on the reset being loaded: --accent, 2px, offset 2px, --radius-xs. Inside a
+   on the reset being loaded: --accent, 2px, offset 2px, and as round as the
+   marker's own box, --radius-md (6px, the prototype's; the ring was
+   --radius-xs before this release). Inside a
    highlight the link takes the ink of the text, as every link does (--accent
    does not hold on --hl-mark in the dark palettes).
 
    The list is set apart from the body by space above it, 2.4em, and by a
    dagger on a short rule, centred on a line 40% of the width, in the quiet
-   ink and --rule-control (under forced colours, where a gradient is not
-   drawn, by a plain rule in the text colour). The dagger is drawn and not
+   ink, with a hairline each side in --rule-strong, which is the live
+   application's ink for the rule above its notes and decorative (under forced
+   colours, where a gradient is not drawn, by a plain rule in the text colour). The dagger is drawn and not
    said: a screen reader is told the list by its name, and the generated
    mark is given an empty alternative. The entries are at 17px, as a caption
    is, and keep the text's face. Its numbers are the list's own, decimal and
@@ -4117,8 +4141,8 @@ mark .ekd-footnote-ref { color: inherit; }
   font-family: var(--font-serif);
   text-align: center;
   background:
-    linear-gradient(var(--rule-control), var(--rule-control)) left center / calc(50% - 0.8em) 1px no-repeat,
-    linear-gradient(var(--rule-control), var(--rule-control)) right center / calc(50% - 0.8em) 1px no-repeat;
+    linear-gradient(var(--rule-strong), var(--rule-strong)) left center / calc(50% - 0.8em) 1px no-repeat,
+    linear-gradient(var(--rule-strong), var(--rule-strong)) right center / calc(50% - 0.8em) 1px no-repeat;
   print-color-adjust: exact;
   user-select: none;
 }
@@ -4148,7 +4172,9 @@ mark .ekd-footnote-ref { color: inherit; }
 .ekd-footnote + .ekd-footnote { margin-block-start: 0.45em; }
 .ekd-footnote[data-footnote-target] {
   background-color: var(--accent-soft);
-  box-shadow: 0 0 0 var(--sp-1) var(--accent-soft);
+  /* The wash is the text's and stops at the entry's own padding, as the
+     prototype has it: nothing reaches past the entry. */
+  background-clip: content-box;
 }
 @media (prefers-reduced-motion: reduce) {
   .ekd-footnote, .ekd-footnote-ref { transition: none; }

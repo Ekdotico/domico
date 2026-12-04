@@ -5467,12 +5467,22 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
     out.push(prelude.slice(from).trim());
     return out;
   };
-  const top = blocks(css).filter((b) => !b.inner);
-  const media = blocks(css).filter((b) => b.inner);
+  const everything = blocks(css);
+  const top = everything.filter((b) => !b.inner);
+  const media = everything.filter((b) => b.inner);
   const rawTop = blocks(raw).filter((b) => !b.inner);
-  const ruleFor = (selector, list = top) => list.find((b) => selectors(b.prelude).includes(selector));
-  const at = (selector) => top.findIndex((b) => selectors(b.prelude).includes(selector));
-  const declared = (rule, property) => rule?.body.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${property}:`))?.slice(property.length + 1).trim();
+  // The browser takes the last declaration among rules of equal weight, and a rule that names a selector twice
+  // is two rules of one weight: so a selector's rule is every rule that names it, in file order, and a property
+  // is read from the last that sets it. A rule added later in the file that undoes a promise is seen here.
+  const ruleFor = (selector, list = top) => {
+    const same = list.filter((b) => selectors(b.prelude).includes(selector));
+    return same.length ? { prelude: same.at(-1).prelude, body: same.map((b) => b.body).join(';'), count: same.length } : undefined;
+  };
+  // Where the last rule that names a selector stands, among every block of the file, `@media` and `@supports` included.
+  const at = (selector) => everything.findLastIndex((b) => !b.inner && selectors(b.prelude).includes(selector));
+  // Where the last at-rule with this query that holds a rule for the selector stands.
+  const placeOf = (query, selector) => everything.findLastIndex((b) => b.inner && b.prelude === query && b.inner.some((r) => selectors(r.prelude).includes(selector)));
+  const declared = (rule, property) => rule?.body.split(';').map((d) => d.trim()).findLast((d) => d.startsWith(`${property}:`))?.slice(property.length + 1).trim();
   const computed = (markup, id, property) => {
     const win = new JSDOM(`<style>${css}</style><div class="ekd-editor" lang="en">${markup}</div>`).window;
     return win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(property);
@@ -5513,8 +5523,9 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.equal(inner.getPropertyValue('--ekd-table-cell-style'), 'solid', 'a table in a cell takes the dashed cells of the table round it');
   assert.equal(inner.getPropertyValue('--ekd-table-head'), 'var(--double)', 'a table in a cell takes the missing frame of the table round it');
   // The defaults also stand on the editor, for a table that is in no figure.
-  const defaults = top.find((b) => selectors(b.prelude).includes('.ekd-editor') && selectors(b.prelude).includes('.ekd-editor :where(.ekd-table)'));
-  assert.ok(defaults?.body.includes('--ekd-table-cell-style: solid'), 'a table in no figure has no default line style, and its cells would have none');
+  const defaults = ruleFor('.ekd-editor :where(.ekd-table)');
+  assert.equal(declared(defaults, '--ekd-table-cell-style'), 'solid', 'a table in no figure has no default line style, and its cells would have none');
+  assert.ok(top.some((b) => selectors(b.prelude).includes('.ekd-editor') && selectors(b.prelude).includes('.ekd-editor :where(.ekd-table)') && b.body.includes('--ekd-table-cell-style')), 'the defaults of a table are not on the editor as well as on every figure');
   assert.ok(!top.some((b) => selectors(b.prelude).some((s) => /\.ekd-table\)?\[data-(frame|line-style)[^ ]*\] /.test(s))), 'a rule reads data-frame or data-line-style on a figure by a descendant selector, and a table in a cell would take it');
 
   // The wrapper draws the double rule as four gradients: the 2px line at the head and the
@@ -5545,11 +5556,26 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.ok(bare, 'a table whose every cell has no borders still has its double rule, or the rule that removes it reaches the cells of a table in a cell');
   assert.equal(declared(bare, 'background'), 'none');
   assert.equal(declared(bare, 'border-block-color'), 'transparent');
-  assert.ok(top.indexOf(bare) > top.indexOf(wrap), 'the rule for a table with no borders is before the wrapper\'s rule, which wins over it');
+  // Under forced colours a transparent border is drawn in the text colour, so the borderless table's head and foot are off by style.
+  assert.equal(declared(bare, '--ekd-table-forced-head'), 'none', 'a table with no borders still has its head rule under forced colours');
+  assert.equal(declared(bare, '--ekd-table-forced-foot'), 'none', 'a table with no borders still has its foot rule under forced colours');
+  const WRAP = '.ekd-editor :is(.ekd-table-wrap, .tableWrapper)';
+  const BARE = '.ekd-editor :is(.ekd-table-wrap, .tableWrapper):not(:has(> table > :is(tbody, thead, tfoot) > tr > :is(td, th):not([data-borders=""])))';
+  assert.ok(at(BARE) > at(WRAP), 'the rule for a table with no borders is before the wrapper\'s rule, which wins over it');
   // Under forced colours a gradient is not drawn and a transparent border is forced to the text colour: the
-  // head and foot are borders, each with a style that is none where it is off.
-  const forced = media.find((m) => m.prelude === '@media (forced-colors: active)' && m.inner.some((b) => selectors(b.prelude).includes('.ekd-editor :is(.ekd-table-wrap, .tableWrapper)')))?.inner.find((b) => selectors(b.prelude).includes('.ekd-editor :is(.ekd-table-wrap, .tableWrapper)'));
+  // head and foot are borders, each with a style that is none where it is off. The block comes after the
+  // wrapper's own rule, which it overrides, and no rule in a forced-colours block takes a cell's border away.
+  const FORCED = '@media (forced-colors: active)';
+  const forcedRules = media.filter((m) => m.prelude === FORCED).flatMap((m) => m.inner);
+  const forced = ruleFor(WRAP, forcedRules);
   assert.ok(forced, 'the head and the foot of a table have no form under forced colours');
+  assert.ok(placeOf(FORCED, WRAP) > at(WRAP), 'the forced-colours rule for the head and the foot is before the wrapper\'s own rule, which wins over it');
+  assert.ok(placeOf(FORCED, WRAP) > at(BARE), 'the forced-colours rule for the head and the foot is before the borderless rule');
+  for (const rule of forcedRules) {
+    if (selectors(rule.prelude).some((s) => /(?:^|[^\w-])(?:td|th)(?![\w-])/.test(s))) {
+      assert.ok(!/(?:^|;)\s*border(?:-[a-z-]+)?\s*:/.test(rule.body), `${rule.prelude} takes the borders of a cell away under forced colours, where every cell is edged`);
+    }
+  }
   assert.equal(declared(forced, 'background'), 'none', 'a gradient is left under forced colours');
   assert.equal(declared(forced, 'border-block-width'), 'calc(var(--ekd-table-forced-px) * 1px)');
   assert.equal(declared(forced, 'border-block-start-style'), 'var(--ekd-table-forced-head)');
@@ -5601,12 +5627,33 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.equal(declared(selected, 'box-shadow'), 'inset 0 0 0 1px var(--accent)');
   assert.equal(declared(ruleFor('.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell) :where(p)'), 'color'), 'var(--fg-1)', 'a head cell\'s label on the selection wash is not in the ink of the text');
   assert.equal(computed('<table><tbody><tr><th class="selectedCell"><p id="p">x</p></th></tr></tbody></table>', 'p', 'color'), 'var(--fg-1)');
-  assert.equal(declared(ruleFor('.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)', media.filter((m) => m.prelude === '@media (forced-colors: active)').flatMap((m) => m.inner)), 'outline'), '2px solid Highlight', 'a selected cell has no outline under forced colours');
+  assert.equal(declared(ruleFor('.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)', forcedRules), 'outline'), '2px solid Highlight', 'a selected cell has no outline under forced colours');
+  assert.ok(placeOf(FORCED, '.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)') > at('.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)'), 'the forced-colours outline of a selected cell is before the wash it replaces');
 
   // The head cell is the small label: the paragraph of the cell, not the cell, so that the cell's padding is the
   // table's own em and the head text starts where the text under it does. The one rule is the label's.
   const label = ruleFor('.ekd-label');
   assert.ok(label && selectors(label.prelude).includes('.ekd-editor :where(th) > :where(p)'), 'a head cell is not set in the small label');
+  // The label is a head cell's paragraph and nothing else of a table: a body cell's paragraph is not the label.
+  assert.deepEqual(selectors(label.prelude), ['.ekd-label', '.ekd-editor :where(th) > :where(p)'], 'the label rule names a selector that is not a head cell\'s paragraph');
+  const row = (head, body) => `<tr><th><p id="hp">${head}</p></th></tr><tr><td><p id="bp">${body}</p></td></tr>`;
+  assert.equal(cell(row('h', 'b'), 'hp', 'letter-spacing'), 'var(--tr-label)', 'a head cell\'s paragraph is not the label');
+  assert.equal(cell(row('h', 'b'), 'bp', 'letter-spacing'), 'normal', 'the paragraph of a body cell is the label');
+  assert.equal(cell(row('h', 'b'), 'bp', 'font-size'), '14.72px', 'the paragraph of a body cell is given a size of its own, and does not take the table\'s 0.92 of the text');
+  // A head cell's label follows the reader's text size, as the cells under it do; a running head keeps the label's own size.
+  assert.equal(cell(row('h', 'b'), 'hp', 'font-size'), 'calc(var(--fs-2xs) * var(--ekd-text-scale, 1))', 'a head cell\'s label does not follow the reader\'s text size');
+  assert.equal(computed('<p class="ekd-label" id="r">x</p>', 'r', 'font-size'), 'var(--fs-2xs)', 'a running head follows the text size, and it is not in the text');
+  // A head cell that holds no paragraph is semibold and not the browser's bold.
+  assert.equal(cell('<tr><th id="c">x</th></tr>', 'c', 'font-weight'), 'var(--fw-semi)', 'a head cell with no paragraph is the browser\'s bold');
+  // A cell keeps a word whole and the table scrolls: `break-word` leaves the cell's least width at its longest word,
+  // where `anywhere` lowers it to one letter and squeezes the table to the width of its cells' minimum.
+  assert.equal(cell('<tr><td id="c">x</td></tr>', 'c', 'overflow-wrap'), 'break-word', 'a cell breaks words in the middle where it should keep them whole and scroll');
+  assert.equal(cell('<tr><th id="c">x</th></tr>', 'c', 'overflow-wrap'), 'break-word', 'a head cell breaks words in the middle');
+  for (const b of top) {
+    if (selectors(b.prelude).some((s) => /(?:^|[^\w-])(?:td|th)(?![\w-])/.test(s) && !/ > :where\(p\)|:where\(p\)/.test(s))) {
+      assert.ok(!/overflow-wrap:\s*anywhere|word-break:\s*break-all|line-break:\s*anywhere/.test(b.body), `${b.prelude} lowers a cell's least width to one letter`);
+    }
+  }
   for (const [property, value] of [['font-family', 'var(--font-sans)'], ['font-size', 'var(--fs-2xs)'], ['font-weight', 'var(--fw-semi)'], ['letter-spacing', 'var(--tr-label)'], ['color', 'var(--fg-3)']]) {
     assert.equal(declared(label, property), value, `the label's ${property} moved`);
   }
@@ -5635,10 +5682,10 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.equal(computed('<p>a</p><h2 data-level="1">a</h2><h3 data-level="2" id="x">b</h3>', 'x', 'margin-block-start'), '8px', 'a heading with a level under one is not 0.5em');
   const tableGap = ruleFor('.ekd-editor :where(.ekd-table)');
   assert.equal(declared(tableGap, 'margin-block'), '0.8em', 'a table does not stand 0.8em off the blocks round it');
-  assert.ok(top.indexOf(tableGap) > at('.ekd-editor > * + *'), 'the table\'s margin is before the flow rule, which wins over it');
-  assert.ok(top.indexOf(tableGap) > top.findIndex((b) => selectors(b.prelude).includes('.ekd-editor :where(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, hr, figure, pre, table)')), 'the table\'s margin is before the reset of figures, which wins over it');
+  assert.ok(at('.ekd-editor :where(.ekd-table)') > at('.ekd-editor > * + *'), 'the table\'s margin is before the flow rule, which wins over it');
+  assert.ok(at('.ekd-editor :where(.ekd-table)') > at('.ekd-editor :where(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, hr, figure, pre, table)'), 'the table\'s margin is before the reset of figures, which wins over it');
   for (const s of ['.ekd-editor :where(td, th) > * + *', '.ekd-editor :where(.callout-body) :where(p + p)']) {
-    assert.equal(declared(ruleFor(s) ?? top.find((b) => selectors(b.prelude).includes(s)), 'margin-block-start'), '0.7em', `${s} is not 0.7em`);
+    assert.equal(declared(ruleFor(s), 'margin-block-start'), '0.7em', `${s} is not 0.7em`);
   }
   assert.ok(!/margin-block-start:\s*var\(--sp-/.test(top.filter((b) => /callout-body|td, th/.test(b.prelude) && /\* \+ \*|p \+ p/.test(b.prelude)).map((b) => b.body).join('')), 'a gap in a cell or a callout is a token and not the paragraph gap');
 
@@ -5663,7 +5710,20 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
     assert.equal(declared(ref, property), value, `the footnote marker's ${property} moved`);
   }
   assert.equal(declared(ruleFor('.ekd-footnote-ref:hover'), 'background'), 'var(--accent-soft)', 'the marker has no wash under the pointer');
-  assert.ok(media.some((m) => m.prelude === '@media (prefers-reduced-motion: reduce)' && m.inner.some((b) => selectors(b.prelude).includes('.ekd-footnote-ref') && declared(b, 'transition') === 'none')), 'the footnote marker fades under reduced motion');
+  // The marker is computed as it is drawn, so that a rule added later that undoes its size, its face or the
+  // superscript's reset is seen whatever it is written as: the marker is 0.7em (jsdom: 11.2px) of the text in the sans,
+  // relative, and the sup that holds it is the text's size on the baseline.
+  const markerOf = '<p><sup id="s"><a class="ekd-footnote-ref" id="x">1</a></sup></p>';
+  assert.equal(computed(markerOf, 'x', 'font-size'), '11.2px', 'the footnote marker is not 0.7em of the text');
+  assert.equal(computed(markerOf, 'x', 'font-family'), 'var(--font-sans)', 'the footnote marker is not in the sans');
+  assert.equal(computed(markerOf, 'x', 'position'), 'relative', 'the footnote marker is not raised');
+  assert.equal(computed(markerOf, 's', 'font-size'), 'calc(var(--fs-writing) * var(--ekd-text-scale, 1))', 'the sup that holds a marker is not the text\'s size, and the marker is shrunk twice');
+  assert.equal(computed(markerOf, 's', 'vertical-align'), 'baseline', 'the sup that holds a marker is raised, and the marker is raised twice');
+  const MOTION = '@media (prefers-reduced-motion: reduce)';
+  for (const selector of ['.ekd-footnote-ref', '.ekd-footnote']) {
+    assert.equal(declared(ruleFor(selector, media.filter((m) => m.prelude === MOTION).flatMap((m) => m.inner)), 'transition'), 'none', `${selector} fades under reduced motion`);
+    assert.ok(placeOf(MOTION, selector) > at(selector), `the reduced-motion rule for ${selector} is before the rule it overrides`);
+  }
   // The list: a dagger on a short rule, drawn and not said; the entries at 17px; old-style numbers.
   const notes = ruleFor('.ekd-footnotes');
   assert.equal(declared(notes, 'margin-block-start'), '2.4em');
@@ -5674,9 +5734,13 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.equal(declared(dagger, 'inline-size'), '40%');
   assert.equal(declared(dagger, 'color'), 'var(--fg-3)');
   assert.equal(declared(dagger, 'print-color-adjust'), 'exact', 'the rules beside the dagger are left out of a print');
+  // The two hairlines are the live application's ink for the rule above its notes, --rule-strong, and decorative.
   const hairlines = declared(dagger, 'background') ?? '';
-  assert.equal((hairlines.match(/linear-gradient\(var\(--rule-control\), var\(--rule-control\)\) (?:left|right) center \/ calc\(50% - 0\.8em\) 1px no-repeat/g) ?? []).length, 2, 'the dagger has not a hairline of 1px in --rule-control on each side');
-  assert.ok(media.some((m) => m.prelude === '@supports (content: "a" / "")' && m.inner.some((b) => selectors(b.prelude).includes('.ekd-footnotes::before') && declared(b, 'content') === '"†" / ""')), 'the dagger is read by a screen reader, with no empty alternative');
+  assert.equal((hairlines.match(/linear-gradient\(var\(--rule-strong\), var\(--rule-strong\)\) (?:left|right) center \/ calc\(50% - 0\.8em\) 1px no-repeat/g) ?? []).length, 2, 'the dagger has not a hairline of 1px in --rule-strong on each side');
+  // The empty alternative is a rule of its own that overrides the plain content, so it comes after it.
+  const SUPPORTS = '@supports (content: "a" / "")';
+  assert.equal(declared(ruleFor('.ekd-footnotes::before', media.filter((m) => m.prelude === SUPPORTS).flatMap((m) => m.inner)), 'content'), '"†" / ""', 'the dagger is read by a screen reader, with no empty alternative');
+  assert.ok(placeOf(SUPPORTS, '.ekd-footnotes::before') > at('.ekd-footnotes::before'), 'the dagger\'s empty alternative is before the plain content, which wins over it: the dagger is read');
   assert.equal(declared(ruleFor('.ekd-footnotes > ol'), 'padding-inline-start'), '1.6em');
   assert.equal(declared(ruleFor('.ekd-footnotes > ol > li::marker'), 'font-variant-numeric'), 'oldstyle-nums tabular-nums');
   assert.equal(declared(ruleFor('.ekd-footnotes > ol > li::marker'), 'color'), 'var(--fg-2)');
@@ -5685,11 +5749,17 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.equal(declared(entry, 'line-height'), '1.5');
   assert.equal(declared(entry, 'padding-inline'), '0.15em');
   assert.equal(declared(ruleFor('.ekd-footnote + .ekd-footnote'), 'margin-block-start'), '0.45em');
+  // The wash on the entry a reader has jumped to is the text's: it stops at the entry's padding, nothing reaches past it.
   assert.equal(declared(ruleFor('.ekd-footnote[data-footnote-target]'), 'background-color'), 'var(--accent-soft)', 'the entry a reader has jumped to has lost its wash');
-  const forcedNotes = media.find((m) => m.prelude === '@media (forced-colors: active)' && m.inner.some((b) => selectors(b.prelude).includes('.ekd-footnotes::before')));
-  assert.ok(forcedNotes, 'the list of notes has no rule under forced colours, where a gradient is not drawn');
-  assert.equal(declared(forcedNotes.inner.find((b) => selectors(b.prelude).includes('.ekd-footnotes')), 'border-block-start'), '1px solid CanvasText');
-  assert.equal(declared(forcedNotes.inner.find((b) => selectors(b.prelude).includes('.ekd-footnotes::before')), 'background'), 'none');
+  assert.equal(declared(ruleFor('.ekd-footnote[data-footnote-target]'), 'background-clip'), 'content-box', 'the wash on a note reaches into its padding');
+  assert.equal(declared(ruleFor('.ekd-footnote[data-footnote-target]'), 'box-shadow'), undefined, 'the wash on a note reaches past the entry');
+  assert.equal(computed('<ol class="ekd-footnotes"><li class="ekd-footnote" data-footnote-target id="n">a</li></ol>', 'n', 'background-clip'), 'content-box');
+  assert.equal(declared(ruleFor('.ekd-footnote[data-footnote-target]', forcedRules), 'outline'), '2px solid Highlight', 'the jump is not shown under forced colours');
+  assert.ok(placeOf(FORCED, '.ekd-footnote[data-footnote-target]') > at('.ekd-footnote[data-footnote-target]'), 'the forced-colours outline of the jumped-to note is before the wash it replaces');
+  assert.equal(declared(ruleFor('.ekd-footnotes', forcedRules), 'border-block-start'), '1px solid CanvasText', 'the list of notes has no rule under forced colours, where a gradient is not drawn');
+  assert.equal(declared(ruleFor('.ekd-footnotes::before', forcedRules), 'background'), 'none');
+  assert.ok(placeOf(FORCED, '.ekd-footnotes::before') > at('.ekd-footnotes::before'), 'the forced-colours form of the dagger is before its gradient, which wins over it');
+  assert.ok(placeOf(FORCED, '.ekd-footnotes') > at('.ekd-footnotes'), 'the forced-colours rule of the notes is before the notes\' own rule');
 
   // The callout keeps the package's frame and wash (no line at one edge): no rule in this stylesheet draws a
   // coloured stripe on a block of the document, and no colour is the prototype's own.

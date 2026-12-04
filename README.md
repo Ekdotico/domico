@@ -2293,12 +2293,14 @@ and WCAG 2.2 SC 2.5.8 exempts a target in running text from the 24px minimum
 the number, which in an editor caught a click 4 to 8px beside the number that
 was meant for the text. A separator between two markers (a comma, a space) is
 the writer's. The focus ring is the system's: the
-accent, 2px, offset 2px, `--radius-xs`, written on the marker so that it does not
-depend on the reset being loaded.
+accent, 2px, offset 2px, as round as the marker's own box, `--radius-md` (6px,
+the prototype's; it was `--radius-xs`), written on the marker so that it does
+not depend on the reset being loaded.
 
 **The list** is set off by space above it (2.4em) and a dagger, centred on a
-short rule (a hairline in `--rule-control` on each side of it, 40% of the width
-in all), and is a size down (`--fs-md`, 17px) in the document's face. The dagger
+short rule (a hairline in `--rule-strong` on each side of it, which is the live
+application's ink for the rule above its notes, 40% of the width in all; the
+rule is decorative, and the dagger is `--fg-3`), and is a size down (`--fs-md`, 17px) in the document's face. The dagger
 is drawn and not said: it is generated text with an empty alternative, so a
 screen reader is told the list by its name. Under forced colours, where a
 gradient is not drawn, a plain rule in the text colour stands in. The numbers
@@ -2310,7 +2312,10 @@ pre-wrap`), whether they are `br` elements or newline characters in the text, an
 an address in it wraps and does not widen the page.
 
 **The target** is a wash in `--accent-soft` with `--fg-1` over it, which
-`check:contrast` holds at 4.5:1 in the eight palettes. It fades in and out over
+`check:contrast` holds at 4.5:1 in the eight palettes. The wash is the text's,
+as the prototype has it: it is clipped to the entry's content box
+(`background-clip: content-box`), so it stops at the entry's 0.15em of padding
+and reaches nothing beyond the entry. It fades in and out over
 `--dur-slow` when the application sets and removes `data-footnote-target`, and
 it is up to the application to remove it a moment after the jump. A reader who
 asked for no motion gets the wash without the fade. In forced colours, where a
@@ -2384,12 +2389,24 @@ them.
   rule (the foot is the head turned over: the hairline above, the 2px line
   below). A head cell is the small label (`.ekd-label`), set on the paragraph
   of the cell and not on the cell, so that its text starts where the text under
-  it starts. The cells are padded 0.45em 0.7em 0.5em, the first row a little
-  deeper at the top, and a table stands 0.8em from the blocks round it (after
-  a list or a quote, 0.7em, and 0.5em after a heading).
+  it starts; it follows the reader's text size (`--ekd-text-scale`) as the cells
+  do. A head cell that holds no paragraph is semibold. The cells are padded 0.45em 0.7em 0.5em, the first row a little
+  deeper at the top. A cell keeps a word whole (`overflow-wrap: break-word`):
+  a column narrower than the table makes the table scroll in its wrapper, and
+  does not break words in the middle. A table stands 0.8em from the blocks
+  round it. That is the gap in the form the editor draws, a `figure` inside the
+  node view's own wrapper (`div.react-renderer`): the figure's 0.8em margin
+  and the wrapper's flow margin collapse, so the gap is 0.8em after a heading
+  and after a list as well, and 0.8em after a paragraph. A figure that is a
+  child of the editor, as in the markup of this contract, takes the flow
+  rules' gaps instead: 0.5em after a heading, 0.7em after a list or a quote,
+  and 0.8em otherwise. Keep the figure and its wrapper plain blocks, with no
+  padding, border or overflow, or the margins do not collapse.
   The paragraphs of a cell and of a callout stand 0.7em apart, as in the text.
-  Three attributes choose the lines, each with a closed set of values (any
-  other draws nothing):
+  Three attributes choose the lines, each with a closed set of values. An
+  unknown value of `data-frame` or `data-line-style` is ignored, as if the
+  attribute were absent, and the table draws its default; `data-borders` is
+  read by the letters it holds (a value with none of them draws no border):
   `data-frame` on the figure is `top`, `bottom` or `none`, and absent is both;
   `data-line-style` on the figure is `dashed`, `dotted` or `double`, and absent
   is solid: the head and foot become one line of that style in the same room,
@@ -2397,7 +2414,9 @@ them.
   on a cell is the sides that carry a border, `t`, `r`, `b` and `l` in that
   order, in `--rule-control`, the sides of the page and not of the text's
   direction, the empty string is none and absent keeps the table's own rules.
-  A table whose every cell has an empty `data-borders` has no rule at all. A
+  A table whose every cell has an empty `data-borders` has no rule at all,
+  under forced colours at its head and foot too (its cells are edged there, as
+  every cell is). A
   row's height, `data-height` on a `tr`, is the editor's to write, and it also
   writes it as a `style` (the page's policy allows it): nothing here reads
   the attribute, since a row is never shorter than its text and the style is

@@ -4190,6 +4190,12 @@ button.ekd-sync-control:hover {
   inset: calc(var(--sp-3) / -2);
   opacity: 1;
 }
+/* A selected upload stands 6px from the line that is seen, as the prototype's
+   does: the border of its frame is added to the selection's distance, as it is
+   to the upload's own. This rule is the heavier of the two and is after both. */
+.ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before {
+  inset: calc(var(--sp-3) / -2 - 1px);
+}
 .ekd-image-frame[data-resizing] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

@@ -6109,7 +6109,12 @@ await it('The editor draws the states of a table and an image, and keeps their p
   assert.equal(declared(ruleFor(UPLOAD), 'inset'), 'calc(var(--sp-1) / -2 - 1px)', 'the crop marks of an upload are not 2px from its border');
   // Equal in weight, so the order is the decision: focus, an upload, then a selection, which wins over both.
   assert.ok(at(BASE) < at(FOCUS) && at(FOCUS) < at(UPLOAD) && at(UPLOAD) < at(PICKED), 'the crop marks of a state are before the state they override: a selection wins over an upload, and an upload over focus');
-  only(MARKS, 'inset', [BASE, UPLOAD, PICKED], 'the crop marks\' distance');
+  // A selected upload stands 6px from the line that is seen: the upload's border is added to the selection's distance.
+  const PICKED_UP = '.ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before';
+  sameBlock(PICKED_UP);
+  assert.equal(declared(ruleFor(PICKED_UP), 'inset'), 'calc(var(--sp-3) / -2 - 1px)', 'the crop marks of a selected upload are not 6px from its border');
+  assert.ok(at(PICKED_UP) > at(PICKED), 'the crop marks of a selected upload are before the selection\'s, which wins over them');
+  only(MARKS, 'inset', [BASE, UPLOAD, PICKED, PICKED_UP], 'the crop marks\' distance');
   only(MARKS, 'opacity', [BASE, FOCUS, UPLOAD, PICKED], 'the crop marks\' opacity');
   only(MARKS, 'transition', [BASE, `${BASE} @ ${MOTION_OFF}`], 'the crop marks\' transition');
   for (const property of ['content', 'position', 'background', 'pointer-events']) only(MARKS, property, [BASE], `the crop marks' ${property}`);
@@ -6154,6 +6159,13 @@ await it('The editor draws the states of a table and an image, and keeps their p
     ['a selected table round the image', `<div class="ekd-editor"><figure class="ekd-table ProseMirror-selectednode"><div><div class="react-renderer"><figure class="ekd-image">${frame}</figure></div></div></figure></div>`],
     ['nothing selected', `<div class="ekd-editor"><div class="react-renderer"><figure class="ekd-image">${frame}</figure></div></div>`],
   ]) assert.ok(!frameMatches(markup, PICKED), `an image has the crop marks of a selection because of ${what}`);
+  // The selected upload's distance is read on the uploading image alone, selected on the figure or on its holder.
+  for (const [what, markup, expected] of [
+    ['a selected upload, on its holder', `<div class="ekd-editor"><div class="react-renderer ProseMirror-selectednode"><figure class="ekd-image" data-state="uploading">${frame}</figure></div></div>`, true],
+    ['a selected upload, on the figure', `<div class="ekd-editor"><figure class="ekd-image ProseMirror-selectednode" data-state="uploading">${frame}</figure></div>`, true],
+    ['a selected image that is not uploading', `<div class="ekd-editor"><div class="react-renderer ProseMirror-selectednode"><figure class="ekd-image" data-state="ready">${frame}</figure></div></div>`, false],
+    ['an upload in a selected callout', `<div class="ekd-editor"><aside class="callout ProseMirror-selectednode"><div class="react-renderer"><figure class="ekd-image" data-state="uploading">${frame}</figure></div></aside></div>`, false],
+  ]) assert.equal(frameMatches(markup, PICKED_UP), expected, `the distance of a selected upload is ${expected ? 'not read' : 'read'} for ${what}`);
   // Focus marks answer inside the editor and nowhere else: a focused link in the caption of an image in a reading view
   // draws none. (jsdom's selector engine cannot match `:focus-within` against a focused element, so the selectors are read.)
   assert.deepEqual(rules.filter((r) => /\.ekd-image(?:\[[^\]]*\])?:focus-within|:focus-within \.ekd-image/.test(r.selector) && !r.selector.startsWith('.ekd-editor ')).map((r) => r.selector), [], 'the crop marks of focus answer outside the editor');

@@ -1389,6 +1389,97 @@ have. The bar does not draw in. In forced colours it takes the button's text
 colour, and the toggle's boundary is the heavier of the two. A toggle that is
 pressed and unavailable shows neither, in colour or in forced colours.
 
+**The size.** A toggle is 32px square at a fine pointer, and 44px where the
+pointer is coarse or the window is under 760px wide, the same query as the
+button's and the option row's, so a finger has the target it needs (WCAG 2.5.8).
+Toggles stand 1px apart. A toolbar over a selection has 3px of padding and a
+10px radius, and comes in as it is shown: it rises 4px as it fades up over
+220ms, and a reader who asks for reduced motion gets neither. Under 460px the
+row wraps in rows of five at the most with a short last row centred beneath
+them: nine marks are five over four, with no empty cell at the end. These are
+the prototype's values, by the owner's decision of 3 December 2026, and they
+move every toolbar on every site that takes the package: the gap was 4px and
+the padding 4px, and the radius 6px.
+
+**A panel inside the row.** A control in a toolbar can open a panel of controls
+of its own, such as the settings of a text's font and size. The package does not
+draw the panel or own the button that opens it: the panel's surface and its
+placement are the application's, and what the package owes is that the row's
+roving focus leaves the panel's controls alone. Mark the panel
+`data-toolbar-panel` and the toolbar does not count what is inside it among its
+controls: the row keeps one Tab stop, and Tab, Shift+Tab and the arrow keys
+work inside the panel as they would anywhere. A component, a `ToolbarMenu`, was
+the other way to do this, and was left out: the panel is open to whatever the
+application puts in it, a disclosure is a button and a region, and the
+application's own surface and class draw the panel, so a component would have
+owned a button, a placement and a surface and still left the content to the
+application. The pattern is the WAI-ARIA disclosure, with three behaviours the
+application writes once for its panels:
+
+```tsx
+function TextSettings() {
+  const [open, setOpen] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // A press outside the button and its panel closes it.
+    const away = (event: PointerEvent) => {
+      if (!holder.current?.contains(event.target as Node)) setOpen(false);
+    };
+    // Escape closes it, wherever focus is: from inside the panel it goes back to the button.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (holder.current?.querySelector('[data-toolbar-panel]')?.contains(document.activeElement)) {
+        document.getElementById('text-settings-button')?.focus();
+      }
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={holder} className="text-settings">
+      <Tooltip content="Font and size">
+        <Button
+          id="text-settings-button"
+          variant="quiet"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? 'text-settings' : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          Aa
+        </Button>
+      </Tooltip>
+      {open ? (
+        <div id="text-settings" role="dialog" aria-label="Font and size" data-toolbar-panel className="text-settings-panel">
+          …
+        </div>
+      ) : null}
+    </div>
+  );
+}
+```
+
+The button says it discloses a dialog (`aria-haspopup`), whether it is open
+(`aria-expanded`) and which element it opens (`aria-controls`, set while the
+panel is there, since an id that names nothing is no reference). The panel is a
+`role="dialog"` named by `aria-label`, and it is not modal: it takes no focus
+trap and leaves the page and the text active, so the application does not set
+`aria-modal`. Escape is taken in the capture phase so it closes the panel and
+not a dialog or a tooltip behind it, and a press outside closes it: both are
+the application's, since the package cannot see what else is on the page.
+Where the panel stands, above the row or below it, is the application's too.
+A press on the button must not take the selection from the text when the
+toolbar is over one: cancel `onMouseDown` on it, as the toggles do.
+
 The icons for the nine marks are `BoldIcon`, `ItalicIcon`, `UnderlineIcon`,
 `StrikethroughIcon`, `CodeIcon`, `SuperscriptIcon`, `SubscriptIcon`, `LinkIcon`,
 and `HighlighterIcon`. An icon has no visible name, so wrap each toggle in a

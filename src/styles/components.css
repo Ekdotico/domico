@@ -2409,9 +2409,12 @@ textarea.ekd-field-input {
    asks for reduced motion has none. The tooltip does not enter the viewport,
    so it does not move; and it leaves without a fade, because a fade out would
    need the box kept laid out for its length. */
+/* The wrapper is a flex box, as the prototype's anchor is: what it holds is
+   then a flex item with no line round it, so a toggle in a toolbar is as high
+   as its wrapper and the line's descender room is not added under it. */
 .ekd-tooltip {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
 }
 /* The trigger the package renders for a mark that is not otherwise a control.
    The dotted underline says there is more, and the cursor says what kind. */
@@ -2552,25 +2555,59 @@ textarea.ekd-field-input {
 
    The row wraps. Nine toggles are 320px wide with their gaps, which is the
    whole of the narrowest viewport, so a toolbar that could not wrap would
-   widen the page it floats over (WCAG 1.4.10). */
+   widen the page it floats over (WCAG 1.4.10). Under 460px it wraps the
+   prototype's way, in rows of five at the most with a short last row centred
+   under them (five over four for nine), and not at 460px and over, where a
+   toolbar of nine 44px toggles is wide enough to be one row. The cap is five
+   toggles with their gaps, the padding and the border of the floating surface.
+
+   The prototype's values, by the owner's decision of 3 December 2026
+   (v4-shared-controls): the toggles stand 1px apart, a toolbar over a
+   selection has 3px of padding and the larger radius of a lifted surface, and
+   it comes in: it rises 4px as it fades up over 220ms, which is a surface
+   entering the viewport and moves nothing already on screen (v4-motion). A
+   reader who asks for reduced motion gets neither the rise nor the fade. The
+   application shows and places it, so the entry is the element's first
+   frame and a toolbar that stays mounted does not repeat it. */
 .ekd-toolbar {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-1);
+  gap: 1px;
   max-inline-size: 100%;
 }
 .ekd-toolbar[data-floating] {
-  padding: var(--sp-1);
+  --ekd-rise: calc(4px * var(--scale));
+  padding: 3px;
   background: var(--bg-raised);
   border: 1px solid var(--rule);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
+  animation: ekd-surface-in var(--dur-base) var(--ease-soft);
 }
+@keyframes ekd-surface-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--ekd-rise);
+  }
+}
+@media (max-width: 459px) {
+  .ekd-toolbar {
+    justify-content: center;
+    max-inline-size: min(100%, calc(5 * calc(44px * var(--scale)) + 4 * 1px + 2 * 3px + 2 * 1px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ekd-toolbar[data-floating] { animation: none; }
+}
+/* A hairline between groups, with the same space on both sides: the gap's 1px
+   and 3px here, 4px in all, and 4px above and below so it is shorter than the
+   toggles beside it. */
 .ekd-toolbar-separator {
   align-self: stretch;
   inline-size: 1px;
-  margin-inline: var(--sp-1);
+  margin-block: var(--sp-1);
+  margin-inline: 3px;
   background: var(--rule);
 }
 /* The toggle: a square of 32px, which clears the 24px a target owes (WCAG
@@ -2609,6 +2646,15 @@ textarea.ekd-field-input {
   transition:
     background var(--dur-fast) var(--ease-soft),
     border-color var(--dur-fast) var(--ease-soft);
+}
+/* 44px where the pointer is coarse or the window is under 760px wide, as the
+   button's and the option row's targets are, and by the same query. The bar
+   keeps its 6px from each end, and the toggles stay 1px apart. */
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-toggle {
+    min-inline-size: calc(44px * var(--scale));
+    min-block-size: calc(44px * var(--scale));
+  }
 }
 .ekd-toggle:hover { background: var(--bg-surface-2); }
 .ekd-toggle[aria-pressed="true"] { background: var(--accent-soft); }

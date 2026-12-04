@@ -2376,6 +2376,114 @@ await it('Toolbar is one Tab stop, and the arrow keys move between its controls'
   await view.unmount();
 });
 
+await it('A panel inside a toolbar is left to itself, and the documented pattern closes it and returns focus', async () => {
+  const { useState, useRef, useEffect } = React;
+  // The pattern of the README, line for line.
+  function TextSettings() {
+    const [open, setOpen] = useState(false);
+    const holder = useRef(null);
+    useEffect(() => {
+      if (!open) return;
+      const away = (event) => {
+        if (!holder.current?.contains(event.target)) setOpen(false);
+      };
+      const escape = (event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (holder.current?.querySelector('[data-toolbar-panel]')?.contains(document.activeElement)) {
+          document.getElementById('text-settings-button')?.focus();
+        }
+        setOpen(false);
+      };
+      document.addEventListener('pointerdown', away);
+      document.addEventListener('keydown', escape, true);
+      return () => {
+        document.removeEventListener('pointerdown', away);
+        document.removeEventListener('keydown', escape, true);
+      };
+    }, [open]);
+    return h('div', { ref: holder },
+      h(Button, { id: 'text-settings-button', variant: 'quiet', 'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? 'text-settings' : undefined, onClick: () => setOpen(!open) }, 'Aa'),
+      open
+        ? h('div', { id: 'text-settings', role: 'dialog', 'aria-label': 'Font and size', 'data-toolbar-panel': '' },
+            h('button', { id: 'serif' }, 'Serif'),
+            h('button', { id: 'sans' }, 'Sans'),
+            h('select', { id: 'size', 'aria-label': 'Size' }, h('option', null, '12'), h('option', null, '14')))
+        : null,
+    );
+  }
+  const view = await mount(
+    h('div', null,
+      h(Toolbar, { label: 'Formatting', floating: true },
+        h(ToggleButton, { id: 'bold', label: 'Bold', pressed: false }, h('svg')),
+        h(TextSettings),
+        h(ToggleButton, { id: 'italic', label: 'Italic', pressed: false }, h('svg')),
+      ),
+      h('button', { id: 'outside' }, 'Outside'),
+    ),
+  );
+  const $ = (id) => document.getElementById(id);
+  const bar = view.container.querySelector('[role="toolbar"]');
+  // The row's stops: its own controls. The panel's keep the tab order the browser gives them (no tabindex written).
+  const stops = () => [...bar.querySelectorAll('button, select')].filter((el) => el.tabIndex === 0 && !el.closest('[data-toolbar-panel]')).map((el) => el.id);
+  const press = async (init) => {
+    let event;
+    await act(async () => {
+      event = key(document.activeElement, init);
+    });
+    return event;
+  };
+
+  // Closed: the row has its one stop, on the first control, and the disclosure button is a control of the row.
+  assert.deepEqual(stops(), ['bold']);
+  assert.equal($('text-settings-button').getAttribute('aria-expanded'), 'false');
+  assert.ok(!$('text-settings-button').hasAttribute('aria-controls'), 'a button named a panel that is not there');
+  // Open: the button says what it opens, and the panel's controls are not the row's.
+  await act(async () => $('text-settings-button').click());
+  assert.equal($('text-settings-button').getAttribute('aria-expanded'), 'true');
+  assert.equal($('text-settings-button').getAttribute('aria-controls'), 'text-settings');
+  assert.equal($('text-settings').getAttribute('role'), 'dialog');
+  assert.equal($('text-settings').getAttribute('aria-label'), 'Font and size');
+  assert.ok(!$('text-settings').hasAttribute('aria-modal'), 'a panel that takes no focus trap claims to be modal');
+  assert.deepEqual(stops(), ['bold'], 'the panel\'s controls became stops of the row');
+  for (const id of ['serif', 'sans', 'size']) assert.ok(!$(id).hasAttribute('tabindex'), `the row set a tabindex on ${id}, a control of the panel`);
+  // The row's arrow keys go round the row without entering the panel.
+  $('bold').focus();
+  await press({ key: 'ArrowRight' });
+  assert.equal(document.activeElement.id, 'text-settings-button');
+  await press({ key: 'ArrowRight' });
+  assert.equal(document.activeElement.id, 'italic', 'the row went into the open panel');
+  await press({ key: 'ArrowLeft' });
+  assert.equal(document.activeElement.id, 'text-settings-button');
+  // Inside the panel the arrow keys and Home and End are the panel's: the row takes none of them.
+  await act(async () => $('serif').focus());
+  assert.deepEqual(stops(), ['text-settings-button'], 'focus in the panel moved the row\'s stop');
+  for (const init of [{ key: 'ArrowRight' }, { key: 'ArrowLeft' }, { key: 'Home' }, { key: 'End' }]) {
+    assert.ok(!(await press(init)).defaultPrevented, `the toolbar took ${init.key} from a control in its panel`);
+    assert.equal(document.activeElement.id, 'serif');
+  }
+  // Escape from inside the panel closes it and puts focus back on the button; it is not left for a dialog behind.
+  const escape = await press({ key: 'Escape' });
+  assert.ok(escape.defaultPrevented);
+  assert.ok(!$('text-settings'), 'Escape did not close the panel');
+  assert.equal(document.activeElement.id, 'text-settings-button', 'focus did not return to the button that opened the panel');
+  assert.equal($('text-settings-button').getAttribute('aria-expanded'), 'false');
+  // Escape from the text, with the panel open and focus elsewhere, closes it and leaves focus where it was.
+  await act(async () => $('text-settings-button').click());
+  await act(async () => $('outside').focus());
+  await press({ key: 'Escape' });
+  assert.ok(!$('text-settings'));
+  assert.equal(document.activeElement.id, 'outside', 'Escape took focus from where it was');
+  // A press outside closes it; a press inside does not.
+  await act(async () => $('text-settings-button').click());
+  await act(async () => $('serif').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+  assert.ok($('text-settings'), 'a press inside the panel closed it');
+  await act(async () => $('outside').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+  assert.ok(!$('text-settings'), 'a press outside left the panel open');
+  await view.unmount();
+});
+
 await it('MenuButton opens a menu, moves through it with the arrow keys, and returns focus', async () => {
   const ran = [];
   const items = [
@@ -4600,8 +4708,8 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(val(ruleFor('.ekd-toggle'), 'position'), 'relative', 'the toggle does not hold its bar');
   assert.equal(val(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)', 'the toggle is not 32px');
   assert.equal(val(ruleFor('.ekd-toggle'), 'min-block-size'), 'var(--sp-7)', 'the toggle is not 32px');
-  only(TOGGLE, 'min-block-size', ['.ekd-toggle'], 'the toggle\'s size');
-  only(TOGGLE, 'min-inline-size', ['.ekd-toggle'], 'the toggle\'s size');
+  only(TOGGLE, 'min-block-size', both('.ekd-toggle'), 'the toggle\'s size');
+  only(TOGGLE, 'min-inline-size', both('.ekd-toggle'), 'the toggle\'s size');
   assert.equal(val(ruleFor(PRESSED), 'background'), 'var(--accent-soft)', 'the pressed toggle has no wash');
   // The bar is the only mark, so no later rule draws a boundary beside it, in colour or in the bar's size.
   only(TOGGLE, 'border-color', ['.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]'], 'the toggle\'s boundary');
@@ -4761,6 +4869,90 @@ await it('The key hint is the prototype\'s chip, in tokens, hidden where there a
   const win = new JSDOM(`<style>${css}</style><kbd id="k" class="ekd-kbd">⌘B</kbd><span class="ekd-tooltip" data-open><button>B</button><span class="ekd-tooltip-content">Bold<kbd id="t" class="ekd-kbd">⌘B</kbd></span></span>`).window;
   assert.equal(win.getComputedStyle(win.document.getElementById('k')).getPropertyValue('color'), 'var(--fg-2)');
   assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('color'), 'var(--bg-surface)', 'inside a tooltip the key hint is not in the tooltip\'s text colour');
+});
+
+// The toolbar and its toggles (slice D6): 44px targets where the pointer is coarse or the window narrow, 1px apart,
+// five over four under 460px, and the floating surface the prototype draws and brings in.
+await it('The toolbar takes the prototype\'s gap, wrap, touch size and entry, and its panel is left alone', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = cssRules(raw);
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const setters = (family, ...properties) => rules
+    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const BAR = /\.ekd-toolbar(?![\w-])/;
+  const SEP = /\.ekd-toolbar-separator/;
+  const TOGGLE = /\.ekd-toggle(?![\w-])/;
+  const WRAPPER = /\.ekd-tooltip(?![\w-])(?!-)/;
+  const COARSE = '@media (pointer: coarse), (max-width: 759px)';
+  const NARROW = '@media (max-width: 459px)';
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+  const FLOATING = '.ekd-toolbar[data-floating]';
+
+  // The toggles stand 1px apart, and nothing else sets the row's gap.
+  assert.equal(declared(ruleFor('.ekd-toolbar'), 'gap'), '1px', 'the toggles are not 1px apart');
+  assert.deepEqual(setters(BAR, 'gap', 'column-gap', 'row-gap'), ['.ekd-toolbar'], 'a rule other than the intended one sets the toolbar\'s gap');
+  assert.equal(declared(ruleFor('.ekd-toolbar'), 'flex-wrap'), 'wrap', 'the toolbar does not wrap');
+  assert.equal(declared(ruleFor('.ekd-toolbar'), 'display'), 'inline-flex');
+  assert.deepEqual(setters(BAR, 'flex-wrap', 'display'), ['.ekd-toolbar'], 'a rule other than the intended one sets the toolbar\'s wrap or display');
+  // The floating surface: 3px of padding, the lifted radius, Domico's colours and shadow, and the entry.
+  const floating = ruleFor(FLOATING);
+  for (const [property, value] of Object.entries({
+    padding: '3px', background: 'var(--bg-raised)', border: '1px solid var(--rule)', 'border-radius': 'var(--radius-lg)', 'box-shadow': 'var(--shadow-2)',
+    animation: 'ekd-surface-in var(--dur-base) var(--ease-soft)', '--ekd-rise': '4px',
+  })) assert.equal(declared(floating, property), value, `the floating toolbar does not declare ${property}: ${value}`);
+  assert.match(raw, /\.ekd-toolbar\[data-floating\] \{[^}]*--ekd-rise:\s*calc\(4px \* var\(--scale\)\);/, 'the rise does not take the interface scale');
+  const expected = { padding: [FLOATING], background: [FLOATING], border: [FLOATING], 'border-radius': [FLOATING], 'box-shadow': [FLOATING], animation: [FLOATING, `${FLOATING} @ ${REDUCED}`], translate: [], transform: [], opacity: [] };
+  for (const [property, who] of Object.entries(expected)) {
+    assert.deepEqual(setters(BAR, property), who, `a rule other than the intended ones sets the floating toolbar's ${property}`);
+  }
+  assert.ok(!rules.some((r) => BAR.test(r.selector) && /!important/.test(r.body)), 'the toolbar has an !important');
+  // The keyframes move nothing but the entry: a rise and a fade, from the rise the row names.
+  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-surface-in');
+  assert.ok(keyframes, 'the entry has no keyframes');
+  assert.deepEqual(keyframes.inner.map((k) => k.prelude), ['from'], 'the entry animates to something other than the element\'s own state');
+  assert.equal(keyframes.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0; translate: 0 var(--ekd-rise);');
+  // Reduced motion: no rise and no fade, after the rule it takes back, and no other motion rule.
+  const reduced = everything.find((b) => b.inner && b.prelude === REDUCED && b.inner.some((r) => selectors(r.prelude).includes(FLOATING)));
+  assert.ok(reduced, 'a reader who asks for reduced motion still sees the toolbar come in');
+  assert.equal(declared(ruleFor(FLOATING, reduced.inner), 'animation'), 'none');
+  assert.ok(at(FLOATING) < placeOf(REDUCED, FLOATING), 'the reduced-motion rule comes before the entry, which wins');
+  // The separator's space: 3px beside it and 4px above and below, so with the gap it is 4px on both sides.
+  assert.equal(declared(ruleFor('.ekd-toolbar-separator'), 'margin-inline'), '3px');
+  assert.equal(declared(ruleFor('.ekd-toolbar-separator'), 'margin-block'), 'var(--sp-1)');
+  assert.deepEqual(setters(SEP, 'margin', 'margin-inline', 'margin-block'), ['.ekd-toolbar-separator'], 'a rule other than the intended one sets the separator\'s space');
+  // Under 460px: five at the most to a row, a short last row centred, and not the width of every toggle in a row.
+  const narrow = everything.filter((b) => b.inner && b.prelude === NARROW && b.inner.some((r) => selectors(r.prelude).includes('.ekd-toolbar')));
+  assert.equal(narrow.length, 1, `the toolbar is in ${narrow.length} blocks of ${NARROW}, not one`);
+  assert.equal(declared(ruleFor('.ekd-toolbar', narrow[0].inner), 'justify-content'), 'center', 'the short last row is not centred');
+  assert.match(raw, /@media \(max-width: 459px\) \{\s*\.ekd-toolbar \{[^}]*max-inline-size:\s*min\(100%, calc\(5 \* calc\(44px \* var\(--scale\)\) \+ 4 \* 1px \+ 2 \* 3px \+ 2 \* 1px\)\);/, 'the cap is not five toggles, their gaps, the padding and the border');
+  assert.ok(at('.ekd-toolbar') < placeOf(NARROW, '.ekd-toolbar'), 'the narrow block comes before the base rule, which wins');
+  // The toggle: 32px, and 44px (scaled) where the pointer is coarse or the window is under 760px, one block, after the base.
+  assert.deepEqual(setters(TOGGLE, 'min-inline-size', 'min-block-size'), ['.ekd-toggle', `.ekd-toggle @ ${COARSE}`], 'a rule other than the intended ones sets the toggle\'s size');
+  assert.deepEqual(setters(TOGGLE, 'inline-size', 'block-size', 'width', 'height', 'max-inline-size', 'max-block-size').filter((s) => !/::/.test(s)), [], 'a toggle has a fixed size, and a word in it overflows');
+  const touch = everything.filter((b) => b.inner && b.prelude === COARSE && b.inner.some((r) => selectors(r.prelude).includes('.ekd-toggle')));
+  assert.equal(touch.length, 1, `the toggle is in ${touch.length} blocks of ${COARSE}, not one`);
+  assert.equal(declared(ruleFor('.ekd-toggle', touch[0].inner), 'min-inline-size'), '44px');
+  assert.equal(declared(ruleFor('.ekd-toggle', touch[0].inner), 'min-block-size'), '44px');
+  assert.match(raw, /@media \(pointer: coarse\), \(max-width: 759px\) \{\s*\.ekd-toggle \{\s*min-inline-size:\s*calc\(44px \* var\(--scale\)\);\s*min-block-size:\s*calc\(44px \* var\(--scale\)\);\s*\}/, 'the toggle\'s touch size does not take the interface scale');
+  assert.ok(at('.ekd-toggle') < placeOf(COARSE, '.ekd-toggle'), 'the touch block comes before the toggle, so the base wins on touch');
+  assert.equal(declared(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)');
+  // The tooltip's wrapper is a flex box that cannot shrink below what it holds: nothing gives it a size or a floor.
+  assert.equal(declared(ruleFor('.ekd-tooltip'), 'display'), 'inline-flex', 'the tooltip wrapper is not a flex box, and a toggle in it has a line under it');
+  assert.deepEqual(setters(WRAPPER, 'min-inline-size', 'min-width', 'flex', 'flex-shrink', 'overflow', 'inline-size', 'width', 'max-inline-size', 'max-width', 'contain', 'display').filter((s) => !/::|content|trigger/.test(s)), ['.ekd-tooltip'], 'a rule other than the intended one sets the tooltip wrapper\'s size or display');
+  // In jsdom, a toggle in its wrapper in a toolbar: the same 1px gap and floating rule apply.
+  const win = new JSDOM(`<style>${css}</style><div id="b" class="ekd-toolbar" data-floating><span class="ekd-tooltip"><button id="t" class="ekd-toggle" aria-pressed="false"></button></span></div>`).window;
+  assert.equal(win.getComputedStyle(win.document.getElementById('b')).getPropertyValue('gap'), '1px');
+  assert.equal(win.getComputedStyle(win.document.getElementById('b')).getPropertyValue('border-radius'), 'var(--radius-lg)');
+  assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('min-block-size'), 'var(--sp-7)');
 });
 
 // The two entries with no component. What can be held here is the contract:

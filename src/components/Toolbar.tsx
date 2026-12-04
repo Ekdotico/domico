@@ -37,8 +37,10 @@ import {
  *
  * The controls are whatever is inside: `ToggleButton`, `Button`, the button of
  * a `MenuButton`, a link, a `Select`. They are found in the document and not
- * registered, so a control wrapped in a `Tooltip` is found too. Two limits
- * follow from the keys:
+ * registered, so a control wrapped in a `Tooltip` is found too. What is inside
+ * an element marked `data-toolbar-panel` is not: that is a panel the row opens
+ * (the README has the pattern), and its controls keep Tab and the arrow keys.
+ * Two limits follow from the keys:
  *
  * - A `Select` keeps Up and Down, which change its value, and gives the row
  *   Left and Right. Home and End stay the select's.
@@ -69,10 +71,14 @@ import {
 
 const CONTROL = 'button, select, a[href]';
 
-/** The controls of a toolbar, in document order. Not the items of a menu that is open inside it. */
+/**
+ * The controls of a toolbar, in document order. Not the items of a menu that is open inside it, and not what is
+ * inside a panel the toolbar holds (`data-toolbar-panel`): a panel's controls take Tab and the arrow keys for
+ * themselves, and the row's one Tab stop stays on the row.
+ */
 function controls(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(CONTROL)].filter(
-    (el) => !el.closest('[role="menu"]') && !el.matches(':disabled'),
+    (el) => !el.closest('[role="menu"], [data-toolbar-panel]') && !el.matches(':disabled'),
   );
 }
 
@@ -113,8 +119,8 @@ export function Toolbar({
     const root = ref.current;
     const target = event.target as HTMLElement;
     if (event.defaultPrevented || !root || event.altKey || event.ctrlKey || event.metaKey) return;
-    // An open menu inside the row has the arrow keys while focus is in it.
-    if (target.closest('[role="menu"]')) return;
+    // An open menu inside the row, and a panel the row holds, have the arrow keys while focus is in them.
+    if (target.closest('[role="menu"], [data-toolbar-panel]')) return;
     const select = target.tagName === 'SELECT';
     const list = controls(root);
     const at = list.indexOf(target);

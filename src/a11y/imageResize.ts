@@ -14,7 +14,9 @@
  *
  *   Pointer   press the handle and drag toward the end of the line. Mouse,
  *             touch and pen, through pointer capture, so the drag follows the
- *             pointer off the handle and off the page. Escape puts the width
+ *             pointer off the handle and off the page. The frame is centred in
+ *             its column, so the width changes by twice the pointer's travel
+ *             and the end edge stays under the pointer. Escape puts the width
  *             back. The page is not scrolled by a touch that starts on the
  *             handle (`touch-action: none` in the stylesheet).
  *   Keyboard  Right and Up widen, Left and Down narrow, by 5; Page Up and
@@ -156,10 +158,12 @@ export function imageWidthForKey(
 }
 
 /**
- * The width after a drag of `deltaPx` along the line of text. `columnPx` is
- * the width of the text column that the percentage is a part of. In a right
- * to left block the end of the line is on the left, and a drag to the left
- * widens.
+ * The width after the frame's width has changed by `deltaPx` along the line of
+ * text. `columnPx` is the width of the text column that the percentage is a
+ * part of. In a right to left block the end of the line is on the left, and a
+ * change to the left widens. This is the change of the width and not the
+ * pointer's travel: `attachImageResize` passes twice the travel, because a
+ * centred frame grows from both sides. Called on its own, it is unchanged.
  */
 export function imageWidthForDrag(
   startWidth: number,
@@ -243,7 +247,10 @@ export function attachImageResize(options: ImageResizeOptions): ImageResizeContr
 
   const onPointerMove = (event: PointerEvent) => {
     if (!drag || event.pointerId !== drag.pointerId) return;
-    const next = imageWidthForDrag(drag.startWidth, event.clientX - drag.startX, drag.columnPx, { ...limits, rtl: drag.rtl });
+    // The frame is centred in its column, so it grows from both sides and its
+    // end edge moves by half of what the width changes by: the width changes by
+    // twice the pointer's travel, and the edge stays under the pointer.
+    const next = imageWidthForDrag(drag.startWidth, 2 * (event.clientX - drag.startX), drag.columnPx, { ...limits, rtl: drag.rtl });
     if (next === width) return;
     show(next);
     send({ width: next, phase: 'move', source: 'pointer' });

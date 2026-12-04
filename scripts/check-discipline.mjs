@@ -8,6 +8,8 @@
 //   fallbacks  var(--token, literal) — a second source of truth
 //   greek      Greek glyphs resolving to --font-serif, which has no Greek
 //   dupes      an app reimplementing something the package exports
+//   overrides  an app setting an --ekd-table-* property, or declaring on a
+//              class the package draws (added with the table's states)
 //
 // Exit 1 on any violation. Intended to run in CI for docs, deree, and praktico.
 //
@@ -159,6 +161,39 @@ function definedTokens(appDir) {
 }
 const TOKENS = definedTokens(APP);
 
+// -------------------------------------------------------------- 6. overrides
+// A consuming application never writes a rule for a class the package draws, and
+// never sets a property the package keeps private to a component. Domico is the
+// source of truth: a rule on `.ekd-editor td` in an application is a second
+// design system, and it lands on the day the package changes the thing it
+// overrides (the table's margin, in the live application, was one).
+//
+//   - a custom property `--ekd-table-*`: each table block writes its own lines
+//     into these, and an application chooses lines with the attributes instead;
+//   - a selector that names a class the installed package defines (`.ekd-…`),
+//     anywhere in it but inside a `:not()`, which only leaves a class out.
+//
+// The classes are read from the installed package's own stylesheet and not
+// listed here, for the reason the list of exports above is: a list written by
+// hand falls behind the package. A class that merely starts `ekd-` and that the
+// package does not define is the application's own, and is no finding. Where the
+// stylesheet cannot be read, every `.ekd-` class counts, which is the stricter
+// reading. The package itself is not audited: it is where the rules live.
+function derivePackageClasses(appDir) {
+  const names = new Set();
+  let read = false;
+  for (const root of [join(appDir, 'node_modules/@ekdotico/domico'), join(appDir, '..', 'domico')]) {
+    for (const rel of ['dist/styles/components.css', 'dist/styles/base.css']) {
+      const p = join(root, rel);
+      if (!existsSync(p)) continue;
+      read = true;
+      for (const m of stripCssComments(readFileSync(p, 'utf8')).matchAll(/\.(ekd-[\w-]+)/g)) names.add(m[1]);
+    }
+    if (read) break;
+  }
+  return read ? names : null;
+}
+
 // ----------------------------------------------------------------- 3. greek
 const GREEK = /[Ͱ-Ͽἀ-῿]/;
 
@@ -249,6 +284,7 @@ const IS_PACKAGE_ITSELF = (() => {
   catch { return false; }
 })();
 
+const PACKAGE_CLASSES = IS_PACKAGE_ITSELF ? null : derivePackageClasses(APP);
 const PACKAGE_EXPORTS = IS_PACKAGE_ITSELF ? [] : derivePackageExports(APP);
 const SUPERSEDED = IS_PACKAGE_ITSELF ? new Map() : deriveSupersededNames(APP);
 if (process.argv.includes('--list-exports')) {
@@ -342,6 +378,25 @@ for (const file of files) {
         isCss ? 'Greek in CSS — confirm the face' : 'Greek text with no class that sets --font-sans');
     }
   });
+
+  // Overrides: see check 6. Application stylesheets only, and not the token files.
+  if (isCss && !IS_PACKAGE_ITSELF && !inTokenFile) {
+    for (const m of src.matchAll(/(^|[\s;{}])(--ekd-table-[\w-]*)\s*:/g)) {
+      const n = src.slice(0, m.index + m[1].length).split('\n').length;
+      add('overrides', file, n, rawLines[n - 1], `sets ${m[2]}, a property each table block writes for itself`);
+    }
+    for (const m of src.matchAll(/([^{};]+)\{/g)) {
+      const prelude = m[1].trim();
+      if (!prelude || prelude.startsWith('@')) continue;
+      // A class named only to be left out (`:not(.ekd-button)`) is not a rule for it.
+      const named = [...prelude.replace(/:not\([^()]*\)/g, '').matchAll(/(?<![\w-])\.(ekd-[\w-]+)/g)]
+        .map((x) => x[1])
+        .filter((name) => PACKAGE_CLASSES === null || PACKAGE_CLASSES.has(name));
+      if (named.length === 0) continue;
+      const n = src.slice(0, m.index + m[0].indexOf(prelude)).split('\n').length;
+      add('overrides', file, n, prelude, `declares on .${named[0]}, a class the package draws`);
+    }
+  }
 
   // A CSS rule whose selector mentions greek must not reach for the serif.
   if (isCss) {
@@ -535,8 +590,9 @@ if (!IS_PACKAGE_ITSELF) {
 }
 
 // ------------------------------------------------------------------- report
-const ORDER = ['docfork', 'greek', 'dupes', 'fallbacks', 'literals'];
+const ORDER = ['docfork', 'overrides', 'greek', 'dupes', 'fallbacks', 'literals'];
 const LABEL = {
+  overrides: 'App sets an --ekd-table-* property, or declares on a class the package draws',
   docfork: 'Local copy of a document the package ships (Rule 15)',
   greek: 'Greek glyphs must never resolve to --font-serif',
   dupes: 'App reimplements a package export',

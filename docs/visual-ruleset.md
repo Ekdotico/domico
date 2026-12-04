@@ -622,6 +622,11 @@ A label does not need case to read as a label. It is already carried four ways �
 `--fg-3` or `--fg-4` against body copy set in the serif. Case was the fifth
 signal on a label that was not struggling.
 
+`font-variant-caps` with any value but `normal` is refused with it, and the
+`font-variant` shorthand carrying one: it sets capitals from a stylesheet by
+another property. `.smallcaps` below is the one declaration that `check:styles`
+lets stand in the package.
+
 **Small caps are not the alternative.** They preserve the authored casing and
 would satisfy the guidelines, but no house family ships the glyphs — Commissioner,
 Crimson Pro, and Fira Code all lack `smcp` and `c2sc` — so the browser scales

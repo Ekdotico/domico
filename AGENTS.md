@@ -87,7 +87,16 @@ document's text (each is 1 unset), and `--ekd-sheet-margin` on the sheet or an
 ancestor, for the room at its end edge where notes stand. The `--ekd-table-*`
 properties are the package's own, written by each table block for its lines,
 and an application never sets one: a table's lines are chosen with
-`data-frame`, `data-line-style` and `data-borders`, which the editor writes.
+`data-frame`, `data-line-style` and `data-borders`, which the editor writes. A
+table's states are attributes too, and the editor writes them and the package
+draws them: `data-table-current` on the figure of the table that has the
+cursor (its caption included), `data-row-resize` on the `tr` whose border is
+under the pointer or dragged, `data-caption-empty` on a caption with no text,
+and, on an image block, the crop marks follow `data-node-selected`, focus and
+`data-state="uploading"`. An application writes none of the rules for them. It
+never sets an `--ekd-table-*` property and never declares on a selector that
+names an `.ekd-` class: `check:discipline` refuses both in an application's
+stylesheets.
 
 **4 — Stop and recommend; do not improvise.** If a change cannot be made with
 the tokens that exist: stop, name the closest existing token, and recommend
@@ -176,7 +185,11 @@ from a correctly authored string. All three values are refused; the property has
 no compliant value here. A label is already carried by size, weight, tracking,
 and a receding foreground. Small caps are not the escape route: no house family
 ships `smcp`, so the browser scales capitals and you have traded a copy defect
-for rule 5's typographic one.
+for rule 5's typographic one. `font-variant-caps` is refused in an
+application's stylesheets for the same reason, with every value but `normal`:
+it sets the case from a stylesheet. (The package keeps its own `.smallcaps`
+role, `type.css`, for the day a family carries the glyphs; `check:styles` names
+that one rule as the exception.)
 
 **A component used twice comes from the package.** Every shared component with
 styles of its own ships a stylesheet entry, so an application imports only the

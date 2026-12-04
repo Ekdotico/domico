@@ -179,6 +179,25 @@ const TOKENS = definedTokens(APP);
 // package does not define is the application's own, and is no finding. Where the
 // stylesheet cannot be read, every `.ekd-` class counts, which is the stricter
 // reading. The package itself is not audited: it is where the rules live.
+// A selector with every `:not( … )` taken out, whatever it holds: the parentheses are counted, so that
+// `:not(:has(.ekd-button))` goes whole and not up to its first closing one.
+function withoutNot(selector) {
+  let out = '';
+  for (let i = 0; i < selector.length;) {
+    if (selector.startsWith(':not(', i)) {
+      let depth = 0;
+      let j = i + 4;
+      do {
+        if (selector[j] === '(') depth++;
+        else if (selector[j] === ')') depth--;
+        j++;
+      } while (depth > 0 && j < selector.length);
+      i = j;
+    } else out += selector[i++];
+  }
+  return out;
+}
+
 function derivePackageClasses(appDir) {
   const names = new Set();
   let read = false;
@@ -389,7 +408,7 @@ for (const file of files) {
       const prelude = m[1].trim();
       if (!prelude || prelude.startsWith('@')) continue;
       // A class named only to be left out (`:not(.ekd-button)`) is not a rule for it.
-      const named = [...prelude.replace(/:not\([^()]*\)/g, '').matchAll(/(?<![\w-])\.(ekd-[\w-]+)/g)]
+      const named = [...withoutNot(prelude).matchAll(/(?<![\w-])\.(ekd-[\w-]+)/g)]
         .map((x) => x[1])
         .filter((name) => PACKAGE_CLASSES === null || PACKAGE_CLASSES.has(name));
       if (named.length === 0) continue;

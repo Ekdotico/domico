@@ -308,15 +308,20 @@ const SHEETS = CONSUMER
     const caps = 'small-caps|all-small-caps|petite-caps|all-petite-caps|unicase|titling-caps';
     // Each value is read whole (`all-small-caps` is its own value and not `small-caps` after a hyphen), so that the
     // list above is what is refused and dropping a value from it is a gap that a guard sees.
-    for (const m of decl.matchAll(new RegExp(`font-variant(?:-caps)?:\\s*[^;}]*(?<![\\w-])(${caps})(?![\\w-])`, 'g'))) {
+    // The property, its shorthand `font-variant` and the `font` shorthand all carry the value, and a CSS keyword and a
+    // property name are not case-sensitive: `FONT-VARIANT-CAPS: ALL-SMALL-CAPS` is the same declaration. Not read: a
+    // custom property that holds the value, and the feature tags `smcp` and `c2sc` in `font-feature-settings`, which
+    // ask a family for glyphs and where it has none synthesise nothing, so the reason for this rule does not reach them.
+    for (const m of decl.matchAll(new RegExp(`(?<![\\w-])font(?:-variant(?:-caps)?)?:\\s*[^;}]*(?<![\\w-])(${caps})(?![\\w-])`, 'gi'))) {
       const line = decl.slice(0, m.index).split('\n').length;
       const rule = decl.slice(0, m.index).split(/[{}]/).slice(-2)[0].trim();
       if (parse && rule === '.smallcaps') continue;
+      // Named by the first that is refused, so that a writer who meets it knows which property it was.
       failures.push(
         `${name}: \`${m[0].trim()}\` at line ${line}. Case is authored, never applied: ` +
-          '`font-variant-caps` sets capitals from the authored letters, as `text-transform` ' +
-          'does, and no copy guard sees the result. Delete the declaration and let size, ' +
-          'weight, tracking and colour carry the role.',
+          'a caps value in `font-variant-caps`, `font-variant` or `font` sets capitals from ' +
+          'the authored letters, as `text-transform` does, and no copy guard sees the result. ' +
+          'Delete the declaration and let size, weight, tracking and colour carry the role.',
       );
     }
 

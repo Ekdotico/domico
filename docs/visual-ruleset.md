@@ -622,10 +622,16 @@ A label does not need case to read as a label. It is already carried four ways â
 `--fg-3` or `--fg-4` against body copy set in the serif. Case was the fifth
 signal on a label that was not struggling.
 
-`font-variant-caps` with any value but `normal` is refused with it, and the
-`font-variant` shorthand carrying one: it sets capitals from a stylesheet by
-another property. `.smallcaps` below is the one declaration that `check:styles`
-lets stand in the package.
+A capitals value is refused with it, in `font-variant-caps`, in the
+`font-variant` shorthand and in the `font` shorthand, in any letter case:
+`small-caps`, `all-small-caps`, `petite-caps`, `all-petite-caps`, `unicase` and
+`titling-caps`. Each sets capitals from a stylesheet by another property.
+`normal`, the numeric, ligature and east-asian variants and a `font` with none
+of them are not refused. Not read: a custom property that holds one of the
+values, and the feature tags `smcp` and `c2sc` in `font-feature-settings`,
+which ask the family for glyphs and, where it has none, synthesise nothing, so
+the reason for the rule does not reach them. `.smallcaps` below is the one
+declaration that `check:styles` lets stand in the package.
 
 **Small caps are not the alternative.** They preserve the authored casing and
 would satisfy the guidelines, but no house family ships the glyphs â€” Commissioner,

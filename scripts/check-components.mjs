@@ -4976,6 +4976,75 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.deepEqual([...new Set(customs)], ['--ekd-rise'], 'a rule that names a control sets a custom property other than the rise of its entry, which can turn a token back to another colour');
 });
 
+// The tooltip's box and its place (slice D6): the prototype's radius, padding, greatest width and fade, drawn in the top
+// layer from the coordinates the component writes. The colours are the D5 case's.
+await it('The tooltip is a fixed box in the top layer, with the prototype\'s radius, padding, width and fade, and a bridge as wide as the component\'s gap', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = cssRules(raw);
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const setters = (family, ...properties) => rules
+    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const TIP = /\.ekd-tooltip-content(?![\w-])/;
+  const CONTENT = '.ekd-tooltip-content';
+  const OPEN = '.ekd-tooltip[data-open] > .ekd-tooltip-content';
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+
+  const tip = ruleFor(CONTENT);
+  for (const [property, value] of Object.entries({
+    display: 'none', position: 'fixed', inset: 'auto', margin: '0', overflow: 'visible', 'z-index': '1000', 'inline-size': 'max-content',
+    padding: '6px 10px 7px', 'border-radius': 'var(--radius-lg)', 'font-size': 'var(--fs-sm)', 'white-space': 'normal',
+    'max-inline-size': 'min(22rem, calc(100vw - 2 * var(--sp-2)))',
+  })) assert.equal(declared(tip, property), value, `the tooltip does not declare ${property}: ${value}`);
+  for (const property of ['position', 'inset', 'margin', 'overflow', 'z-index', 'inline-size', 'max-inline-size', 'padding', 'border-radius', 'font-size', 'white-space']) {
+    assert.deepEqual(setters(TIP, property).filter((s) => !/::/.test(s)), [CONTENT], `a rule other than the intended one sets the tooltip's ${property}`);
+  }
+  // The lengths that follow the interface scale, read raw: 6, 10 and 7px of padding, the 22rem greatest width.
+  assert.match(raw, /\.ekd-tooltip-content \{[^}]*padding:\s*calc\(6px \* var\(--scale\)\) calc\(10px \* var\(--scale\)\) calc\(7px \* var\(--scale\)\);/, 'the tooltip\'s padding does not take the interface scale');
+  assert.match(raw, /\.ekd-tooltip-content \{[^}]*max-inline-size:\s*min\(calc\(22rem \* var\(--scale\)\), calc\(100vw - 2 \* var\(--sp-2\)\)\);/, 'the tooltip\'s greatest width does not take the interface scale');
+  // It is drawn closed with nothing laid out, and opens from the wrapper's `data-open` alone.
+  assert.deepEqual(setters(TIP, 'display'), [CONTENT, OPEN], 'a rule other than the intended ones sets the tooltip\'s display');
+  assert.equal(declared(ruleFor(OPEN), 'display'), 'block');
+  assert.ok(at(CONTENT) < at(OPEN), 'the open rule comes before the closed one, which wins');
+  assert.ok(!rules.some((r) => TIP.test(r.selector) && !/::/.test(r.selector) && /(^|;)\s*(top|left|right|bottom|inset-block|inset-inline|inset-block-start|inset-inline-start|translate|transform)\s*:/.test(r.body)), 'a rule places or moves the tooltip, which the component does in viewport pixels');
+  assert.ok(!rules.some((r) => TIP.test(r.selector) && /!important/.test(r.body)), 'the tooltip has an !important');
+  // The fade in: one animation, 220ms, from nothing, taken away for a reader who asks for reduced motion.
+  assert.equal(declared(ruleFor(OPEN), 'animation'), 'ekd-tooltip-in var(--dur-base) var(--ease-crisp)');
+  assert.deepEqual(setters(TIP, 'animation', 'transition'), [OPEN, `${OPEN} @ ${REDUCED}`], 'a rule other than the intended ones sets the tooltip\'s motion');
+  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-tooltip-in');
+  assert.ok(keyframes, 'the tooltip has no keyframes');
+  assert.deepEqual(keyframes.inner.map((k) => k.prelude), ['from']);
+  assert.equal(keyframes.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0;');
+  const reduced = everything.find((b) => b.inner && b.prelude === REDUCED && b.inner.some((r) => selectors(r.prelude).includes(OPEN)));
+  assert.ok(reduced, 'a reader who asks for reduced motion still has the fade');
+  assert.equal(declared(ruleFor(OPEN, reduced.inner), 'animation'), 'none');
+  assert.ok(at(OPEN) < placeOf(REDUCED, OPEN), 'the reduced-motion rule comes before the fade, which wins');
+  assert.ok(readFileSync(new URL('../dist/styles/tooltip.css', import.meta.url), 'utf8').includes('@keyframes ekd-tooltip-in'), 'tooltip.css does not carry its keyframes');
+  // The bridge is the gap: 6px, on the side the tip took, and the component's own constant is the same number.
+  const bridge = ruleFor(`${CONTENT}::before`);
+  assert.equal(declared(bridge, 'block-size'), '6px', 'the bridge across the gap is not 6px');
+  assert.match(raw, /\.ekd-tooltip-content::before \{[^}]*block-size:\s*calc\(6px \* var\(--scale\)\);/, 'the bridge does not take the interface scale');
+  assert.equal(declared(bridge, 'inset-block-end'), '100%');
+  assert.equal(declared(ruleFor('.ekd-tooltip[data-placement="top"] > .ekd-tooltip-content::before'), 'inset-block-start'), '100%', 'the bridge is not on the foot of a tip that opens above');
+  assert.ok(at(`${CONTENT}::before`) < at('.ekd-tooltip[data-placement="top"] > .ekd-tooltip-content::before'));
+  const script = readFileSync(new URL('../dist/src/components/Tooltip.js', import.meta.url), 'utf8');
+  assert.match(script, /const GAP = 6;/, 'the component\'s gap is not the bridge\'s 6px');
+  assert.match(script, /const MARGIN = 8;/, 'the component\'s margin is not the 8px the greatest width leaves');
+  assert.match(script, /TOOLTIP_OPEN_MS = 350/);
+  assert.match(script, /TOOLTIP_CLOSE_MS = 120/);
+  // The ink the key hint and the box share: the tip's own colours are the D5 case's, and nothing here redefines them.
+  assert.equal(declared(tip, 'background'), 'var(--fg-1)');
+  assert.equal(declared(tip, 'color'), 'var(--bg-surface)');
+});
+
 // The key hint (slice D6): the prototype's chip, in Domico's tokens. Held the same three ways as the D5 case: the
 // browser's own order (`cssRules`), who sets what across the aggregate, and the cascade in jsdom. jsdom runs no media
 // query, so the rule that hides the chip on a touch screen is held by its text and its place.

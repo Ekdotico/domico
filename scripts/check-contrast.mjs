@@ -169,6 +169,25 @@ const PAIRS = [
   // boundary is there.
   ['fg-2', 'accent-soft', 4.5],
   ['accent', 'accent-soft', 3],
+  // The tooltip and the pressed toggle's bar (the prototype's
+  // values, slice D5). Both pairs were already held above under other names,
+  // since a contrast ratio is the same either way round; they are listed
+  // again under the names the stylesheet draws them by, so that a change to
+  // either token is read against the control it moves.
+  //
+  // The tooltip is the surface's own colour, --bg-surface, as text on an ink
+  // ground, --fg-1: text, so 4.5:1, in all eight palettes (12.33:1 in sepia
+  // dark, the least).
+  ['bg-surface', 'fg-1', 4.5],
+  // The bar under a pressed toggle is --accent, drawn on the wash that the
+  // pressed ground takes and against the surface the toolbar floats on, so
+  // 3:1 on the wash and on each of the three grounds a toolbar sits on. It
+  // is a mark of a state, SC 1.4.11. The least is 4.42:1, on --bg-raised in
+  // parchment dark.
+  ['accent', 'accent-soft', 3],
+  ['accent', 'bg-raised', 3],
+  ['accent', 'bg-surface', 3],
+  ['accent', 'bg-surface-2', 3],
   // The modules of a QR code on its plate. Both are theme-invariant, from
   // tokens/source/scan.json, so the eight measurements are one. Held at 7:1
   // and not at the 3:1 of a graphical object: the reader is a camera, in

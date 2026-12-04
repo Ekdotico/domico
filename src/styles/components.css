@@ -1778,22 +1778,42 @@
    and that is deliberate. --accent and --danger as text both fall under 4.5:1
    on --bg-raised in parchment dark (4.42:1 and 4.27:1), which is the surface a
    dialog's buttons sit on, so neither is used as an ink here; each is a
-   boundary, where 3:1 is what is owed. */
+   boundary, where 3:1 is what is owed.
+
+   The size is the prototype's, by the owner's decision of 3 December 2026
+   (v4-shared-controls): 15px text at medium weight, and a target 40px high,
+   44px where the pointer is coarse (a finger). There is no least width: the
+   padding and the label make a button wider than 40px, and a `min-inline-size`
+   here would take away the floor a flex item has by default, its content, so
+   that a button in a squeezed row shrank past its own word. The 6px between an
+   icon and its word is the one length here that is no step of the spacing
+   scale, as the 28px of the key-value row is none, so it is written with the
+   interface scale and not as a token. The block padding is a step small
+   enough that one line of text never reaches the minimum, so a button that
+   is one line high is exactly the target, and one whose label has wrapped
+   (a reader's text at 200%) grows past it with room above and below. The
+   tracking is none, as body text has, by the owner's decision of 3 December
+   2026 to snap an off-scale value to the nearest step (v4-type-scale): the
+   prototype's is 0.004em, and none is the nearest step. Against it a label is
+   0.2px narrower for "Save" and 1.1px for "Export as Markdown"; the 0.02em
+   this rule had was chosen for 13px semibold and opens 15px medium by 0.3px a
+   letter, 1px wider for "Save" and 4.3px for "Export as Markdown". */
 .ekd-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
+  gap: calc(6px * var(--scale));
+  min-block-size: var(--sp-8);
+  padding: var(--sp-1) var(--sp-4);
   background: transparent;
   color: var(--fg-1);
   border: 1px solid var(--rule-control);
   border-radius: var(--radius-md);
   font-family: var(--font-sans);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semi);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
   line-height: var(--lh-normal);
-  letter-spacing: var(--tr-wide);
+  letter-spacing: var(--tr-normal);
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease-soft),
@@ -1802,21 +1822,33 @@
 .ekd-button:hover { background: var(--bg-surface-2); }
 /* A leading icon keeps its 16px however narrow the label's line is. */
 .ekd-button > svg { flex: none; }
-/* A Button or ButtonLink with an icon and no children: a 20×20 box holding a
-   16×16 glyph (the icon's own default, whatever the font size). The variants, states and reduced-motion rule apply
-   unchanged, and the focus ring is the global one. The pointer target is 24×24
-   (WCAG 2.5.8) without growing the box: a transparent ::after reaches 2px past
-   it on every side. */
+/* A Button or ButtonLink with an icon and no children: a square the size of
+   the target, 40px, holding a 16×16 glyph (the icon's own default, whatever
+   the font size). The variants, states and reduced-motion rule apply
+   unchanged, and the focus ring is the global one. The box is the target
+   (WCAG 2.5.8 asks 24px), so there is no transparent ::after reaching past
+   it, as there was while the box was 20px. */
 .ekd-button[data-icon-only] {
-  position: relative;
-  inline-size: var(--sp-5);
-  block-size: var(--sp-5);
+  flex: none;
+  inline-size: var(--sp-8);
+  block-size: var(--sp-8);
   padding: 0;
 }
-.ekd-button[data-icon-only]::after {
-  content: "";
-  position: absolute;
-  inset: calc(var(--sp-1) / -2);
+/* Where the pointer is coarse, or the window is under 760px wide, the target
+   is 44px, for the button and for the icon-only square: the prototype's own
+   query for its targets, and a breakpoint this file already writes. A length of
+   44px takes the interface scale, so it is written with it: no step of the
+   spacing scale is 44. `flex: none` above keeps the square a square in a
+   squeezed row, where an icon-only button with no tooltip round it is a flex
+   item and would shrink to its glyph. */
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-button {
+    min-block-size: calc(44px * var(--scale));
+  }
+  .ekd-button[data-icon-only] {
+    inline-size: calc(44px * var(--scale));
+    block-size: calc(44px * var(--scale));
+  }
 }
 .ekd-button[data-variant="primary"] {
   background: var(--accent);
@@ -1836,7 +1868,13 @@
    padding and the 1px border), taken on the side of the edge, so the box, the
    press area and the focus ring keep their size and reach that far outside the
    column. Logical, so it holds in a right-to-left row. Not for an icon-only
-   button, whose glyph is centred in its box. */
+   button, whose glyph is centred in its box.
+
+   The margin is the inline padding and the border, and nothing else: the
+   target's height, the type size and the gap beside an icon are not in it,
+   so the values of the 40px target leave it as it was. The inline padding is
+   --sp-4 on every variant, quiet included, and a change to it is a change
+   to these two margins in the same commit. */
 .ekd-button[data-variant="quiet"][data-edge="start"]:not([data-icon-only]) {
   margin-inline-start: calc(-1 * (var(--sp-4) + 1px));
 }
@@ -2384,6 +2422,12 @@ textarea.ekd-field-input {
   text-underline-offset: 0.2em;
   cursor: help;
 }
+/* The ink ground: --fg-1 behind the surface's own colour, --bg-surface, as the
+   text. It is the inverse of the page in every palette, light and dark, so it
+   stands off whatever it opens over, and check:contrast holds the pair at
+   4.5:1 in all eight. The hairline takes the ground's colour, so no pale edge
+   is drawn round a dark box, and the box is the size it was. The shadow stays:
+   a lifted surface keeps Domico's. */
 .ekd-tooltip-content {
   display: none;
   position: absolute;
@@ -2395,9 +2439,9 @@ textarea.ekd-field-input {
      sideways shift always has somewhere to put it. */
   max-inline-size: min(calc(20rem * var(--scale)), calc(100vw - 2 * var(--sp-4)));
   padding: var(--sp-2) var(--sp-3);
-  background: var(--bg-raised);
-  color: var(--fg-1);
-  border: 1px solid var(--rule);
+  background: var(--fg-1);
+  color: var(--bg-surface);
+  border: 1px solid var(--fg-1);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-2);
   font-family: var(--font-sans);
@@ -2470,11 +2514,21 @@ textarea.ekd-field-input {
    2.5.8), holding one icon or a short word. Its ink is --fg-1 on every
    surface, the raised one included.
 
-   Pressed is two things, and neither is the hue. The boundary appears, in
-   --accent, which holds 3:1 against each surface a toolbar sits on; and the
-   ground takes the accent wash. A reader who cannot tell the wash from the
-   surface still has an outlined square beside squares with no outline. */
+   Pressed is two things, and neither is the hue. A bar 2px high and inset
+   6px at each end appears under the glyph, in --accent, and the ground takes
+   the accent wash. The bar is a shape that the others do not have, so a
+   reader who cannot tell the wash from the surface still has a bar under one
+   square and none under its neighbours. It is drawn on the wash, not on the
+   surface, and --accent is 4.57:1 at its least against the wash and 4.42:1
+   against the raised ground behind it, where 3:1 is owed (WCAG 1.4.11);
+   check:contrast holds both pairs in all eight palettes. The boundary the
+   pressed toggle once drew is gone, and the box is the size it was. The bar
+   does not draw in: it is there or it is not, as the prototype's does under
+   reduced motion and as Domico's rule for a state change asks. It sits 2px
+   above the box's foot and inside the box, so it never meets the focus ring,
+   which is outside. */
 .ekd-toggle {
+  position: relative;
   display: inline-grid;
   place-items: center;
   min-inline-size: var(--sp-7);
@@ -2494,11 +2548,25 @@ textarea.ekd-field-input {
     border-color var(--dur-fast) var(--ease-soft);
 }
 .ekd-toggle:hover { background: var(--bg-surface-2); }
-.ekd-toggle[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+.ekd-toggle[aria-pressed="true"] { background: var(--accent-soft); }
+/* The bar's ends are 6px from the box's edge, which grows with the interface
+   scale, and its foot 2px, which does not. The absolute box starts inside the
+   1px border, so the foot is 1px here and the ends take a margin of -1px to
+   stand 6px from the outside edge (a length of `calc(6px * var(--scale) - 1px)`
+   is not in the scaled form that check:scale holds the sources to). */
+.ekd-toggle[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: calc(6px * var(--scale));
+  margin-inline: -1px;
+  inset-block-end: 1px;
+  block-size: 2px;
+  background: var(--accent);
+  pointer-events: none;
 }
-/* Unavailable, as the button: after the pressed rule, so it holds over it. */
+/* Unavailable, as the button: after the pressed rule, so it holds over it. A
+   toggle that is unavailable and pressed shows no bar: there is nothing to
+   report that the reader can act on, and the grey ink says it. */
 .ekd-toggle:disabled,
 .ekd-toggle[aria-disabled="true"] {
   background: transparent;
@@ -2506,10 +2574,19 @@ textarea.ekd-field-input {
   border-color: transparent;
   cursor: not-allowed;
 }
+.ekd-toggle:disabled::after,
+.ekd-toggle[aria-disabled="true"]::after { display: none; }
 @media (forced-colors: active) {
   /* Every border is drawn in a system colour here, the transparent one too,
-     so the pressed toggle is the one with the heavier boundary. */
-  .ekd-toggle[aria-pressed="true"] { border-width: 2px; }
+     so the pressed toggle is the one with the heavier boundary. The wash is
+     gone, and a bar coloured by the author would be forced to the ground, so
+     the bar is taken out of the forced colours and given the button's text
+     colour, which is the system's own pair for this ground. */
+  .ekd-toggle[aria-pressed="true"]:not(:disabled, [aria-disabled="true"]) { border-width: 2px; }
+  .ekd-toggle[aria-pressed="true"]::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
   .ekd-toggle:disabled,
   .ekd-toggle[aria-disabled="true"] { color: GrayText; }
   .ekd-toolbar-separator { background: CanvasText; }
@@ -2522,8 +2599,9 @@ textarea.ekd-field-input {
 /* MenuButton: a button that opens a list of actions. The button is `Button`
    and takes its styles from button.css; this is the list.
 
-   The list is the tooltip's surface, and is closed the way the tooltip is:
-   `display: none`, not hidden, so a closed menu at the end of a line widens
+   The list is the raised surface, with a hairline and the lifted shadow, and
+   is closed the way the tooltip is: `display: none`, not hidden, so a closed
+   menu at the end of a line widens
    nothing. Open, it is no wider than the viewport less a margin, and the
    component moves it sideways to stay inside.
 
@@ -2662,7 +2740,7 @@ textarea.ekd-field-input {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-2);
   font-family: var(--font-sans);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-base);
   font-weight: var(--fw-regular);
   line-height: var(--lh-normal);
   letter-spacing: var(--tr-normal);
@@ -2674,18 +2752,26 @@ textarea.ekd-field-input {
 .ekd-option-list:not([data-placement]) { visibility: hidden; }
 /* The rows scroll and the surface does not. The component gives this box the
    height of `maxVisible` rows as its most, and it gives way first when the
-   surface is held to a short viewport. A row in that sum is 32px or one line
+   surface is held to a short viewport. A row in that sum is 40px or one line
    of text with the row's padding and borders, whichever is more, so the sum
-   grows with the text where a reader has raised its size (WCAG 1.4.4). */
+   grows with the text where a reader has raised its size (WCAG 1.4.4). The
+   sum is the component's, in a style it writes, which no media query reaches:
+   where the pointer is coarse or the window is under 760px wide a row is 44px
+   and the sum still counts 40, so the list there shows 7.3 rows of eight and
+   the last is cut by the edge, which is a plain sign that the list goes on. */
 .ekd-option-list-options {
   flex: 0 1 auto;
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* A row is 32px at its least, which clears the 24px a target owes (WCAG
-   2.5.8). `--sp-7` is a length in pixels and does not follow the text size;
-   the row does, being a least height and not a height. The label
+/* A row is 40px at its least, the prototype's, and 44px where the pointer is
+   coarse or the window is under 760px wide; both clear the 24px a target owes
+   (WCAG 2.5.8). The text of the list is 15px, the prototype's, and one line
+   of it with the row's padding and borders is 32.5px, under the floor. The border is in
+   the 40, so a row and its hairline are one box. `--sp-8` is a length in
+   pixels and does not follow the text size; the row does, being a least
+   height and not a height. The label
    starts the row and the detail ends it. Where the two do not fit on a line
    the label wraps first and a short detail stays whole. The detail has half
    the row at its most and wraps inside that, so the label keeps the other
@@ -2710,11 +2796,27 @@ textarea.ekd-field-input {
   justify-content: space-between;
   gap: var(--sp-3);
   box-sizing: border-box;
-  min-block-size: var(--sp-7);
+  min-block-size: var(--sp-8);
   padding: var(--sp-1) var(--sp-3);
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   cursor: pointer;
+}
+/* A hairline between rows and none above the first: the row's own top border,
+   in --rule, on every row that has a row before it. It is the border the row
+   already has, coloured, so it takes no height and no row moves. It is
+   decoration: the rows are told apart by their words and their place, so it
+   owes no 3:1, and it is --rule, the colour of Domico's other separators. A
+   plain row is square, because a one-sided border on a rounded box follows
+   the radius into each corner and ends in a hook; only the chosen row draws a
+   box, and it takes the radius (below). Before the active rules below, at the
+   same weight, so the active row's frame colours all four sides of its
+   border, this one included. */
+.ekd-option + .ekd-option { border-block-start-color: var(--rule); }
+/* Where the pointer is coarse, or the window is under 760px wide, as the
+   button's target is. */
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-option { min-block-size: calc(44px * var(--scale)); }
 }
 .ekd-option-label {
   flex: 0 1 auto;
@@ -2735,7 +2837,7 @@ textarea.ekd-field-input {
   font-size: var(--fs-xs);
 }
 /* The active option, which stands where a focus ring would if the list took
-   focus. Two things, as the pressed toggle is, and neither is the hue: the
+   focus. Two things, and neither is the hue: the
    boundary appears, in --accent, which is 4.42:1 at its least against the
    surface and 4.57:1 against the wash inside it, where a state owes 3:1 (WCAG
    1.4.11); and the ground takes the accent wash, on which --fg-1 is 10.42:1
@@ -2743,12 +2845,25 @@ textarea.ekd-field-input {
    the surface, which is why it is not the only carrier. A full line round
    the row, not a stripe at one edge, and two pixels of it: the row's own
    border and one more inside it, drawn as a shadow so that the row is the
-   same size active and at rest. */
+   same size active and at rest.
+
+   The prototype draws this row with a 2px stripe at its inline start. The
+   owner decided on 3 December 2026 (v4-stripes) that the frame and the wash
+   stand, in this list and in every other that marks one item, so the stripe
+   is not drawn and no rule here may draw one, by a ::before, a gradient or a
+   one-sided border. The hairlines between the rows are not the frame: they
+   are the rows' own top borders in --rule, and the active row takes all four
+   of its sides in --accent over them. */
 .ekd-option[aria-selected="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
+  border-radius: var(--radius-sm);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+/* The frame stands alone: the row after the chosen one has no hairline above
+   it, so the frame's 2px foot is not met by a pale line with no gap, which read
+   as a heavier foot than the head. After the rule above, at a heavier weight. */
+.ekd-option[aria-selected="true"] + .ekd-option { border-block-start-color: transparent; }
 .ekd-option-list-empty {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);

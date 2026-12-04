@@ -177,8 +177,8 @@ export function ToolbarSeparator() {
  * so a toolbar that must not take the selection from the text can cancel
  * `onMouseDown`. `ref` reaches the button.
  *
- * Pressed is drawn as a boundary and a wash together, so it does not rest on
- * hue. An icon alone has no visible name: wrap the button in a `Tooltip`, as
+ * Pressed is drawn as a wash and a 2px bar under the glyph together, so it does
+ * not rest on hue. An icon alone has no visible name: wrap the button in a `Tooltip`, as
  * above, which also has room for the shortcut.
  *
  * Styles ship in `@ekdotico/domico/styles/toolbar.css`.

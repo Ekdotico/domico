@@ -277,8 +277,8 @@ for `Toolbar` and `ToggleButton`, `menu.css` for the list a `MenuButton` opens,
 it is one of. Each keeps the promise its role makes. A toolbar is one Tab stop
 with the arrow keys moving inside it. `MenuButton` is the one place the package
 claims `role="menu"`, and it owes and has the arrows, Home, End, and Escape
-with the focus returned. A pressed toggle is a boundary and a wash together,
-never a hue alone. The sync status is announced when it has settled and not at
+with the focus returned. A pressed toggle is a wash and a 2px bar under its
+glyph together, never a hue alone. The sync status is announced when it has settled and not at
 each change, because a document being typed in changes state at every pause.
 
 `option-list.css` is for `OptionList`, the list an editor opens at the text
@@ -293,8 +293,10 @@ does not support, or `aria-autocomplete`, whose value WAI-ARIA 1.2 says is not
 to be changed to signal that a list is showing. The list's own text cannot be
 selected, because a page has one selection and it belongs to the text being
 written. The active option stands where a focus ring would, so it is
-drawn as the pressed toggle is, a boundary in `--accent` and the accent wash
-together, and in forced colours as the system's selection. The list is placed
+drawn as a full frame in `--accent` on every side, never a stripe at one edge,
+and the accent wash together, and in forced colours as the system's selection.
+A row is 40px at its least, 44px on a coarse pointer, with a hairline between
+rows. The list is placed
 by the component, at the cursor, in viewport coordinates written to the
 element's `style`; the stylesheet positions nothing and injects nothing. It
 does not move or fade, so it has no reduced-motion rule to keep.

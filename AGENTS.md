@@ -151,7 +151,13 @@ pattern, not on the property: a 3px tinted `::before` evades the letter of a ban
 written about `border-left` while being precisely what the ban exists to
 prevent. A card that needs to signal tone gets a full hairline and a background
 wash. That includes a callout in a document: the prototype draws one with a
-line in the tone's colour beside the text, and Domico does not.
+line in the tone's colour beside the text, and Domico does not. A chosen or
+current row, menu item or option is the same: Domico's frame and wash, on every
+side (the owner's decision of 3 December 2026). One mark of this kind is
+allowed and it is not a precedent: the 2px bar under the glyph of a pressed
+`ToggleButton`, which the owner kept from the prototype's toolbar. It is inside
+a control that is a square, under its icon, and it never marks a row, a card or
+an item of a list.
 
 **Contrast is owed by all eight palettes, not the default one.** A check that
 samples the default theme, or only the light modes, will report one failure

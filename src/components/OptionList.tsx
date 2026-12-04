@@ -546,13 +546,13 @@ export function OptionList({
           tabIndex={-1}
           className="ekd-option-list-options"
           // The one length that depends on a prop: `rows` rows. A row is
-          // `--sp-7` at its least, and otherwise one line of its text with the
+          // `--sp-8` at its least, and otherwise one line of its text with the
           // row's padding and its two borders, which is what grows when a
-          // reader raises the text size alone (WCAG 1.4.4). `--sp-7` is 32px
-          // and does not grow, so a cap counted in it alone would show five
+          // reader raises the text size alone (WCAG 1.4.4). `--sp-8` is 40px
+          // and does not grow, so a cap counted in it alone would show fewer than six
           // rows of eight at 200%. A browser without the `lh` unit drops the
           // declaration, and the surface's own height is then the cap.
-          style={{ maxBlockSize: `calc(${rows} * max(var(--sp-7), 1lh + 2 * var(--sp-1) + 2px))` }}
+          style={{ maxBlockSize: `calc(${rows} * max(var(--sp-8), 1lh + 2 * var(--sp-1) + 2px))` }}
         >
           {options.map((option) => (
             <div

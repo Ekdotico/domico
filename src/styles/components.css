@@ -3088,8 +3088,27 @@ button.ekd-sync-control:hover {
    it win by order: a heading above a code block keeps its 0.5em below, with
    `data-level` or without. */
 .ekd-editor > :where(.ekd-code) { margin-block: 0.2em; }
-.ekd-editor :where(.callout-body) > * + * { margin-block-start: var(--sp-4); }
-.ekd-editor :where(td, th) > * + * { margin-block-start: var(--sp-1); }
+/* A table stands 0.8em off the block before it and the block after it, a
+   little wider than the paragraph gap, as the prototype sets it. The editor
+   draws a block that is a node view inside a wrapper of its own
+   (`div.react-renderer`), and the flow rules above space the wrapper; the
+   figure's margin is inside it, so the two meet and collapse, and the larger,
+   0.8em, is the gap, after a heading and after a list as well (the 0.5em
+   under a heading, the 0.7em of the list rule, are the wrapper's, and are
+   less). The rule is written for the figure wherever it stands and not for a
+   child of the editor, because it is not one. A figure that is a child of the
+   editor, as the README draws it, takes the flow rule's 0.7em after a list
+   and 0.5em after a heading, and 0.8em otherwise. The em is the table
+   block's own, the text's size: the smaller type of the cells is set on the
+   table inside it. */
+.ekd-editor :where(.ekd-table) { margin-block: 0.8em; }
+/* Inside a callout or a cell, one paragraph gap, 0.7em, as in the text and as
+   a quote and a list item already have it (it was --sp-4 and --sp-1, and the
+   prototype uses 0.7em in all four). The paragraphs of a callout are not its
+   body's children: the editor puts them in two wrappers of its own, so the
+   rule names the paragraph and not the child. */
+.ekd-editor :where(td, th) > * + *,
+.ekd-editor :where(.callout-body) :where(p + p) { margin-block-start: 0.7em; }
 .ekd-editor :where(li) + :where(li),
 .ekd-editor :where(li) > :where(ul, ol) { margin-block-start: 0.35em; }
 .ekd-editor > * + :where(h1):not([data-level]),
@@ -3097,7 +3116,11 @@ button.ekd-sync-control:hover {
 .ekd-editor > * + :where(h2, h3):not([data-level]),
 .ekd-editor > * + :where(h1, h2, h3, h4, h5, h6)[data-level="2"],
 .ekd-editor > * + :where(h1, h2, h3, h4, h5, h6)[data-level="3"] { margin-block-start: 1.3em; }
-.ekd-editor > :where(h1, h2, h3) + *,
+/* Two classes, each, so that a heading below a heading is 0.5em under the
+   one above, with a level or without, as the prototype has it: the tag form
+   was one class, and lost to the 1.3em or 1.6em above the heading that
+   follows (a plain h2 under a plain h1 stood 1.3em below it). */
+.ekd-editor > :where(h1, h2, h3):not([data-level]) + *,
 .ekd-editor > :where(h1, h2, h3, h4, h5, h6)[data-level] + * { margin-block-start: 0.5em; }
 /* A list or a quote stands off the block before it and the block after it by
    the paragraph gap, whatever that block is: a heading above one has 0.5em
@@ -3433,8 +3456,18 @@ button.ekd-sync-control:hover {
    set capitals (the head of a table, a running head). Case is the writer's, so
    "pH" stays "pH": it does not take capitals from here, and size, weight and
    tracking carry it. It is not for a line above a heading. --fg-3 holds 4.5:1
-   on --bg-surface and --bg-surface-2 in the eight palettes. */
-.ekd-label {
+   on --bg-surface and --bg-surface-2 in the eight palettes.
+
+   The head cells of a table in a document are set in it without a class,
+   which the editor cannot write on a cell: the words of a head cell are its
+   paragraph, so the rule is the paragraph's, and not the cell's, so that the
+   cell keeps the table's em for its padding and a head cell's text starts
+   where the text under it starts. The selector names the paragraph with
+   `:where()`, so it is one class and the table's own rules after it
+   (`data-align` on that paragraph, the ink of a selected cell) win by order
+   or by weight. */
+.ekd-label,
+.ekd-editor :where(th) > :where(p) {
   font-family: var(--font-sans);
   font-size: var(--fs-2xs);
   font-weight: var(--fw-semi);
@@ -3442,6 +3475,11 @@ button.ekd-sync-control:hover {
   line-height: var(--lh-normal);
   color: var(--fg-3);
 }
+/* A head cell's label follows the reader's text size, as the cells under it
+   do (the prototype's head cells are in em of the table); a running head,
+   which is not in the text, keeps `.ekd-label`'s own size. The factor is the
+   one the text takes, unset 1. */
+.ekd-editor :where(th) > :where(p) { font-size: calc(var(--fs-2xs) * var(--ekd-text-scale, 1)); }
 
 /* The double rule: a line 2px thick and, 4px below its top, a hairline. It
    frames a table, closes a statement, stands under a section heading. It is an
@@ -3543,42 +3581,228 @@ button.ekd-sync-control:hover {
   border-radius: var(--radius-xs);
 }
 
-/* A table. It scrolls inside its own wrapper at every width and never widens
-   the page: a document table has as many columns as its writer gave it. Not
-   table.css, which draws a card with a sticky header from `thead` and
-   `tbody`; an editor's table has header cells in any row and any column, and
-   needs every cell edged so a selection has edges to follow. The vocabulary is
-   shared: the sans, the sunken step for a header, and --rule. */
+/* A table block: a figure (`ekd-table`) holding the table in its wrapper and
+   its caption after it. It scrolls inside its own wrapper at every width and
+   never widens the page: a document table has as many columns as its writer
+   gave it. Not table.css, which draws a card with a sticky header from
+   `thead` and `tbody`; an editor's table has header cells in any row and any
+   column. The table is set as the prototype sets it: in the text's own serif,
+   at 0.92 of its size, with lining and tabular figures; rules only between
+   rows, none between columns; its head and foot closed by the double rule; the
+   head cells in the small label (see `.ekd-label`).
+
+   The lines a writer chooses. Three attributes, each named by the element
+   that holds it and each with a closed set of values. An unknown value of
+   `data-frame` or `data-line-style` is ignored, as if the attribute were
+   absent (the table draws its default); `data-borders` is read by the letters
+   it holds, and a value with none of them draws no border.
+     `data-frame` on the figure: `top`, `bottom` or `none`. Absent is both:
+       the double rule at the head of the table and at its foot. The foot is
+       the head turned over, the hairline above and the 2px line below, the
+       same room between them.
+     `data-line-style` on the figure: `dashed`, `dotted` or `double`. Absent is
+       solid. Any other value draws the head and foot as one line of that
+       style in place of the double rule, in the same room, and gives the
+       cells' borders the same style (`double` leaves them solid).
+     `data-borders` on a cell: the sides that carry a border, `t`, `r`, `b`
+       and `l` in that order; the empty string is none. A cell that has the
+       attribute sets all four of its sides itself, so none clears the
+       table's own rule under the row. Absent keeps the table's own rules.
+       The letters are the sides of the page, not of the text's direction.
+   A table whose every cell has an empty `data-borders` has no rule at all,
+   the double rule included (under forced colours its cells are still edged,
+   as the prototype's are, and it has no rule at its head and foot).
+
+   Nothing here is drawn from a descendant selector of the figure, because a
+   table may stand in a cell of another and would take its lines. The figure
+   writes its own lines into private properties (`--ekd-table-*`, written
+   in the rule below and again on every figure, so a table in a cell starts
+   from the defaults and not from the table round it), and the wrapper and the
+   cells read the nearest figure's. They are the package's own and not for an
+   application to set. A browser that has no `:has()` draws every table with
+   its double rule, as the rule that removes it for borderless cells is one
+   `:has()`.
+
+   Colours. The double rule is --double, which holds 3:1 on the sheet in the
+   eight palettes; a rule under a row is --rule, as between the rows of any
+   table here, and the lines a writer asks for with `data-borders` and under a
+   head cell are --rule-control, which holds 3:1. The lines are 1px on every
+   screen. The head's ground is --bg-surface-2, as it was. A selected cell is
+   the accent wash with the accent line inside it. Under forced colours the
+   gradients are not drawn, so the rules at the head and foot are borders, and
+   a transparent border is forced to the text colour, so every cell is edged
+   on all four sides there (see the rule at the end of this block). */
+.ekd-editor,
+.ekd-editor :where(.ekd-table) {
+  /* The ink of the rule at the head and at the foot, from `data-frame`. */
+  --ekd-table-head: var(--double);
+  --ekd-table-foot: var(--double);
+  /* The double rule is drawn as gradients (solid) or as the wrapper's own
+     borders (any other line), and the ink goes to one and not the other. The
+     width of those borders is a count of pixels, and not a length: a line is
+     1px or 2px or 4px on every screen, and a length written in a property of
+     this kind is given the interface scale by the build. */
+  --ekd-table-gradient-head: var(--ekd-table-head);
+  --ekd-table-gradient-foot: var(--ekd-table-foot);
+  --ekd-table-edge-head: transparent;
+  --ekd-table-edge-foot: transparent;
+  --ekd-table-edge-px: 0;
+  --ekd-table-edge-style: solid;
+  /* The room between the table and its rule: the 2px line, the gap, the
+     hairline. The gap is half of --sp-1 and scales; the lines do not. */
+  --ekd-table-edge-room: calc(3px + var(--sp-1) / 2);
+  --ekd-table-cell-style: solid;
+  /* The same rules under forced colours, where a colour cannot say that a
+     side is off: its width and style, and a style of `none` for a side that
+     is off. */
+  --ekd-table-forced-style: double;
+  --ekd-table-forced-px: 5;
+  --ekd-table-forced-head: var(--ekd-table-forced-style);
+  --ekd-table-forced-foot: var(--ekd-table-forced-style);
+}
+.ekd-editor :where(.ekd-table)[data-frame="top"] {
+  --ekd-table-foot: transparent;
+  --ekd-table-forced-foot: none;
+}
+.ekd-editor :where(.ekd-table)[data-frame="bottom"] {
+  --ekd-table-head: transparent;
+  --ekd-table-forced-head: none;
+}
+.ekd-editor :where(.ekd-table)[data-frame="none"] {
+  --ekd-table-head: transparent;
+  --ekd-table-foot: transparent;
+  --ekd-table-forced-head: none;
+  --ekd-table-forced-foot: none;
+}
+.ekd-editor :where(.ekd-table):is([data-line-style="dashed"], [data-line-style="dotted"], [data-line-style="double"]) {
+  --ekd-table-gradient-head: transparent;
+  --ekd-table-gradient-foot: transparent;
+  --ekd-table-edge-head: var(--ekd-table-head);
+  --ekd-table-edge-foot: var(--ekd-table-foot);
+  --ekd-table-edge-px: 2;
+}
+.ekd-editor :where(.ekd-table)[data-line-style="dashed"] {
+  --ekd-table-edge-style: dashed;
+  --ekd-table-cell-style: dashed;
+  --ekd-table-forced-style: dashed;
+  --ekd-table-forced-px: 2;
+}
+.ekd-editor :where(.ekd-table)[data-line-style="dotted"] {
+  --ekd-table-edge-style: dotted;
+  --ekd-table-cell-style: dotted;
+  --ekd-table-forced-style: dotted;
+  --ekd-table-forced-px: 2;
+}
+.ekd-editor :where(.ekd-table)[data-line-style="double"] {
+  --ekd-table-edge-style: double;
+  --ekd-table-edge-px: 4;
+  --ekd-table-edge-room: 1px;
+  --ekd-table-forced-px: 4;
+}
 .ekd-editor :is(.ekd-table-wrap, .tableWrapper) {
   max-inline-size: 100%;
   overflow-x: auto;
+  scrollbar-width: thin;
+  padding-block: var(--ekd-table-edge-room);
+  /* The rules at the head and the foot are drawn as backgrounds, which a
+     browser leaves out of a print unless it is told they are the page. */
+  print-color-adjust: exact;
+  border-block: calc(var(--ekd-table-edge-px) * 1px) var(--ekd-table-edge-style) transparent;
+  border-block-start-color: var(--ekd-table-edge-head);
+  border-block-end-color: var(--ekd-table-edge-foot);
+  background:
+    linear-gradient(var(--ekd-table-gradient-head), var(--ekd-table-gradient-head)) 0 0 / 100% 2px no-repeat,
+    linear-gradient(var(--ekd-table-gradient-head), var(--ekd-table-gradient-head)) 0 calc(2px + var(--sp-1) / 2) / 100% 1px no-repeat,
+    linear-gradient(var(--ekd-table-gradient-foot), var(--ekd-table-gradient-foot)) 0 calc(100% - 2px - var(--sp-1) / 2) / 100% 1px no-repeat,
+    linear-gradient(var(--ekd-table-gradient-foot), var(--ekd-table-gradient-foot)) 0 100% / 100% 2px no-repeat;
+}
+/* No rule at all where no cell has a border to draw: every cell has an empty
+   `data-borders`. Only the cells of this table are looked at. */
+.ekd-editor :is(.ekd-table-wrap, .tableWrapper):not(:has(> table > :is(tbody, thead, tfoot) > tr > :is(td, th):not([data-borders=""]))) {
+  background: none;
+  border-block-color: transparent;
+  /* Under forced colours a transparent border is drawn in the text colour, so
+     the sides are off by their style there, as `data-frame="none"` has them. */
+  --ekd-table-forced-head: none;
+  --ekd-table-forced-foot: none;
 }
 .ekd-editor :where(table) {
   inline-size: 100%;
-  border-collapse: collapse;
-  font-family: var(--font-sans);
-  font-size: var(--fs-sm);
-  line-height: var(--lh-normal);
+  /* Separate, not collapsed: each cell draws its borders inside its own box,
+     so a side switched on always shows (collapsed, a neighbour's transparent
+     side of the same width won the shared edge). */
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: auto;
+  font-size: 0.92em;
+  line-height: 1.45;
+  font-variant-numeric: lining-nums tabular-nums;
 }
+/* A column the writer has given a width keeps it, and the columns without
+   one share what is left. */
+.ekd-editor :where(table):has(> colgroup > col:is([style^="width"], [style*=" width"])) { table-layout: fixed; }
 .ekd-editor :where(th, td) {
   position: relative;
   /* The least a column is squeezed to before the wrapper scrolls. */
-  min-inline-size: var(--sp-11);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--rule);
+  min-inline-size: 3em;
+  padding: 0.45em 0.7em 0.5em;
+  /* Every side keeps 1px, transparent unless a rule or a cell's border
+     colours it: a border switched on or off changes a colour and never the
+     size of the table. */
+  border: 1px solid transparent;
+  border-style: var(--ekd-table-cell-style);
+  border-block-end-color: var(--rule);
   vertical-align: top;
   text-align: start;
-  overflow-wrap: anywhere;
+  /* A word is kept whole and the table scrolls in its wrapper, as in the
+     prototype (a column that is narrower than the table does not squeeze the
+     table to the width of one letter): `break-word` breaks a word only when it
+     would overflow, and leaves the cell's least width at its longest word. It
+     was `anywhere`, which lowers the least width to one letter. A long address
+     widens the table, which scrolls, and never the page. */
+  overflow-wrap: break-word;
 }
+.ekd-editor :where(tr:first-child > td, tr:first-child > th) { padding-block-start: 0.65em; }
 .ekd-editor :where(th) {
   background: var(--bg-surface-2);
+  /* A head cell that holds no paragraph is the label's weight too, and not the
+     browser's bold. */
   font-weight: var(--fw-semi);
+  border-block-end-color: var(--rule-control);
 }
+/* The last row has no rule under it: the foot of the table closes it. */
+.ekd-editor :where(tr:last-child > td, tr:last-child > th) { border-block-end-color: transparent; }
+/* The sides a cell has borders on. The cell that has the attribute sets all
+   four, so an empty one clears the rule under its row too. Two classes, so
+   that it wins over the rule for the last row. */
+.ekd-editor :where(td, th)[data-borders] { border-color: transparent; }
+.ekd-editor :where(td, th)[data-borders*="t"] { border-top-color: var(--rule-control); }
+.ekd-editor :where(td, th)[data-borders*="r"] { border-right-color: var(--rule-control); }
+.ekd-editor :where(td, th)[data-borders*="b"] { border-bottom-color: var(--rule-control); }
+.ekd-editor :where(td, th)[data-borders*="l"] { border-left-color: var(--rule-control); }
 /* A selected cell, and each cell of a selected range: the accent wash, and an
    edge in the accent inside the cell's own, so the selection has a shape. */
 .ekd-editor :is(th, td):is([data-cell-selected], .selectedCell) {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell) :where(p) { color: var(--fg-1); }
+@media (forced-colors: active) {
+  /* A gradient is not drawn, and a transparent border is forced to the text
+     colour (it is not kept transparent), so the two cannot carry the rules as
+     they do in colour. The head and the foot are the wrapper's borders: a
+     double border where the table has the double rule, the line of its style
+     where it has another, and a side that has none has no border style, which
+     is the one thing forced colours leaves alone. The cells' own sides are
+     drawn, all four, in the text colour, whether or not the writer has given
+     them a border: a table keeps its grid there, and a cell is not left
+     without edges. */
+  .ekd-editor :is(.ekd-table-wrap, .tableWrapper) {
+    background: none;
+    border-block-width: calc(var(--ekd-table-forced-px) * 1px);
+    border-block-start-style: var(--ekd-table-forced-head);
+    border-block-end-style: var(--ekd-table-forced-foot);
+  }
 }
 /* The handle on the edge of the column being resized. */
 .ekd-editor :is(.ekd-column-resize, .column-resize-handle) {
@@ -3591,15 +3815,23 @@ button.ekd-sync-control:hover {
   pointer-events: none;
 }
 .ekd-editor:is([data-column-resizing], .resize-cursor) { cursor: col-resize; }
+/* The caption of a table and of an image: in the prototype's face, the text's
+   serif in italic at 17px, set at a leading of 1.4, in the quiet ink (--fg-2,
+   as the live application draws it). The table's stands below it, 12px from
+   it, as the requirement has it and the owner decided (the prototype draws it
+   above), and the image's 8px below the picture. A caption's words may be
+   Greek, and are then in the serif's own companion, as the text is. */
 .ekd-table-caption,
 .ekd-image-caption {
   margin-block-start: var(--sp-2);
-  font-family: var(--font-sans);
-  font-size: var(--fs-sm);
-  line-height: var(--lh-normal);
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-style: italic;
+  line-height: 1.4;
   color: var(--fg-2);
   text-align: start;
 }
+.ekd-table-caption { margin-block-start: var(--sp-3); }
 
 /* An image block: a figure holding a frame and a caption. The frame holds the
    picture, a line of status for the two states it has no picture in, and the
@@ -3615,9 +3847,16 @@ button.ekd-sync-control:hover {
    The frame starts at the start edge of the column, so a drag of the handle
    moves the edge by as much as the pointer moved.
 
-   The caption is the table caption's: the same sans, size and ink, for the
-   same reason. It runs the width of the column, not of the picture, so that a
-   caption under a narrow picture is not a column of single words.
+   The picture is square, with no border: the prototype draws it so, and the
+   edge of a picture is its own. The two states that have no picture keep their
+   edge, which is what tells them from a picture, and are square with it.
+
+   The caption is the table caption's: the same serif, size and ink. It runs
+   the width of the column, not of the picture, so that a caption under a
+   narrow picture is not a column of single words. The prototype centres the
+   frame and the caption; this does not centre the frame, because the drag of
+   the handle assumes the frame starts at the column's start edge (see above),
+   and a caption under a frame that starts there starts there too.
 
    The handle is a slider (see `attachImageResize`). Its target is --sp-6 wide
    (24px, WCAG 2.5.8) and taller, drawn on its own ground so that it can be
@@ -3648,8 +3887,8 @@ button.ekd-sync-control:hover {
   inline-size: 100%;
   max-inline-size: 100%;
   block-size: auto;
-  border: 1px solid var(--rule-soft);
-  border-radius: var(--radius-lg);
+  border: 0;
+  border-radius: 0;
   background: var(--bg-surface);
 }
 .ekd-image-status {
@@ -3669,14 +3908,14 @@ button.ekd-sync-control:hover {
   padding-inline-end: calc(var(--sp-6) + var(--sp-3));
   background: var(--bg-surface-2);
   border: 1px solid var(--rule-control);
-  border-radius: var(--radius-lg);
+  border-radius: 0;
 }
 .ekd-image[data-state="unavailable"] .ekd-image-frame { border-style: dashed; }
 .ekd-image:is([data-state="uploading"], [data-state="unavailable"]) .ekd-image-img { display: none; }
 .ekd-image-frame[data-resizing] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: var(--radius-lg);
+  border-radius: 0;
 }
 .ekd-image-resize {
   position: absolute;
@@ -3739,7 +3978,14 @@ button.ekd-sync-control:hover {
   .ekd-image-resize { display: none; }
 }
 
-/* A callout in the document reads at the document's size, in its face. */
+/* A callout in the document reads at the document's size, in its face, and
+   its paragraphs stand 0.7em apart (see the flow rules). It keeps the
+   package's own frame and wash and its icon in a column of its own: the
+   prototype draws a line in the tone's colour beside the text and the icon
+   hung outside the column, and a coloured line at one edge is what the owner
+   has decided against (3 December 2026, "Edge stripes"; AGENTS.md, "No
+   coloured edge stripe"). The note, the warning and the tip are the three
+   types the editor writes, as `data-type`. */
 .ekd-editor .callout-body { font: inherit; }
 
 /* A page break: where the exported page ends. A dashed line with its name in
@@ -3812,81 +4058,132 @@ button.ekd-sync-control:hover {
    with the number as its text, and `section.ekd-footnotes > ol > li.ekd-footnote`.
    The names are the contract; the README tables them.
 
-   The marker is a link and reads as one: the accent, underlined, a step heavier
-   (the same three as a link in the document, restated because the class is
-   not under `.ekd-editor` where that rule is), and a heavier underline under
-   the pointer. It is the superscript's own size and leading. The `sup` rule
-   above gives it no height in the line, and it is given no target beyond the
-   number: a marker sits inside a sentence, which WCAG 2.2 SC 2.5.8 exempts
-   from the 24px minimum (the Inline exception). A 24px target was drawn here
-   once, an out-of-flow `::after` centred on the marker; in an editor it
-   caught the click 4 to 8px beside the number, which was meant for the text.
-   The press is the number's own box. The reader's separator between two
-   markers is the application's.
+   The marker is a link, set as the prototype sets it: a small figure in the
+   sans (0.7em of the text, semibold, lining and tabular), raised by half an
+   em above the line, in the accent, with a wash of the accent under the
+   pointer and no underline. It is told from the text round it by its size, its
+   face and its place, as well as by its ink, so it does not rest on colour.
+   The `sup` that holds it is set back to the text's size and the baseline
+   (`:has()`), so that the marker's own 0.7em and its own raise are the whole
+   of it and are not taken twice. It is given no target beyond the number: a
+   marker sits inside a sentence, which WCAG 2.2 SC 2.5.8 exempts from the
+   24px minimum (the Inline exception). A 24px target was drawn here once, an
+   out-of-flow `::after` centred on the marker; in an editor it caught the
+   click 4 to 8px beside the number, which was meant for the text. The press
+   is the number's own box. The reader's separator between two markers is the
+   application's.
 
    The focus ring is the system's, written out here so that it does not depend
-   on the reset being loaded: --accent, 2px, offset 2px, --radius-xs. Inside a
+   on the reset being loaded: --accent, 2px, offset 2px, and as round as the
+   marker's own box, --radius-md (6px, the prototype's; the ring was
+   --radius-xs before this release). Inside a
    highlight the link takes the ink of the text, as every link does (--accent
    does not hold on --hl-mark in the dark palettes).
 
-   The list is set apart from the body by --rule-strong, the document's
-   section boundary, and by space above it; it is a size down from the text
-   and keeps its face. Its numbers are the list's own, decimal, so the Nth
-   entry carries the number the Nth marker says, with no counter to disagree.
-   An entry is editable text: its line breaks are kept as written
-   (`white-space: pre-wrap`), and an address wraps and does not widen the page.
+   The list is set apart from the body by space above it, 2.4em, and by a
+   dagger on a short rule, centred on a line 40% of the width, in the quiet
+   ink, with a hairline each side in --rule-strong, which is the live
+   application's ink for the rule above its notes and decorative (under forced
+   colours, where a gradient is not drawn, by a plain rule in the text colour). The dagger is drawn and not
+   said: a screen reader is told the list by its name, and the generated
+   mark is given an empty alternative. The entries are at 17px, as a caption
+   is, and keep the text's face. Its numbers are the list's own, decimal and
+   old-style, so the Nth entry carries the number the Nth marker says, with
+   no counter to disagree. An entry is editable text: its line breaks are kept
+   as written (`white-space: pre-wrap`), and an address wraps and does not
+   widen the page.
 
    `data-footnote-target` is set on the entry a reader has just jumped to, and
    removed by the application a moment later. The wash is --accent-soft, held
    at 4.5:1 under --fg-1 in the eight palettes, and it fades in and out over
    --dur-slow. Reduced motion: no fade, the wash stays until it is removed. In
    forced colours a wash is not drawn, so it is an outline. */
-.ekd-footnote-ref {
-  color: var(--accent);
-  font-weight: var(--fw-medium);
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-  text-decoration-skip-ink: none;
+.ekd-editor :where(sup):has(> .ekd-footnote-ref) {
+  font-size: inherit;
+  vertical-align: baseline;
+  line-height: 0;
 }
-.ekd-footnote-ref:hover { text-decoration-thickness: 0.12em; }
+.ekd-footnote-ref {
+  position: relative;
+  inset-block-start: -0.5em;
+  margin-inline-start: 0.02em;
+  padding-inline: 0.06em;
+  border-radius: var(--radius-md);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 0.7em;
+  font-weight: var(--fw-semi);
+  font-variant-numeric: lining-nums tabular-nums;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-crisp);
+}
+.ekd-footnote-ref:hover { background: var(--accent-soft); }
 .ekd-footnote-ref:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: var(--radius-xs);
 }
 mark .ekd-footnote-ref { color: inherit; }
 .ekd-footnotes {
-  margin-block-start: var(--sp-7);
-  padding-block-start: var(--sp-4);
-  border-block-start: 1px solid var(--rule-strong);
-  font-size: var(--fs-base);
+  position: relative;
+  margin-block-start: 2.4em;
+  padding-block-start: 1.4em;
 }
-/* The rule runs the width of the block, as a table or a divider does; the notes keep the measure. */
+.ekd-footnotes::before {
+  content: "†";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 40%;
+  block-size: 1em;
+  line-height: 1em;
+  translate: 0 -0.5em;
+  color: var(--fg-3);
+  font-family: var(--font-serif);
+  text-align: center;
+  background:
+    linear-gradient(var(--rule-strong), var(--rule-strong)) left center / calc(50% - 0.8em) 1px no-repeat,
+    linear-gradient(var(--rule-strong), var(--rule-strong)) right center / calc(50% - 0.8em) 1px no-repeat;
+  print-color-adjust: exact;
+  user-select: none;
+}
+@supports (content: "a" / "") {
+  .ekd-footnotes::before { content: "†" / ""; }
+}
+/* The notes keep the measure. */
 .ekd-footnotes > ol {
   max-inline-size: var(--measure);
   margin: 0;
-  padding-inline-start: var(--sp-7);
+  padding-inline-start: 1.6em;
   list-style: decimal;
 }
 .ekd-footnotes > ol > li::marker {
   color: var(--fg-2);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: oldstyle-nums tabular-nums;
 }
 .ekd-footnote {
-  border-radius: var(--radius-xs);
+  padding-inline: 0.15em;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-md);
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   transition: background-color var(--dur-slow) var(--ease-soft);
 }
-.ekd-footnote + .ekd-footnote { margin-block-start: var(--sp-2); }
+.ekd-footnote + .ekd-footnote { margin-block-start: 0.45em; }
 .ekd-footnote[data-footnote-target] {
   background-color: var(--accent-soft);
-  box-shadow: 0 0 0 var(--sp-1) var(--accent-soft);
+  /* The wash is the text's and stops at the entry's own padding, as the
+     prototype has it: nothing reaches past the entry. */
+  background-clip: content-box;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ekd-footnote { transition: none; }
+  .ekd-footnote, .ekd-footnote-ref { transition: none; }
 }
 @media (forced-colors: active) {
+  .ekd-footnotes {
+    border-block-start: 1px solid CanvasText;
+  }
+  .ekd-footnotes::before { background: none; }
   /* The wash and the inset edge are both removed, so the selection is drawn as
      an outline in the system's selection colour. */
   .ekd-editor :is(th, td):is([data-cell-selected], .selectedCell) {

@@ -109,6 +109,16 @@ const PAIRS = [
   // The inline code of a document, --fg-1 on --bg-elevated, which is
   // --bg-surface-2: held above, as --fg-1 on --bg-surface-2.
   ['danger', 'bg-surface-2', 3],
+  // The blocks of a document. A footnote marker is --accent text, and under
+  // the pointer it stands on the accent wash: 4.5:1 there (4.57:1 in parchment
+  // dark, the least). The text of a warning callout is --fg-1 on its wash, as
+  // a tip's is on --ok-soft above. The dagger of the notes is --fg-3 on the
+  // sheet, listed above on --bg-surface.
+  ['accent', 'accent-soft', 4.5],
+  ['fg-1', 'warn-soft', 4.5],
+  // A border a writer draws on a cell (`data-borders`) against the wash of a
+  // selected cell: 3.11:1 in library light, the least.
+  ['rule-control', 'accent-soft', 3],
   // The editor, added at 0.27.0.
   //
   // A writer's highlight is a wash behind body text, and the reader's own

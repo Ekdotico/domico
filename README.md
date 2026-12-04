@@ -2147,10 +2147,10 @@ the helper is given two elements.
 | `class="ekd-image-frame"` | The first child | The picture's box, and the handle's. Its width is the block's width |
 | `--ekd-image-width: 50%` | The frame, in `style` | The width, as a percentage of the text column. `attachImageResize` writes it |
 | `data-resizing` | The frame, while it is dragged | An outline round the frame, and the handle held down |
-| `class="ekd-image-img"` | An `img` in the frame | The picture, with the card's hairline and radius |
+| `class="ekd-image-img"` | An `img` in the frame | The picture, square and with no border |
 | `class="ekd-image-status"` | An element in the frame | The words for the two states: "Uploading the image…", "This image is no longer available." The application's words |
 | `class="ekd-image-resize"` | An element in the frame | The handle, at the end edge of the frame |
-| `class="ekd-image-caption"` | A `figcaption` after the frame | The caption, drawn as a table's caption. `data-placeholder` is its prompt while it is empty |
+| `class="ekd-image-caption"` | A `figcaption` after the frame | The caption, drawn as a table's caption (the serif's italic), 8px under the picture. `data-placeholder` is its prompt while it is empty |
 
 **The width.** A share of the text column, whole numbers from 10 to 100. The
 stylesheet reads it from `--ekd-image-width` and clamps it: never below a
@@ -2278,22 +2278,33 @@ Second line of the note.</li>
 | `class="ekd-footnote"` | Each `li` of that `ol` | One note: editable text, its line breaks kept as written |
 | `data-footnote-target` | A `li.ekd-footnote`, for a moment | The note the reader has jumped to |
 
-**The marker** reads as a link: the accent, underlined, and a step heavier, as a
-link in the document is, and a heavier underline under the pointer. Inside a
-highlight it takes the ink of the text, as every link does. It is the
-superscript's own size and adds nothing to the line: the `sup` rule gives it no
-height. **It has no target beyond the number.** A marker sits inside a sentence,
+**The marker** is a small figure raised above the line: the sans at 0.7em of the
+text, semibold, in lining and tabular figures, raised by half an em, in the
+accent, with a wash in `--accent-soft` under the pointer and no underline. It
+is told from the text by its size, its face and its place, so it does not rest
+on its hue (`--accent` holds 4.5:1 on the sheet, and on the wash under the
+pointer, in the eight palettes). The `sup` that holds it is set back to the
+text's size and the baseline, so the marker's own size and raise are the whole
+of it; that rule needs `:has()`. Inside a highlight it takes the ink of the
+text, as every link does. It adds nothing to the line: the `sup` rule gives it
+no height. **It has no target beyond the number.** A marker sits inside a sentence,
 and WCAG 2.2 SC 2.5.8 exempts a target in running text from the 24px minimum
 (the Inline exception). Until 0.41.0 it drew an invisible 24 by 24 square around
 the number, which in an editor caught a click 4 to 8px beside the number that
 was meant for the text. A separator between two markers (a comma, a space) is
 the writer's. The focus ring is the system's: the
-accent, 2px, offset 2px, `--radius-xs`, written on the marker so that it does not
-depend on the reset being loaded.
+accent, 2px, offset 2px, as round as the marker's own box, `--radius-md` (6px,
+the prototype's; it was `--radius-xs`), written on the marker so that it does
+not depend on the reset being loaded.
 
-**The list** is set off by a rule in `--rule-strong`, the document's section
-boundary, and by space above it, and is a size down (`--fs-base`) in the
-document's face. The numbers are the `ol`'s own, decimal, so the Nth note is
+**The list** is set off by space above it (2.4em) and a dagger, centred on a
+short rule (a hairline in `--rule-strong` on each side of it, which is the live
+application's ink for the rule above its notes, 40% of the width in all; the
+rule is decorative, and the dagger is `--fg-3`), and is a size down (`--fs-md`, 17px) in the document's face. The dagger
+is drawn and not said: it is generated text with an empty alternative, so a
+screen reader is told the list by its name. Under forced colours, where a
+gradient is not drawn, a plain rule in the text colour stands in. The numbers
+are the `ol`'s own, decimal and old-style, so the Nth note is
 numbered N and the marker whose text is N points at it: give the `ol` no `start`,
 `type` or `reversed`, write the markers in the order of the notes, and keep the
 notes in that order. A note keeps its line breaks as typed (`white-space:
@@ -2301,7 +2312,10 @@ pre-wrap`), whether they are `br` elements or newline characters in the text, an
 an address in it wraps and does not widen the page.
 
 **The target** is a wash in `--accent-soft` with `--fg-1` over it, which
-`check:contrast` holds at 4.5:1 in the eight palettes. It fades in and out over
+`check:contrast` holds at 4.5:1 in the eight palettes. The wash is the text's,
+as the prototype has it: it is clipped to the entry's content box
+(`background-clip: content-box`), so it stops at the entry's 0.15em of padding
+and reaches nothing beyond the entry. It fades in and out over
 `--dur-slow` when the application sets and removes `data-footnote-target`, and
 it is up to the application to remove it a moment after the jump. A reader who
 asked for no motion gets the wash without the fade. In forced colours, where a
@@ -2368,6 +2382,85 @@ them.
   (`indent`). Any other value draws nothing. The rules name the element with
   the attribute, under `.ekd-editor`, so they do not reach `data-align` or
   `data-size` as other components use them.
+- A table is a block: a `figure` with the class `ekd-table`, holding the table
+  in its wrapper and its caption after it. The table is the text's serif at
+  0.92 of its size, in lining and tabular figures, with a rule under each row
+  and none between columns, and its head and foot are closed by the double
+  rule (the foot is the head turned over: the hairline above, the 2px line
+  below). A head cell is the small label (`.ekd-label`), set on the paragraph
+  of the cell and not on the cell, so that its text starts where the text under
+  it starts; it follows the reader's text size (`--ekd-text-scale`) as the cells
+  do. A head cell that holds no paragraph is semibold. The cells are padded 0.45em 0.7em 0.5em, the first row a little
+  deeper at the top. A cell keeps a word whole (`overflow-wrap: break-word`):
+  a column narrower than the table makes the table scroll in its wrapper, and
+  does not break words in the middle. A table stands 0.8em from the blocks
+  round it. That is the gap in the form the editor draws, a `figure` inside the
+  node view's own wrapper (`div.react-renderer`): the figure's 0.8em margin
+  and the wrapper's flow margin collapse, so the gap is 0.8em after a heading
+  and after a list as well, and 0.8em after a paragraph. A figure that is a
+  child of the editor, as in the markup of this contract, takes the flow
+  rules' gaps instead: 0.5em after a heading, 0.7em after a list or a quote,
+  and 0.8em otherwise. Keep the figure and its wrapper plain blocks, with no
+  padding, border or overflow, or the margins do not collapse.
+  The paragraphs of a cell and of a callout stand 0.7em apart, as in the text.
+  Three attributes choose the lines, each with a closed set of values. An
+  unknown value of `data-frame` or `data-line-style` is ignored, as if the
+  attribute were absent, and the table draws its default; `data-borders` is
+  read by the letters it holds (a value with none of them draws no border):
+  `data-frame` on the figure is `top`, `bottom` or `none`, and absent is both;
+  `data-line-style` on the figure is `dashed`, `dotted` or `double`, and absent
+  is solid: the head and foot become one line of that style in the same room,
+  and the cells' borders take it (`double` leaves them solid); `data-borders`
+  on a cell is the sides that carry a border, `t`, `r`, `b` and `l` in that
+  order, in `--rule-control`, the sides of the page and not of the text's
+  direction, the empty string is none and absent keeps the table's own rules.
+  A table whose every cell has an empty `data-borders` has no rule at all,
+  under forced colours at its head and foot too (its cells are edged there, as
+  every cell is). A
+  row's height, `data-height` on a `tr`, is the editor's to write, and it also
+  writes it as a `style` (the page's policy allows it): nothing here reads
+  the attribute, since a row is never shorter than its text and the style is
+  its height. The lines are 1px, 2px or 4px on every screen, and only the gap
+  between the two lines of the double rule follows the interface scale. The
+  rules at the head and foot are backgrounds, set `print-color-adjust: exact`
+  so that they print. Each
+  figure writes its own lines into private properties (`--ekd-table-*`, not
+  for an application to set), so a table in a cell of another does not take the
+  lines of the table round it. Under forced colours a gradient is not drawn and
+  a transparent border is forced to the text colour: the head and foot are
+  borders of their own (a double border, or the line of the style, and none for
+  a side the frame leaves bare), and every cell is edged on all four sides,
+  whether or not the writer gave it a border. A browser with no `:has()` draws
+  the double rule on a table whose cells have none.
+- The caption of a table and of an image is the text's serif in italic at
+  `--fs-md`, at a leading of 1.4, in `--fg-2`. The table's stands under the
+  table, 12px from it, and the image's 8px under the picture; the caption of
+  a table whose `lang` is Greek is set in the companion, as the text is. The
+  prototype draws the table's caption above it; the owner decided it stays
+  below.
+- A picture is square and has no border or radius. The two states that have no
+  picture keep their edge (solid, and dashed) and are square with it. The frame
+  starts at the start edge of the column and is not centred, as the prototype
+  centres it, because the drag of the handle assumes the frame starts there.
+- A callout keeps the package's frame and wash, the type's hairline and ground,
+  with its icon in a column of its own: a line in the tone's colour at one edge
+  is not drawn (see AGENTS.md, "No coloured edge stripe"). Its paragraphs
+  stand 0.7em apart.
+- A footnote marker is a small figure raised above the line: the sans, 0.7em of
+  the text, semibold, lining and tabular, raised by half an em, in the accent,
+  with a wash of `--accent-soft` under the pointer and no underline. It is told
+  from the text by its size, face and place, as well as by its ink. The `sup`
+  that holds it is set back to the text's size and the baseline (this needs
+  `:has()`, which every current browser has). The list of notes is set off by
+  space above it (2.4em) and a dagger on a short rule, centred on a line 40% of
+  the width; the dagger is drawn and not said (an empty alternative text, in
+  `@supports`), and under forced colours it is a plain rule in the text colour.
+  The entries are `--fs-md` at a leading of 1.5, 0.45em apart, numbered
+  old-style.
+- A heading directly under a heading is 0.5em below it, with a level or without.
+  (Before this release a heading with no level stood 1.3em or 1.6em under the
+  one above it, which was neither the prototype's gap nor the gap of a heading
+  with a level.)
 - The caret is `--fg-1`, and the selection is the reset's. A selection across
   a highlight is drawn in the accent, so that it can be seen.
 - Focus on the root draws the reset's focus ring. The stylesheet does not
@@ -2474,6 +2567,8 @@ them.
 A table scrolls inside its own wrapper at every width. Its styles are not
 `styles/table.css`, which draws a card with a sticky header and expects `thead`
 and `tbody`: an editor's table has header cells in any row and any column.
+A column the writer has given a width (a `col` with a `style` that starts with
+`width`) puts the table in a fixed layout, so the width holds.
 
 This is the contract. An application's editor writes these names, and the
 package styles them.
@@ -2485,7 +2580,7 @@ package styles them.
 | `data-align`, `data-spacing`, `data-after`, `data-indent`, `data-first-line` | A `p`, or a heading (`h1` to `h4`) | The layout of one block, with the values in "The document surface" |
 | `class="ekd-sheet"` | The element that holds the title and the editor | The sheet: the ground a document is set on, 64 characters wide, with its room round it. One optional property: `--ekd-sheet-margin`, a length, for the room at its end edge where notes stand |
 | `class="ekd-document-title"` | A heading, or a `PageHeading` or `EditableTitle` through `className` | The title of the document, at `--fs-writing-title` |
-| `class="ekd-label"` | A table's head cells, a running head | The small label: sans, `--fs-2xs`, semibold, tracked, `--fg-3`. Case is the writer's; not for a line above a heading |
+| `class="ekd-label"` | A running head. A table's head cells take it without a class, on their paragraph | The small label: sans, `--fs-2xs`, semibold, tracked, `--fg-3`. Case is the writer's; not for a line above a heading |
 | `class="ekd-double-rule"` | An `hr` or an empty `div` with `aria-hidden` | A double rule: 2px over a hairline 4px below it, in `--double`, 5px tall. It stands where a hairline would and replaces it |
 | `target="_blank"` | An `a` | Opens a new tab, and is followed by a generated notice for a screen reader |
 | `h1`, `h2`, `h3`, `p`, `ul`, `ol`, `li`, `blockquote`, `hr` | Elements | The blocks, with no class |
@@ -2493,12 +2588,17 @@ package styles them.
 | `strong`, `em`, `u`, `s`, `code`, `sup`, `sub`, `a`, `mark` | Elements | The nine marks, with no class |
 | `data-placeholder="…"` | A block or a caption, while it is empty | The prompt shown in it. Drawn, and not read by a screen reader |
 | `data-node-selected` | A block selected as a whole | An outline in the accent. `ProseMirror-selectednode` is answered too |
-| `class="ekd-table-wrap"` | The element round a `table` | The scroll container. `tableWrapper` is answered too |
+| `class="ekd-table"` | A `figure` that holds the table in its wrapper and its caption after it | A table block, with its own lines |
+| `data-frame` | The `figure.ekd-table` | `top`, `bottom` or `none`: the double rule at the head, at the foot, or at neither. Absent is both |
+| `data-line-style` | The `figure.ekd-table` | `dashed`, `dotted` or `double`: the head and foot as one line of that style, and the cells' borders in it (`double` leaves them solid). Absent is solid |
+| `class="ekd-table-wrap"` | The element round a `table` | The scroll container, which draws the double rule at the head and the foot. `tableWrapper` is answered too |
 | `th`, `td` | Table cells | A header cell and a cell, in any row or column |
+| `data-borders` | A `th` or `td` | The sides of the cell that carry a border: `t`, `r`, `b`, `l`, in that order, or the empty string for none. Absent keeps the table's own rules |
+| `data-height` | A `tr` | The row's height in pixels. The editor also writes it as a `style`; nothing here reads the attribute |
 | `data-cell-selected` | A `th` or `td` | A selected cell, and each cell of a selected range. `selectedCell` is answered too |
 | `class="ekd-column-resize"` | An element inside a cell | The handle on the column's edge. `column-resize-handle` is answered too |
 | `data-column-resizing` | The root, while a column is dragged | The resize cursor. `resize-cursor` is answered too |
-| `class="ekd-table-caption"` | A `figcaption` or `p` after the wrapper | The caption under a table |
+| `class="ekd-table-caption"` | A `figcaption` or `p` after the wrapper | The caption under a table, in the serif's italic. `lang` on it sets its language |
 | `class="ekd-image"`, `data-state` | A `figure` | An image block, and the two states it has no picture in. Its names are tabled in "The image block" |
 | `class="ekd-image-resize"` | An element in the block's frame | The handle on the block's end edge, a slider that `attachImageResize` makes work |
 | `class="ekd-footnote-ref"` | An `a` in a `sup`, with the number as its text | A footnote marker. Its names are tabled in "Footnotes" |

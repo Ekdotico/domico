@@ -4625,8 +4625,9 @@ await it('The image block is styled by the documented names, in tokens, and hold
   assert.match(img, /inline-size:\s*100%;/);
   assert.match(img, /block-size:\s*auto;/, 'a picture is stretched to the height of its box');
   assert.match(img, /max-inline-size:\s*100%;/);
-  assert.match(img, /border:\s*1px solid var\(--rule-soft\);/);
-  assert.match(img, /border-radius:\s*var\(--radius-lg\);/);
+  // The picture is square and has no border, as the prototype draws it (the owner's decision of 4 December 2026).
+  assert.match(img, /border:\s*0;/);
+  assert.match(img, /border-radius:\s*0;/);
   assert.match(img, /display:\s*block;/);
 
   // The caption is the table's caption: one rule for both.
@@ -4768,14 +4769,18 @@ await it('Footnotes are styled by the documented names, in tokens, and hold the 
   assert.ok(start > 0, 'the footnotes are not in the editor stylesheet');
   const section = css.slice(start);
 
-  // The marker reads as a link, and is not given a height in the line.
+  // The marker is the accent, and is told from the text by its size, its face and its place, and not by a hue
+  // alone (a small raised sans figure: it has no underline); and it is not given a height in the line, so it
+  // cannot open it. It is raised by its own offset, which is a place and not an enlarged target.
   const ref = must('.ekd-footnote-ref');
-  assert.ok(!/position\s*:/.test(ref), 'the marker is positioned, which only an enlarged target needs');
   assert.match(ref, /color:\s*var\(--accent\);/, 'the marker is not the colour of a link');
-  assert.match(ref, /text-decoration:\s*underline;/, 'the marker differs from the text by a hue alone');
-  assert.match(ref, /font-weight:\s*var\(--fw-medium\);/);
-  assert.ok(!/(?:^|[;\s])(?:display|line-height|height|block-size|padding[\w-]*|margin[\w-]*)\s*:/.test(ref), 'the marker is given a box that can open the line');
-  assert.match(must('.ekd-footnote-ref:hover'), /text-decoration-thickness:\s*0\.12em;/);
+  assert.match(ref, /font-size:\s*0\.7em;/, 'the marker differs from the text by a hue alone: it is not smaller');
+  assert.match(ref, /font-family:\s*var\(--font-sans\);/, 'the marker differs from the text by a hue alone: it is not in another face');
+  assert.match(ref, /inset-block-start:\s*-0\.5em;/, 'the marker differs from the text by a hue alone: it is not raised');
+  assert.match(ref, /font-weight:\s*var\(--fw-semi\);/);
+  assert.match(ref, /text-decoration:\s*none;/);
+  assert.ok(!/(?:^|[;\s])(?:display|line-height|height|block-size|padding-block[\w-]*|margin-block[\w-]*)\s*:/.test(ref), 'the marker is given a box that can open the line');
+  assert.match(must('.ekd-footnote-ref:hover'), /background:\s*var\(--accent-soft\);/, 'the marker shows nothing under the pointer');
   assert.match(css, /mark \.ekd-footnote-ref\s*\{\s*color:\s*inherit;/, 'a marker in a highlight takes the accent, which does not hold there');
 
   // No enlarged target: a marker in a sentence is exempt from 24px (WCAG 2.5.8,
@@ -4788,18 +4793,15 @@ await it('Footnotes are styled by the documented names, in tokens, and hold the 
   const focus = must('.ekd-footnote-ref:focus-visible');
   assert.match(focus, /outline:\s*2px solid var\(--accent\);/, 'the marker has no focus ring');
   assert.match(focus, /outline-offset:\s*2px;/);
-  assert.match(focus, /border-radius:\s*var\(--radius-xs\);/);
   assert.ok(!/:focus\s*\{|outline:\s*none|outline:\s*0/.test(section), 'a rule removes the focus ring');
 
-  // The list: set apart by the section rule, numbered by the list.
+  // The list: set apart by space and the dagger on its short rule (held by the editor's own guard), numbered by the list.
   const list = must('.ekd-footnotes');
-  assert.match(list, /border-block-start:\s*1px solid var\(--rule-strong\);/, 'the notes are not set apart by a rule');
-  assert.match(list, /margin-block-start:\s*var\(--sp-7\);/);
-  assert.match(list, /padding-block-start:\s*var\(--sp-4\);/);
-  assert.match(list, /font-size:\s*var\(--fs-base\);/);
+  assert.match(list, /margin-block-start:\s*2\.4em;/);
+  assert.match(list, /padding-block-start:\s*1\.4em;/);
   const ol = must('.ekd-footnotes > ol');
   assert.match(ol, /list-style:\s*decimal;/, 'the numbers are not the list\'s own, and can disagree with the markers');
-  assert.match(ol, /padding-inline-start:\s*var\(--sp-7\);/, 'the numbers have no room');
+  assert.match(ol, /padding-inline-start:\s*1\.6em;/, 'the numbers have no room');
   assert.ok(!/counter-(?:reset|increment)/.test(section), 'the notes are numbered by a counter, which can disagree with the markers');
   assert.match(must('.ekd-footnotes > ol > li::marker'), /color:\s*var\(--fg-2\);/);
 
@@ -4808,11 +4810,11 @@ await it('Footnotes are styled by the documented names, in tokens, and hold the 
   assert.match(note, /white-space:\s*pre-wrap;/, 'a line break in a note is lost');
   assert.match(note, /overflow-wrap:\s*anywhere;/, 'an address in a note widens the page');
   assert.match(note, /transition:\s*background-color var\(--dur-slow\) var\(--ease-soft\);/);
-  assert.match(must('.ekd-footnote + .ekd-footnote'), /margin-block-start:\s*var\(--sp-2\);/);
+  assert.match(must('.ekd-footnote + .ekd-footnote'), /margin-block-start:\s*0\.45em;/);
 
   // The highlight, and the media queries.
   assert.match(must('.ekd-footnote[data-footnote-target]'), /background-color:\s*var\(--accent-soft\);/, 'the jump is not shown');
-  assert.match(media('(prefers-reduced-motion: reduce)'), /\.ekd-footnote\s*\{\s*transition:\s*none;\s*\}/, 'the note fades for a reader who asked for no motion');
+  assert.match(media('(prefers-reduced-motion: reduce)'), /\.ekd-footnote,\s*\.ekd-footnote-ref\s*\{\s*transition:\s*none;\s*\}/, 'the note or the marker fades for a reader who asked for no motion');
   assert.match(media('(forced-colors: active)'), /\.ekd-footnote\[data-footnote-target\]\s*\{[^}]*outline:\s*2px solid Highlight;/, 'the jump is not shown in forced colours, where a wash is not drawn');
   assert.ok(!/@keyframes|animation\s*:/.test(section), 'the highlight moves by a means the reduced-motion rule does not reach');
 
@@ -4822,7 +4824,7 @@ await it('Footnotes are styled by the documented names, in tokens, and hold the 
   for (const [length] of section.matchAll(/(?<![\w-])\d+(?:\.\d+)?px/g)) {
     assert.ok(['1px', '2px'].includes(length), `the footnotes write the length ${length}`);
   }
-  assert.ok(!/text-transform|font-size:\s*\d|transition:[^;]*\d+m?s\b|cubic-bezier|var\(--[\w-]+\s*,/.test(section), 'the footnotes write a literal, or a fallback');
+  assert.ok(!/text-transform|font-size:\s*\d[\d.]*px|transition:[^;]*\d+m?s\b|cubic-bezier|var\(--[\w-]+\s*,/.test(section), 'the footnotes write a literal, or a fallback');
   assert.ok(!/(?:^|[;\s{])(?:left|right|margin-left|margin-right|padding-left|padding-right)\s*:/.test(section), 'the footnotes use a physical side, and are wrong in a right to left document');
 
   // Every pair of inks that the footnotes draw is one `check:contrast` measures.
@@ -4832,9 +4834,15 @@ await it('Footnotes are styled by the documented names, in tokens, and hold the 
     ['accent', 'bg-canvas', 'the marker and its focus ring'],
     ['fg-2', 'bg-canvas', 'the numbers of the notes'],
     ['fg-1', 'accent-soft', 'a note that has been jumped to'],
+    ['fg-2', 'accent-soft', 'the number of a note that has been jumped to'],
+    ['accent', 'bg-surface', 'the marker on the sheet'],
+    ['accent', 'accent-soft', 'the marker under the pointer, on its wash'],
+    ['fg-3', 'bg-surface', 'the dagger on the sheet'],
   ]) {
-    assert.ok(threshold(fg, bg) >= 4.5, `check:contrast does not hold ${what}: --${fg} on --${bg} at 4.5:1`);
+    assert.ok(pairs.some(([a, b, t]) => a === fg && b === bg && t >= 4.5), `check:contrast does not hold ${what}: --${fg} on --${bg} at 4.5:1`);
   }
+  // A writer's border on a cell, against the wash of a selected cell: a boundary, 3:1.
+  assert.ok(pairs.some(([a, b, t]) => a === 'rule-control' && b === 'accent-soft' && t >= 3), 'check:contrast does not hold a writer\'s cell border on a selected cell: --rule-control on --accent-soft at 3:1');
 
   // The same rules are in every entry that carries the editor.
   for (const entry of ['base.css', 'components.css']) {
@@ -5306,7 +5314,7 @@ await it('The editor holds its heading look, its spacing, its link notice, its d
   // heading rules, which then win by order (measured in Chromium: 3.2px under
   // a paragraph and 8px under a plain heading and under one with a level).
   const code = at('.ekd-editor > :where(.ekd-code)');
-  assert.ok(code > at('.ekd-editor > * + *') && code < at('.ekd-editor > :where(h1, h2, h3) + *'), 'the code block spacing is not between the flow rule and the heading rules');
+  assert.ok(code > at('.ekd-editor > * + *') && code < at('.ekd-editor > :where(h1, h2, h3):not([data-level]) + *'), 'the code block spacing is not between the flow rule and the heading rules');
   assert.ok(code < at('.ekd-editor > :where(h1, h2, h3, h4, h5, h6)[data-level] + *'), 'the code block spacing is after the heading rules, and would win over the 0.5em under a heading');
   assert.equal(declared(top[code], 'margin-block'), '0.2em', 'a code block is not 0.2em from the text before it');
   // A list or a quote is 0.7em (11.2px) from the block before it and after it,
@@ -5415,6 +5423,350 @@ await it('The editor holds its heading look, its spacing, its link notice, its d
   // The page heading's own rules are untouched.
   assert.match(inRule('.ekd-page-heading-greek')?.body ?? '', /font-family:\s*var\(--font-sans\);\s*font-size:\s*var\(--serif-fit\);/, 'the Greek run of a page heading no longer sets the sans at the serif-fit size');
   assert.match(inRule('.ekd-editable-title-box[data-greek]:focus-within::after')?.body ?? '', /font-family:\s*var\(--font-sans\);/, 'the edited field of an editable title outside a document title is no longer in the sans while it holds Greek');
+});
+
+// The blocks of a document and the tables: held as the stylesheet states them, by
+// computing the cascade where jsdom can (the figure's lines, the gaps, the
+// captions, the head cell's label) and by the rule's text and its place where it
+// cannot (`:has()`, generated content, media queries, and the order of rules that
+// tie). jsdom reads a custom property as it is declared and resolves none, so the
+// lines of a table are compared as the names they hold. Each assertion was broken
+// in turn and seen to fail (the pull request that added them lists each).
+await it('The editor draws its tables, captions, images, callouts and footnotes as the prototype does, and keeps their promises', async () => {
+  const { readFileSync } = await import('node:fs');
+  const raw = readFileSync(new URL('../dist/styles/editor.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  // The width of a line is not scaled, and `unscaleCss` strips the factor, so a line
+  // that scaled would read as one that did not: the stylesheet is also read as it is built.
+  const css = unscaleCss(raw);
+  const blocks = (text) => {
+    const out = [];
+    for (let i = 0; i < text.length;) {
+      const open = text.indexOf('{', i);
+      if (open < 0) break;
+      let depth = 1;
+      let j = open + 1;
+      while (j < text.length && depth) {
+        if (text[j] === '{') depth++;
+        else if (text[j] === '}') depth--;
+        j++;
+      }
+      const prelude = text.slice(i, open).trim();
+      const body = text.slice(open + 1, j - 1);
+      out.push(prelude.startsWith('@') ? { prelude, body, inner: blocks(body) } : { prelude, body });
+      i = j;
+    }
+    return out;
+  };
+  const selectors = (prelude) => {
+    const out = [];
+    let depth = 0;
+    let from = 0;
+    for (let i = 0; i < prelude.length; i++) {
+      if (prelude[i] === '(' || prelude[i] === '[') depth++;
+      if (prelude[i] === ')' || prelude[i] === ']') depth--;
+      if (prelude[i] === ',' && depth === 0) { out.push(prelude.slice(from, i).trim()); from = i + 1; }
+    }
+    out.push(prelude.slice(from).trim());
+    return out;
+  };
+  const everything = blocks(css);
+  const top = everything.filter((b) => !b.inner);
+  const media = everything.filter((b) => b.inner);
+  const rawTop = blocks(raw).filter((b) => !b.inner);
+  // The browser takes the last declaration among rules of equal weight, and a rule that names a selector twice
+  // is two rules of one weight: so a selector's rule is every rule that names it, in file order, and a property
+  // is read from the last that sets it. A rule added later in the file that undoes a promise is seen here.
+  const ruleFor = (selector, list = top) => {
+    const same = list.filter((b) => selectors(b.prelude).includes(selector));
+    return same.length ? { prelude: same.at(-1).prelude, body: same.map((b) => b.body).join(';'), count: same.length } : undefined;
+  };
+  // Where the last rule that names a selector stands, among every block of the file, `@media` and `@supports` included.
+  const at = (selector) => everything.findLastIndex((b) => !b.inner && selectors(b.prelude).includes(selector));
+  // Where the last at-rule with this query that holds a rule for the selector stands.
+  const placeOf = (query, selector) => everything.findLastIndex((b) => b.inner && b.prelude === query && b.inner.some((r) => selectors(r.prelude).includes(selector)));
+  const declared = (rule, property) => rule?.body.split(';').map((d) => d.trim()).findLast((d) => d.startsWith(`${property}:`))?.slice(property.length + 1).trim();
+  const computed = (markup, id, property) => {
+    const win = new JSDOM(`<style>${css}</style><div class="ekd-editor" lang="en">${markup}</div>`).window;
+    return win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(property);
+  };
+  const figure = (attrs, id = 'f') => `<figure class="ekd-table" ${attrs} id="${id}"></figure>`;
+  const lines = (attrs) => {
+    const win = new JSDOM(`<style>${css}</style><div class="ekd-editor">${figure(attrs)}</div>`).window;
+    const style = win.getComputedStyle(win.document.getElementById('f'));
+    return Object.fromEntries(['head', 'foot', 'gradient-head', 'gradient-foot', 'edge-head', 'edge-foot', 'edge-px', 'edge-style', 'edge-room', 'cell-style', 'forced-style', 'forced-px', 'forced-head', 'forced-foot']
+      .map((name) => [name, style.getPropertyValue(`--ekd-table-${name}`)]));
+  };
+
+  // The lines of a table. Each figure writes its own, in custom properties the wrapper and the
+  // cells read, so a table in a cell of another does not take the lines of the table round it.
+  const DEFAULTS = {
+    head: 'var(--double)', foot: 'var(--double)',
+    'gradient-head': 'var(--ekd-table-head)', 'gradient-foot': 'var(--ekd-table-foot)',
+    'edge-head': 'transparent', 'edge-foot': 'transparent', 'edge-px': '0', 'edge-style': 'solid',
+    'edge-room': 'calc(3px + var(--sp-1)/2)', 'cell-style': 'solid',
+    'forced-style': 'double', 'forced-px': '5',
+    'forced-head': 'var(--ekd-table-forced-style)', 'forced-foot': 'var(--ekd-table-forced-style)',
+  };
+  assert.deepEqual(lines(''), DEFAULTS, 'a table with no attribute does not draw the double rule at its head and its foot, in solid cells');
+  assert.deepEqual(lines('data-frame="both"'), DEFAULTS, 'data-frame="both" is not the default, and draws something else');
+  assert.deepEqual(lines('data-frame="sideways" data-line-style="wavy"'), DEFAULTS, 'a value outside the set draws something');
+  assert.deepEqual(lines('data-frame="top"'), { ...DEFAULTS, foot: 'transparent', 'forced-foot': 'none' }, 'data-frame="top" does not leave the foot bare');
+  assert.deepEqual(lines('data-frame="bottom"'), { ...DEFAULTS, head: 'transparent', 'forced-head': 'none' }, 'data-frame="bottom" does not leave the head bare');
+  assert.deepEqual(lines('data-frame="none"'), { ...DEFAULTS, head: 'transparent', foot: 'transparent', 'forced-head': 'none', 'forced-foot': 'none' }, 'data-frame="none" draws a rule');
+  // Another line style draws the rule as the wrapper's own border, in place of the double rule, and styles the cells' borders.
+  const STYLED = { 'gradient-head': 'transparent', 'gradient-foot': 'transparent', 'edge-head': 'var(--ekd-table-head)', 'edge-foot': 'var(--ekd-table-foot)', 'edge-px': '2' };
+  assert.deepEqual(lines('data-line-style="dashed"'), { ...DEFAULTS, ...STYLED, 'edge-style': 'dashed', 'cell-style': 'dashed', 'forced-style': 'dashed', 'forced-px': '2' }, 'dashed is not two dashed lines and dashed cells');
+  assert.deepEqual(lines('data-line-style="dotted"'), { ...DEFAULTS, ...STYLED, 'edge-style': 'dotted', 'cell-style': 'dotted', 'forced-style': 'dotted', 'forced-px': '2' }, 'dotted is not two dotted lines and dotted cells');
+  assert.deepEqual(lines('data-line-style="double"'), { ...DEFAULTS, ...STYLED, 'edge-style': 'double', 'edge-px': '4', 'edge-room': '1px', 'forced-px': '4' }, 'double is not a 4px double line with the cells solid');
+  assert.deepEqual(lines('data-line-style="dashed" data-frame="top"'), { ...DEFAULTS, ...STYLED, 'edge-style': 'dashed', 'cell-style': 'dashed', 'forced-style': 'dashed', 'forced-px': '2', foot: 'transparent', 'forced-foot': 'none' }, 'the frame and the line style do not combine');
+  // A table in a cell of another starts from the defaults and not from the lines of the table round it.
+  const nested = new JSDOM(`<style>${css}</style><div class="ekd-editor"><figure class="ekd-table" data-frame="none" data-line-style="dashed"><figure class="ekd-table" id="inner"></figure></figure></div>`).window;
+  const inner = nested.getComputedStyle(nested.document.getElementById('inner'));
+  assert.equal(inner.getPropertyValue('--ekd-table-cell-style'), 'solid', 'a table in a cell takes the dashed cells of the table round it');
+  assert.equal(inner.getPropertyValue('--ekd-table-head'), 'var(--double)', 'a table in a cell takes the missing frame of the table round it');
+  // The defaults also stand on the editor, for a table that is in no figure.
+  const defaults = ruleFor('.ekd-editor :where(.ekd-table)');
+  assert.equal(declared(defaults, '--ekd-table-cell-style'), 'solid', 'a table in no figure has no default line style, and its cells would have none');
+  assert.ok(top.some((b) => selectors(b.prelude).includes('.ekd-editor') && selectors(b.prelude).includes('.ekd-editor :where(.ekd-table)') && b.body.includes('--ekd-table-cell-style')), 'the defaults of a table are not on the editor as well as on every figure');
+  assert.ok(!top.some((b) => selectors(b.prelude).some((s) => /\.ekd-table\)?\[data-(frame|line-style)[^ ]*\] /.test(s))), 'a rule reads data-frame or data-line-style on a figure by a descendant selector, and a table in a cell would take it');
+
+  // The wrapper draws the double rule as four gradients: the 2px line at the head and the
+  // hairline under it, and the foot turned over, in --double through the figure's own inks, 1px
+  // and 2px on every screen and the gap between them the scaled half of --sp-1.
+  const wrap = ruleFor('.ekd-editor :is(.ekd-table-wrap, .tableWrapper)');
+  const background = declared(wrap, 'background') ?? '';
+  const gradient = (side, position, size) => `linear-gradient(var(--ekd-table-gradient-${side}), var(--ekd-table-gradient-${side})) ${position} / ${size} no-repeat`;
+  assert.ok(background.includes(gradient('head', '0 0', '100% 2px')), 'the head has no 2px line');
+  assert.ok(background.includes(gradient('head', '0 calc(2px + var(--sp-1) / 2)', '100% 1px')), 'the head has no hairline 2px (scaled) under its line');
+  assert.ok(background.includes(gradient('foot', '0 calc(100% - 2px - var(--sp-1) / 2)', '100% 1px')), 'the foot has no hairline above its line, the head turned over');
+  assert.ok(background.includes(gradient('foot', '0 100%', '100% 2px')), 'the foot has no 2px line at its bottom edge');
+  assert.equal(declared(wrap, 'padding-block'), 'var(--ekd-table-edge-room)');
+  // A background is left out of a print unless it is told it is the page, and these are rules.
+  assert.equal(declared(wrap, 'print-color-adjust'), 'exact', 'the rules at the head and the foot of a table are left out of a print');
+  assert.equal(declared(defaults, '--ekd-table-edge-room'), declared(ruleFor('.ekd-double-rule'), 'block-size'), 'the room round a table is not the double rule\'s height');
+  assert.equal(declared(wrap, 'border-block'), 'calc(var(--ekd-table-edge-px) * 1px) var(--ekd-table-edge-style) transparent');
+  assert.equal(declared(wrap, 'border-block-start-color'), 'var(--ekd-table-edge-head)');
+  assert.equal(declared(wrap, 'border-block-end-color'), 'var(--ekd-table-edge-foot)');
+  // A line's width is not scaled by the interface, and `unscaleCss` hides a scale: the stylesheet as built is read.
+  for (const b of rawTop) {
+    if (b.prelude.includes('.ekd-table') || b.prelude.includes('tableWrapper') || b.prelude.includes('.ekd-editor, ')) {
+      assert.ok(!/(?:^|[\s;])(?:--ekd-table-edge-px|--ekd-table-forced-px|border-block|background)[^;]*var\(--scale\)/.test(b.body), `${b.prelude} scales the width of a line with the interface`);
+    }
+  }
+  // No rule at all where every cell of this table has an empty data-borders: its own cells only, after the wrapper's rule.
+  const bare = ruleFor('.ekd-editor :is(.ekd-table-wrap, .tableWrapper):not(:has(> table > :is(tbody, thead, tfoot) > tr > :is(td, th):not([data-borders=""])))');
+  assert.ok(bare, 'a table whose every cell has no borders still has its double rule, or the rule that removes it reaches the cells of a table in a cell');
+  assert.equal(declared(bare, 'background'), 'none');
+  assert.equal(declared(bare, 'border-block-color'), 'transparent');
+  // Under forced colours a transparent border is drawn in the text colour, so the borderless table's head and foot are off by style.
+  assert.equal(declared(bare, '--ekd-table-forced-head'), 'none', 'a table with no borders still has its head rule under forced colours');
+  assert.equal(declared(bare, '--ekd-table-forced-foot'), 'none', 'a table with no borders still has its foot rule under forced colours');
+  const WRAP = '.ekd-editor :is(.ekd-table-wrap, .tableWrapper)';
+  const BARE = '.ekd-editor :is(.ekd-table-wrap, .tableWrapper):not(:has(> table > :is(tbody, thead, tfoot) > tr > :is(td, th):not([data-borders=""])))';
+  assert.ok(at(BARE) > at(WRAP), 'the rule for a table with no borders is before the wrapper\'s rule, which wins over it');
+  // Under forced colours a gradient is not drawn and a transparent border is forced to the text colour: the
+  // head and foot are borders, each with a style that is none where it is off. The block comes after the
+  // wrapper's own rule, which it overrides, and no rule in a forced-colours block takes a cell's border away.
+  const FORCED = '@media (forced-colors: active)';
+  const forcedRules = media.filter((m) => m.prelude === FORCED).flatMap((m) => m.inner);
+  const forced = ruleFor(WRAP, forcedRules);
+  assert.ok(forced, 'the head and the foot of a table have no form under forced colours');
+  assert.ok(placeOf(FORCED, WRAP) > at(WRAP), 'the forced-colours rule for the head and the foot is before the wrapper\'s own rule, which wins over it');
+  assert.ok(placeOf(FORCED, WRAP) > at(BARE), 'the forced-colours rule for the head and the foot is before the borderless rule');
+  for (const rule of forcedRules) {
+    if (selectors(rule.prelude).some((s) => /(?:^|[^\w-])(?:td|th)(?![\w-])/.test(s))) {
+      assert.ok(!/(?:^|;)\s*border(?:-[a-z-]+)?\s*:/.test(rule.body), `${rule.prelude} takes the borders of a cell away under forced colours, where every cell is edged`);
+    }
+  }
+  assert.equal(declared(forced, 'background'), 'none', 'a gradient is left under forced colours');
+  assert.equal(declared(forced, 'border-block-width'), 'calc(var(--ekd-table-forced-px) * 1px)');
+  assert.equal(declared(forced, 'border-block-start-style'), 'var(--ekd-table-forced-head)');
+  assert.equal(declared(forced, 'border-block-end-style'), 'var(--ekd-table-forced-foot)');
+
+  // The cells. Padding in em, the first row a little deeper at the top, a 1px border on every side that is
+  // transparent unless a rule colours it, the rule under a row in --rule and under a head cell in --rule-control, none
+  // under the last row (a head cell in it included), and the sides a writer asks for in --rule-control.
+  const cell = (markup, id, property) => computed(`<table><tbody>${markup}</tbody></table>`, id, property);
+  // jsdom resolves an em against its own 16px, and the table is 0.92 of it: 14.72px, so 0.45em is 6.624px, 0.7em 10.304px, 0.5em 7.36px.
+  assert.equal(cell('<tr><td id="c">x</td></tr><tr><td>y</td></tr>', 'c', 'padding'), '6.624px 10.304px 7.36px', 'a cell is not padded 0.45em 0.7em 0.5em');
+  assert.equal(cell('<tr><td>x</td></tr><tr><td id="c">y</td></tr>', 'c', 'min-inline-size'), '44.16px', 'a cell is not 3em wide at the least');
+  // jsdom cannot resolve a `var()` in the shorthand it follows, so the declaration is read, with its place after `border`.
+  const cells = ruleFor('.ekd-editor :where(th, td)');
+  assert.equal(declared(cells, 'border-style'), 'var(--ekd-table-cell-style)', 'a cell does not take the line style of its table');
+  assert.equal(declared(cells, 'border'), '1px solid transparent', 'a cell does not keep 1px on every side, transparent until a rule colours it');
+  assert.ok(cells.body.indexOf('border-style:') > cells.body.indexOf('border:'), 'the line style of a cell is before the border it styles');
+  assert.equal(cell('<tr><td id="c">x</td></tr><tr><td>y</td></tr>', 'c', 'border-block-end-color'), 'var(--rule)', 'the rule under a row is not --rule');
+  assert.equal(cell('<tr><th>x</th></tr><tr><th id="c">y</th></tr>', 'c', 'border-block-end-color'), 'rgba(0, 0, 0, 0)', 'the last row has a rule under it');
+  assert.equal(cell('<tr><th id="c">x</th></tr><tr><td>y</td></tr>', 'c', 'border-block-end-color'), 'var(--rule-control)', 'a head cell has no --rule-control under it');
+  assert.equal(cell('<tr><th id="c">x</th></tr>', 'c', 'border-block-end-color'), 'rgba(0, 0, 0, 0)', 'a head cell in the last row has a rule under it');
+  assert.equal(cell('<tr><th id="c">x</th></tr><tr><td>y</td></tr>', 'c', 'background'), 'var(--bg-surface-2)', 'a head cell has lost its ground');
+  assert.equal(cell('<tr><td id="c">x</td></tr><tr><td>y</td></tr>', 'c', 'text-transform'), 'none', 'a cell sets its text in capitals');
+  const sides = { t: 'border-top-color', r: 'border-right-color', b: 'border-bottom-color', l: 'border-left-color' };
+  for (const [letter, property] of Object.entries(sides)) {
+    const rule = ruleFor(`.ekd-editor :where(td, th)[data-borders*="${letter}"]`);
+    assert.equal(declared(rule, property), 'var(--rule-control)', `data-borders="${letter}" does not draw the ${property} in --rule-control`);
+    assert.equal(rule.body.split(';').filter((d) => d.trim()).length, 1, `data-borders="${letter}" sets more than its side`);
+  }
+  const own = ruleFor('.ekd-editor :where(td, th)[data-borders]');
+  assert.equal(declared(own, 'border-color'), 'transparent', 'a cell with data-borders does not set all four of its sides, and an empty one keeps the rule under its row');
+  for (const letter of Object.keys(sides)) {
+    assert.ok(at(`.ekd-editor :where(td, th)[data-borders*="${letter}"]`) > at('.ekd-editor :where(td, th)[data-borders]'), `the side ${letter} is before the rule that clears the cell's sides`);
+  }
+  assert.ok(at('.ekd-editor :where(td, th)[data-borders]') > at('.ekd-editor :where(tr:last-child > td, tr:last-child > th)'), 'data-borders is before the last row\'s rule, and loses to it');
+  assert.ok(at('.ekd-editor :where(tr:last-child > td, tr:last-child > th)') > at('.ekd-editor :where(th)'), 'the last row\'s rule is before the head cell\'s, and a lone head row has a rule under it');
+  assert.equal(declared(ruleFor('.ekd-editor :where(tr:first-child > td, tr:first-child > th)'), 'padding-block-start'), '0.65em');
+  // The table itself: the text's serif at 0.92 of its size, separate borders, tabular lining figures, no sans.
+  const table = ruleFor('.ekd-editor :where(table)');
+  assert.equal(declared(table, 'font-size'), '0.92em');
+  assert.equal(declared(table, 'line-height'), '1.45');
+  assert.equal(declared(table, 'font-variant-numeric'), 'lining-nums tabular-nums');
+  assert.equal(declared(table, 'border-collapse'), 'separate', 'a table with collapsed borders lets a neighbour\'s transparent side win the shared edge');
+  assert.equal(declared(table, 'font-family'), undefined, 'the cells of a table are set in a face of their own, and not in the text\'s serif');
+  assert.ok(ruleFor('.ekd-editor :where(table):has(> colgroup > col:is([style^="width"], [style*=" width"]))'), 'a column with a width given does not set the table in a fixed layout');
+  // The wash of a selected cell, and the ink of a head cell on it.
+  const selected = ruleFor('.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)');
+  assert.equal(declared(selected, 'background'), 'var(--accent-soft)');
+  assert.equal(declared(selected, 'box-shadow'), 'inset 0 0 0 1px var(--accent)');
+  assert.equal(declared(ruleFor('.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell) :where(p)'), 'color'), 'var(--fg-1)', 'a head cell\'s label on the selection wash is not in the ink of the text');
+  assert.equal(computed('<table><tbody><tr><th class="selectedCell"><p id="p">x</p></th></tr></tbody></table>', 'p', 'color'), 'var(--fg-1)');
+  assert.equal(declared(ruleFor('.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)', forcedRules), 'outline'), '2px solid Highlight', 'a selected cell has no outline under forced colours');
+  assert.ok(placeOf(FORCED, '.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)') > at('.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)'), 'the forced-colours outline of a selected cell is before the wash it replaces');
+
+  // The head cell is the small label: the paragraph of the cell, not the cell, so that the cell's padding is the
+  // table's own em and the head text starts where the text under it does. The one rule is the label's.
+  const label = ruleFor('.ekd-label');
+  assert.ok(label && selectors(label.prelude).includes('.ekd-editor :where(th) > :where(p)'), 'a head cell is not set in the small label');
+  // The label is a head cell's paragraph and nothing else of a table: a body cell's paragraph is not the label.
+  assert.deepEqual(selectors(label.prelude), ['.ekd-label', '.ekd-editor :where(th) > :where(p)'], 'the label rule names a selector that is not a head cell\'s paragraph');
+  const row = (head, body) => `<tr><th><p id="hp">${head}</p></th></tr><tr><td><p id="bp">${body}</p></td></tr>`;
+  assert.equal(cell(row('h', 'b'), 'hp', 'letter-spacing'), 'var(--tr-label)', 'a head cell\'s paragraph is not the label');
+  assert.equal(cell(row('h', 'b'), 'bp', 'letter-spacing'), 'normal', 'the paragraph of a body cell is the label');
+  assert.equal(cell(row('h', 'b'), 'bp', 'font-size'), '14.72px', 'the paragraph of a body cell is given a size of its own, and does not take the table\'s 0.92 of the text');
+  // A head cell's label follows the reader's text size, as the cells under it do; a running head keeps the label's own size.
+  assert.equal(cell(row('h', 'b'), 'hp', 'font-size'), 'calc(var(--fs-2xs) * var(--ekd-text-scale, 1))', 'a head cell\'s label does not follow the reader\'s text size');
+  assert.equal(computed('<p class="ekd-label" id="r">x</p>', 'r', 'font-size'), 'var(--fs-2xs)', 'a running head follows the text size, and it is not in the text');
+  // A head cell that holds no paragraph is semibold and not the browser's bold.
+  assert.equal(cell('<tr><th id="c">x</th></tr>', 'c', 'font-weight'), 'var(--fw-semi)', 'a head cell with no paragraph is the browser\'s bold');
+  // A cell keeps a word whole and the table scrolls: `break-word` leaves the cell's least width at its longest word,
+  // where `anywhere` lowers it to one letter and squeezes the table to the width of its cells' minimum.
+  assert.equal(cell('<tr><td id="c">x</td></tr>', 'c', 'overflow-wrap'), 'break-word', 'a cell breaks words in the middle where it should keep them whole and scroll');
+  assert.equal(cell('<tr><th id="c">x</th></tr>', 'c', 'overflow-wrap'), 'break-word', 'a head cell breaks words in the middle');
+  for (const b of top) {
+    if (selectors(b.prelude).some((s) => /(?:^|[^\w-])(?:td|th)(?![\w-])/.test(s) && !/ > :where\(p\)|:where\(p\)/.test(s))) {
+      assert.ok(!/overflow-wrap:\s*anywhere|word-break:\s*break-all|line-break:\s*anywhere/.test(b.body), `${b.prelude} lowers a cell's least width to one letter`);
+    }
+  }
+  for (const [property, value] of [['font-family', 'var(--font-sans)'], ['font-size', 'var(--fs-2xs)'], ['font-weight', 'var(--fw-semi)'], ['letter-spacing', 'var(--tr-label)'], ['color', 'var(--fg-3)']]) {
+    assert.equal(declared(label, property), value, `the label's ${property} moved`);
+  }
+  assert.ok(!label.body.includes('text-transform'), 'the small label sets capitals');
+  assert.ok(!top.some((b) => /text-transform/.test(b.body) && selectors(b.prelude).some((s) => /\bth\b|\.ekd-label/.test(s))), 'a head cell or a label takes capitals from a rule');
+
+  // The caption of a table and of an image: the text's serif in italic, the quiet ink; the table's below it.
+  for (const [cls, gap] of [['ekd-table-caption', 'var(--sp-3)'], ['ekd-image-caption', 'var(--sp-2)']]) {
+    const caption = (property) => computed(`<figure class="${cls === 'ekd-table-caption' ? 'ekd-table' : 'ekd-image'}"><figcaption class="${cls}" id="c">x</figcaption></figure>`, 'c', property);
+    assert.equal(caption('font-family'), 'var(--font-serif)', `the ${cls} is not in the serif`);
+    assert.equal(caption('font-style'), 'italic');
+    assert.equal(caption('font-size'), 'var(--fs-md)');
+    assert.equal(caption('line-height'), '1.4');
+    assert.equal(caption('color'), 'var(--fg-2)');
+    assert.equal(caption('margin-block-start'), gap, `the ${cls} is not ${gap} from what it is below`);
+  }
+
+  // The gaps. A table, a figure, a callout and a cell take the paragraph gap, 0.7em, between their paragraphs; a table
+  // stands 0.8em off its neighbours, the larger of its own margin and its wrapper's, after the flow rule and the
+  // reset; a heading is 0.5em above whatever follows it, a heading included, with a level or without.
+  assert.equal(computed('<div class="callout"><div class="callout-body"><div><div><p>a</p><p id="x">b</p></div></div></div></div>', 'x', 'margin-block-start'), '11.2px', 'the second paragraph of a callout is not 0.7em under the first');
+  assert.equal(computed('<table><tbody><tr><td><p>a</p><p id="x">b</p></td></tr></tbody></table>', 'x', 'margin-block-start'), '10.304px', 'the second paragraph of a cell is not 0.7em of the cell\'s text under the first');
+  for (const [first, second] of [['h1', 'h2'], ['h1', 'h3'], ['h2', 'h3']]) {
+    assert.equal(computed(`<p>a</p><${first}>a</${first}><${second} id="x">b</${second}>`, 'x', 'margin-block-start'), '8px', `a plain ${second} under a plain ${first} is not 0.5em`);
+  }
+  assert.equal(computed('<p>a</p><h2 data-level="1">a</h2><h3 data-level="2" id="x">b</h3>', 'x', 'margin-block-start'), '8px', 'a heading with a level under one is not 0.5em');
+  const tableGap = ruleFor('.ekd-editor :where(.ekd-table)');
+  assert.equal(declared(tableGap, 'margin-block'), '0.8em', 'a table does not stand 0.8em off the blocks round it');
+  assert.ok(at('.ekd-editor :where(.ekd-table)') > at('.ekd-editor > * + *'), 'the table\'s margin is before the flow rule, which wins over it');
+  assert.ok(at('.ekd-editor :where(.ekd-table)') > at('.ekd-editor :where(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, hr, figure, pre, table)'), 'the table\'s margin is before the reset of figures, which wins over it');
+  for (const s of ['.ekd-editor :where(td, th) > * + *', '.ekd-editor :where(.callout-body) :where(p + p)']) {
+    assert.equal(declared(ruleFor(s), 'margin-block-start'), '0.7em', `${s} is not 0.7em`);
+  }
+  assert.ok(!/margin-block-start:\s*var\(--sp-/.test(top.filter((b) => /callout-body|td, th/.test(b.prelude) && /\* \+ \*|p \+ p/.test(b.prelude)).map((b) => b.body).join('')), 'a gap in a cell or a callout is a token and not the paragraph gap');
+
+  // The image: the picture is square and has no border; the two states with no picture keep their edge (solid
+  // and dashed) and are square; the frame is not centred, because the drag of its handle assumes the start edge.
+  const image = ruleFor('.ekd-image-img');
+  assert.equal(declared(image, 'border'), '0', 'the picture has a border');
+  assert.equal(declared(image, 'border-radius'), '0', 'the picture has rounded corners');
+  const lost = ruleFor('.ekd-image:is([data-state="uploading"], [data-state="unavailable"]) .ekd-image-frame');
+  assert.equal(declared(lost, 'border'), '1px solid var(--rule-control)');
+  assert.equal(declared(lost, 'border-radius'), '0');
+  assert.equal(declared(ruleFor('.ekd-image[data-state="unavailable"] .ekd-image-frame'), 'border-style'), 'dashed', 'a missing picture\'s edge is not told from an arriving one\'s');
+  assert.ok(!declared(ruleFor('.ekd-image-frame'), 'margin-inline'), 'the frame is centred, and the handle of its drag no longer follows the pointer');
+
+  // Footnotes. The marker: a small raised figure in the sans, the accent, no underline, a wash under the pointer;
+  // the superscript that holds it is set back to the text and the baseline (the marker does the raising once).
+  const sup = ruleFor('.ekd-editor :where(sup):has(> .ekd-footnote-ref)');
+  assert.equal(declared(sup, 'font-size'), 'inherit', 'the marker is shrunk twice, by its superscript and by itself');
+  assert.equal(declared(sup, 'vertical-align'), 'baseline', 'the marker is raised twice');
+  const ref = ruleFor('.ekd-footnote-ref');
+  for (const [property, value] of [['position', 'relative'], ['inset-block-start', '-0.5em'], ['font-size', '0.7em'], ['font-family', 'var(--font-sans)'], ['font-weight', 'var(--fw-semi)'], ['color', 'var(--accent)'], ['text-decoration', 'none'], ['font-variant-numeric', 'lining-nums tabular-nums'], ['border-radius', 'var(--radius-md)']]) {
+    assert.equal(declared(ref, property), value, `the footnote marker's ${property} moved`);
+  }
+  assert.equal(declared(ruleFor('.ekd-footnote-ref:hover'), 'background'), 'var(--accent-soft)', 'the marker has no wash under the pointer');
+  // The marker is computed as it is drawn, so that a rule added later that undoes its size, its face or the
+  // superscript's reset is seen whatever it is written as: the marker is 0.7em (jsdom: 11.2px) of the text in the sans,
+  // relative, and the sup that holds it is the text's size on the baseline.
+  const markerOf = '<p><sup id="s"><a class="ekd-footnote-ref" id="x">1</a></sup></p>';
+  assert.equal(computed(markerOf, 'x', 'font-size'), '11.2px', 'the footnote marker is not 0.7em of the text');
+  assert.equal(computed(markerOf, 'x', 'font-family'), 'var(--font-sans)', 'the footnote marker is not in the sans');
+  assert.equal(computed(markerOf, 'x', 'position'), 'relative', 'the footnote marker is not raised');
+  assert.equal(computed(markerOf, 's', 'font-size'), 'calc(var(--fs-writing) * var(--ekd-text-scale, 1))', 'the sup that holds a marker is not the text\'s size, and the marker is shrunk twice');
+  assert.equal(computed(markerOf, 's', 'vertical-align'), 'baseline', 'the sup that holds a marker is raised, and the marker is raised twice');
+  const MOTION = '@media (prefers-reduced-motion: reduce)';
+  for (const selector of ['.ekd-footnote-ref', '.ekd-footnote']) {
+    assert.equal(declared(ruleFor(selector, media.filter((m) => m.prelude === MOTION).flatMap((m) => m.inner)), 'transition'), 'none', `${selector} fades under reduced motion`);
+    assert.ok(placeOf(MOTION, selector) > at(selector), `the reduced-motion rule for ${selector} is before the rule it overrides`);
+  }
+  // The list: a dagger on a short rule, drawn and not said; the entries at 17px; old-style numbers.
+  const notes = ruleFor('.ekd-footnotes');
+  assert.equal(declared(notes, 'margin-block-start'), '2.4em');
+  assert.equal(declared(notes, 'padding-block-start'), '1.4em');
+  assert.ok(!declared(notes, 'border-block-start'), 'the list of notes has a rule across its top as well as the dagger');
+  const dagger = ruleFor('.ekd-footnotes::before');
+  assert.equal(declared(dagger, 'content'), '"†"', 'the dagger is not a dagger');
+  assert.equal(declared(dagger, 'inline-size'), '40%');
+  assert.equal(declared(dagger, 'color'), 'var(--fg-3)');
+  assert.equal(declared(dagger, 'print-color-adjust'), 'exact', 'the rules beside the dagger are left out of a print');
+  // The two hairlines are the live application's ink for the rule above its notes, --rule-strong, and decorative.
+  const hairlines = declared(dagger, 'background') ?? '';
+  assert.equal((hairlines.match(/linear-gradient\(var\(--rule-strong\), var\(--rule-strong\)\) (?:left|right) center \/ calc\(50% - 0\.8em\) 1px no-repeat/g) ?? []).length, 2, 'the dagger has not a hairline of 1px in --rule-strong on each side');
+  // The empty alternative is a rule of its own that overrides the plain content, so it comes after it.
+  const SUPPORTS = '@supports (content: "a" / "")';
+  assert.equal(declared(ruleFor('.ekd-footnotes::before', media.filter((m) => m.prelude === SUPPORTS).flatMap((m) => m.inner)), 'content'), '"†" / ""', 'the dagger is read by a screen reader, with no empty alternative');
+  assert.ok(placeOf(SUPPORTS, '.ekd-footnotes::before') > at('.ekd-footnotes::before'), 'the dagger\'s empty alternative is before the plain content, which wins over it: the dagger is read');
+  assert.equal(declared(ruleFor('.ekd-footnotes > ol'), 'padding-inline-start'), '1.6em');
+  assert.equal(declared(ruleFor('.ekd-footnotes > ol > li::marker'), 'font-variant-numeric'), 'oldstyle-nums tabular-nums');
+  assert.equal(declared(ruleFor('.ekd-footnotes > ol > li::marker'), 'color'), 'var(--fg-2)');
+  const entry = ruleFor('.ekd-footnote');
+  assert.equal(declared(entry, 'font-size'), 'var(--fs-md)');
+  assert.equal(declared(entry, 'line-height'), '1.5');
+  assert.equal(declared(entry, 'padding-inline'), '0.15em');
+  assert.equal(declared(ruleFor('.ekd-footnote + .ekd-footnote'), 'margin-block-start'), '0.45em');
+  // The wash on the entry a reader has jumped to is the text's: it stops at the entry's padding, nothing reaches past it.
+  assert.equal(declared(ruleFor('.ekd-footnote[data-footnote-target]'), 'background-color'), 'var(--accent-soft)', 'the entry a reader has jumped to has lost its wash');
+  assert.equal(declared(ruleFor('.ekd-footnote[data-footnote-target]'), 'background-clip'), 'content-box', 'the wash on a note reaches into its padding');
+  assert.equal(declared(ruleFor('.ekd-footnote[data-footnote-target]'), 'box-shadow'), undefined, 'the wash on a note reaches past the entry');
+  assert.equal(computed('<ol class="ekd-footnotes"><li class="ekd-footnote" data-footnote-target id="n">a</li></ol>', 'n', 'background-clip'), 'content-box');
+  assert.equal(declared(ruleFor('.ekd-footnote[data-footnote-target]', forcedRules), 'outline'), '2px solid Highlight', 'the jump is not shown under forced colours');
+  assert.ok(placeOf(FORCED, '.ekd-footnote[data-footnote-target]') > at('.ekd-footnote[data-footnote-target]'), 'the forced-colours outline of the jumped-to note is before the wash it replaces');
+  assert.equal(declared(ruleFor('.ekd-footnotes', forcedRules), 'border-block-start'), '1px solid CanvasText', 'the list of notes has no rule under forced colours, where a gradient is not drawn');
+  assert.equal(declared(ruleFor('.ekd-footnotes::before', forcedRules), 'background'), 'none');
+  assert.ok(placeOf(FORCED, '.ekd-footnotes::before') > at('.ekd-footnotes::before'), 'the forced-colours form of the dagger is before its gradient, which wins over it');
+  assert.ok(placeOf(FORCED, '.ekd-footnotes') > at('.ekd-footnotes'), 'the forced-colours rule of the notes is before the notes\' own rule');
+
+  // The callout keeps the package's frame and wash (no line at one edge): no rule in this stylesheet draws a
+  // coloured stripe on a block of the document, and no colour is the prototype's own.
+  assert.ok(!/--v4-/.test(css), 'a colour of the prototype\'s own is in the editor stylesheet');
+  assert.ok(!top.some((b) => /\.callout/.test(b.prelude) && /border-inline-start|border-left|inset 0\.?\d*(px|em) 0 /.test(b.body)), 'a callout has a coloured edge');
 });
 
 // --- The writing sizes, the danger fill and the double rule, and the serif's Greek companion --------

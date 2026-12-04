@@ -2181,7 +2181,7 @@ the helper is given two elements.
 
 | The editor writes | On | What it is |
 |---|---|---|
-| `class="ekd-image"` | A `figure` | The block. `data-node-selected` outlines it, as it does any block |
+| `class="ekd-image"` | A `figure` | The block. `data-node-selected` outlines it, as it does any block, and puts crop marks round its frame (`ProseMirror-selectednode` is answered too, on the block or on its node view's wrapper) |
 | `data-state="uploading"` or `data-state="unavailable"` | The block | A block with no picture in it, and why. The `img` is not drawn in either |
 | `class="ekd-image-frame"` | The first child | The picture's box, and the handle's. Its width is the block's width |
 | `--ekd-image-width: 50%` | The frame, in `style` | The width, as a percentage of the text column. `attachImageResize` writes it |
@@ -2197,9 +2197,49 @@ tenth of the column, never below `--sp-7` (the room the handle needs), never
 past the column, whatever a document says. Where the property is not set the
 block fills the column. It is one property on one element and it is a value,
 not a token; an application sets it and does not declare a token for it. The
-frame starts at the start edge of the column, so the end edge follows a pointer
-one to one. Give the `img` its `width` and `height` attributes: the picture
-keeps its proportions and the page does not move when it loads.
+frame is centred in the column and so is the caption's text, as the prototype
+draws them, so a width grows from both sides: a drag of the handle changes it
+by twice the pointer's travel, and the end edge stays under the pointer. Give
+the `img` its `width` and `height` attributes: the picture keeps its
+proportions and the page does not move when it loads.
+
+**What an application that takes this release sees.** An image that was drawn
+from the start edge of the column is drawn on its middle, with no change to
+the document: the width it stores is the same share of the column. An
+application that moves the handle with `attachImageResize` gets the doubled
+drag with no change of its own. An application that calls `imageWidthForDrag`
+itself is not changed (the function still takes the change of the width, and
+that is twice the travel of a centred frame; it must pass twice the travel to
+keep the edge under the pointer). An application that draws the frame at the
+start edge by a rule of its own, which the package's rule is not for, would
+see the edge run away from the pointer at twice its speed. The keys are the
+same: 5, 25, Home and End.
+
+**Crop marks.** While the block is selected (`data-node-selected` or
+`ProseMirror-selectednode`, on the figure or on its node view's wrapper: the
+Ekdotico application's `ImageBlockView` returns the figure as the direct child
+of the `div.react-renderer` that takes the class), has focus in it (the handle, or a field of its own,
+inside the editor) or is uploading (`data-state="uploading"`), eight lines stand
+round the frame, two at each corner: 1px, 12px long, in `--fg-3`, as the
+prototype draws them in its muted ink. How far out they stand says which: 12px
+for focus, 6px for a selection, 2px from the line of an upload. The selection
+wins over the others, then the upload, then focus: a selected image that has
+focus, and a selected upload, stand at 6px. The selection is the image's: a
+selected callout, list item or table does not put marks round the pictures in
+it (the prototype's rule is a descendant rule and does; here the marks mean
+"this image is selected", and a selected container has its own 2px accent
+outline). The marks fade in and out (`--dur-base`, `--ease-soft`, and not at all for a
+reader who asked for no motion) and nothing moves. The distance is never
+animated: when a state arrives it changes at once, with the marks still
+invisible; when the last state leaves it is held until the fade has ended, so
+the marks do not jump outward before they go; and when one state changes into
+another (focus to a selection, an upload that ends while selected) it changes
+at once, with the marks in view, as a step. The prototype's closing of the
+marks on an upload, which moves something already on screen, is not drawn
+(`v4-motion`, option a: a fade, and no movement). They do not replace the 2px accent outline of a selected block or the
+ring of the handle: both show. Chromium draws no gradient in forced colours, so
+there the marks are not drawn, and a reader has those two. They are not
+printed. They take no room and the pointer passes through them.
 
 **The handle is a slider.** One number, set by moving along a line, so it is
 `role="slider"` with `aria-valuemin`, `aria-valuemax`, `aria-valuenow`,
@@ -2238,7 +2278,7 @@ is the width of the frame's parent, read when a drag begins.
 
 | Move | Result |
 |---|---|
-| Pointer: press the handle and drag toward the end of the line | The width follows the pointer, to the nearest whole percent, from 10 to 100. Mouse, touch and pen, by pointer capture, so the drag follows the pointer off the handle |
+| Pointer: press the handle and drag toward the end of the line | The width changes by twice the pointer's travel (the frame is centred, so the end edge follows the pointer), to the nearest whole percent, from 10 to 100. Mouse, touch and pen, by pointer capture, so the drag follows the pointer off the handle |
 | Escape, while dragging | The width goes back and the drag ends |
 | Right Arrow or Up Arrow | 5 wider. In a right to left block Left Arrow widens and Right Arrow narrows, as a native range input does |
 | Left Arrow or Down Arrow | 5 narrower |
@@ -2473,14 +2513,74 @@ them.
   the double rule on a table whose cells have none.
 - The caption of a table and of an image is the text's serif in italic at
   `--fs-md`, at a leading of 1.4, in `--fg-2`. The table's stands under the
-  table, 12px from it, and the image's 8px under the picture; the caption of
-  a table whose `lang` is Greek is set in the companion, as the text is. The
-  prototype draws the table's caption above it; the owner decided it stays
-  below.
+  table, at the start, 12px from it, and the image's 8px under the picture,
+  centred on the column; the caption of a table whose `lang` is Greek is set in
+  the companion, as the text is. The prototype draws the table's caption above
+  it; the owner decided it stays below.
+- The states of a table that only the editor knows are three attributes, each
+  written by the editor and read by nothing while a document is only read, so
+  that a table in a reading view looks as it prints (the three attributes are
+  not written there, so the table's states change nothing in a document that is
+  only read; an image's place does change, see "The image block"):
+  - `data-table-current` on the table's figure while the cursor or a selection
+    is in the table, **its caption included** (the prototype marks the table
+    node alone, so its grid goes while the caret is in the caption): the table
+    has a faint grid (the control rule at 35%, 1px, on the sides of its cells
+    that no neighbour draws; the prototype's line, 1.5:1 against the sheet in
+    every palette). A selected cell has none, so that its frame is whole, and
+    under forced colours it has an outline of its own, in the system's
+    selection ink, 2px. In forced colours the grid's lines are dotted, in the
+    system's ink. The grid is a guide and not a boundary that a reader needs, so
+    no contrast is claimed for it. It is drawn from the cells' pseudo-elements
+    on logical sides and takes no room. It is read on the figure and on the
+    element that holds it, `[data-table-current] > .ekd-table`: a decoration on
+    a node that a React node view draws lands on the element round the view
+    and not on the figure in it, and the editor may write it on either. A
+    table that is inside a cell of a table that has the cursor draws the grid
+    too, as the prototype does. The first row of each `thead`, `tbody` and
+    `tfoot` is the first row: write the rows of a table in one section, as an
+    editor's table is.
+  - `data-row-resize` on a `tr` while the pointer is over the border under it,
+    and while that border is dragged: a line of the accent, 2px, along the foot
+    of each of its cells, inside them, and the resize cursor over them (in
+    forced colours the line is `Highlight`). The root of the editor answers
+    `data-row-resizing` for the whole of a drag, in which the pointer may leave
+    the row: it is the twin of `data-column-resizing`. The edge is the border
+    under the pointer that can be dragged, drawn only while it can be, and it
+    marks no row's state. **What the editor owes:** a drag is the one way here
+    that WCAG 2.5.7 asks a single-pointer alternative for, and a drag edge alone
+    does not meet it. The editor must also let a row's height be changed
+    without dragging: a field for the height in the table's own controls,
+    which the keyboard reaches. That field is also what satisfies WCAG 2.5.8
+    for the border (a 2px line is not a 24px target); without it, the zone a
+    pointer grabs must be 24px tall. Nothing in this package draws or names the
+    field or the zone.
+  - `data-caption-empty` on a caption, written while it has no text and taken
+    off the moment it has some: it is not drawn until its table has the cursor
+    (`data-table-current`, on the figure or on the element that holds it, or
+    focus in something of the figure's own), when its prompt opens to be
+    written in, and it is not printed then. It is not keyed on the figure's
+    name or on `:empty` (the editor's own line break defeats `:empty`), and a
+    caption that has text carries no attribute, so it is drawn and read
+    whatever the cursor does. A caption that is not drawn is not in the
+    accessibility tree, and an empty one says nothing. It stays reachable
+    because the table has the cursor first: an arrow key from a cell reaches
+    it. The figure is found by an ancestor, so the empty caption of a table in
+    a cell is also drawn while the table round it has the cursor. The caption
+    opens and closes with the cursor, and what follows the table moves by its
+    line and its margin: the editor that moves the cursor off the table with
+    a press moves the text under the pointer.
+  - **What the editor owes a table that is only read.** The scroller of a wide
+    table (the element with `overflow-x: auto`, `ekd-table-wrap` or
+    `tableWrapper`, which is what a Tiptap editor renders) has no name
+    and, in some browsers, no way for a keyboard to reach it: give it
+    `tabindex="0"`, `role="region"` and an `aria-labelledby` that names the
+    table's caption. CSS cannot write them.
 - A picture is square and has no border or radius. The two states that have no
   picture keep their edge (solid, and dashed) and are square with it. The frame
-  starts at the start edge of the column and is not centred, as the prototype
-  centres it, because the drag of the handle assumes the frame starts there.
+  is centred in the column, as the prototype draws it, and so is its caption.
+  Crop marks stand round the frame while its block is selected, has focus in it
+  or is uploading (see "The image block").
 - A callout keeps the package's frame and wash, the type's hairline and ground,
   with its icon in a column of its own: a line in the tone's colour at one edge
   is not drawn (see AGENTS.md, "No coloured edge stripe"). Its paragraphs
@@ -2610,7 +2710,13 @@ A column the writer has given a width (a `col` with a `style` that starts with
 `width`) puts the table in a fixed layout, so the width holds.
 
 This is the contract. An application's editor writes these names, and the
-package styles them.
+package styles them. An application writes no rule for them: it never sets an
+`--ekd-table-*` property and never declares on a selector that names a class
+the package draws, and `check:discipline` refuses both in its stylesheets. A
+class of the application's own on the package's element (a CSS module class on
+`figure.ekd-table`, which sets its margin) is the same override, and no guard
+reads it: a guard that reads class names in stylesheets does not see a class
+that is not the package's. Leave the element's styles to the package.
 
 | The editor writes | On | What it is |
 |---|---|---|
@@ -2635,6 +2741,10 @@ package styles them.
 | `data-borders` | A `th` or `td` | The sides of the cell that carry a border: `t`, `r`, `b`, `l`, in that order, or the empty string for none. Absent keeps the table's own rules |
 | `data-height` | A `tr` | The row's height in pixels. The editor also writes it as a `style`; nothing here reads the attribute |
 | `data-cell-selected` | A `th` or `td` | A selected cell, and each cell of a selected range. `selectedCell` is answered too |
+| `data-table-current` | The `figure.ekd-table`, or the element that holds it | The table that has the cursor, or a selection, or its caption has: a faint grid, and its empty caption drawn |
+| `data-row-resize` | A `tr` | The row whose border is under the pointer or is being dragged: a 2px accent line along its foot and the resize cursor |
+| `data-row-resizing` | The root, while a row's border is dragged | The resize cursor over the whole editor, as `data-column-resizing` does for a column |
+| `data-caption-empty` | An `ekd-table-caption` | The caption has no text: it is not drawn until its table has the cursor. Off the moment it has text |
 | `class="ekd-column-resize"` | An element inside a cell | The handle on the column's edge. `column-resize-handle` is answered too |
 | `data-column-resizing` | The root, while a column is dragged | The resize cursor. `resize-cursor` is answered too |
 | `class="ekd-table-caption"` | A `figcaption` or `p` after the wrapper | The caption under a table, in the serif's italic. `lang` on it sets its language |

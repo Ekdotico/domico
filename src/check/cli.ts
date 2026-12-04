@@ -65,7 +65,8 @@ const GUARDS: Record<string, Guard> = {
     script: 'check-discipline',
     what:
       'no literal where a token exists, no var() fallback, no Greek resolving to ' +
-      '--font-serif, and nothing reimplemented that this package already exports',
+      '--font-serif, nothing reimplemented that this package already exports, and ' +
+      'no --ekd-table-* property set or rule declared on a class this package draws',
     targetsConsumer: true,
   },
   a11y: {
@@ -97,7 +98,8 @@ const GUARDS: Record<string, Guard> = {
   styles: {
     script: 'check-styles',
     what:
-      'no 0.01ms motion ceiling, no coloured edge stripe, and no case transform, ' +
+      'no 0.01ms motion ceiling, no coloured edge stripe, and no case transform ' +
+      '(text-transform, or font-variant-caps other than normal), ' +
       'in this repository’s own stylesheets',
     /**
      * Consumer-targeting since the Rule 17 sweep. Before that this guard read

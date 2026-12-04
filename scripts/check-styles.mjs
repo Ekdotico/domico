@@ -287,6 +287,44 @@ const SHEETS = CONSUMER
       }
     }
 
+    // Case is authored, never applied: the other way to set it from a stylesheet.
+    //
+    // `font-variant-caps` with any value but `normal` draws capitals from the
+    // authored letters: `all-small-caps` and `all-petite-caps` take the writer's
+    // capitals down to small capitals with the rest (so "pH" and "PH" are the same
+    // drawing), and `small-caps`, `petite-caps`, `unicase` and `titling-caps`
+    // change what a lower-case letter looks like. It is the same defect as
+    // `text-transform`, by a property the first guard did not read, and it
+    // survived in a review of the table's head (a later rule setting it on a
+    // head cell's paragraph passed every guard). The shorthand `font-variant`
+    // carries the same values and is read the same way.
+    //
+    // The package keeps one declaration, the `.smallcaps` role in type.css, which
+    // docs/visual-ruleset.md and the changelog say is retained for the day a house
+    // family carries `smcp` and `c2sc`. It is named here, as the rule `.smallcaps`
+    // in the package's own stylesheets (type.css, and every entry that carries
+    // it), and as nothing else: a second one in the package is a finding as an
+    // application's is, and an application's own `.smallcaps` is one too.
+    const caps = 'small-caps|all-small-caps|petite-caps|all-petite-caps|unicase|titling-caps';
+    // Each value is read whole (`all-small-caps` is its own value and not `small-caps` after a hyphen), so that the
+    // list above is what is refused and dropping a value from it is a gap that a guard sees.
+    // The property, its shorthand `font-variant` and the `font` shorthand all carry the value, and a CSS keyword and a
+    // property name are not case-sensitive: `FONT-VARIANT-CAPS: ALL-SMALL-CAPS` is the same declaration. Not read: a
+    // custom property that holds the value, and the feature tags `smcp` and `c2sc` in `font-feature-settings`, which
+    // ask a family for glyphs and where it has none synthesise nothing, so the reason for this rule does not reach them.
+    for (const m of decl.matchAll(new RegExp(`(?<![\\w-])font(?:-variant(?:-caps)?)?:\\s*[^;}]*(?<![\\w-])(${caps})(?![\\w-])`, 'gi'))) {
+      const line = decl.slice(0, m.index).split('\n').length;
+      const rule = decl.slice(0, m.index).split(/[{}]/).slice(-2)[0].trim();
+      if (parse && rule === '.smallcaps') continue;
+      // Named by the first that is refused, so that a writer who meets it knows which property it was.
+      failures.push(
+        `${name}: \`${m[0].trim()}\` at line ${line}. Case is authored, never applied: ` +
+          'a caps value in `font-variant-caps`, `font-variant` or `font` sets capitals from ' +
+          'the authored letters, as `text-transform` does, and no copy guard sees the result. ' +
+          'Delete the declaration and let size, weight, tracking and colour carry the role.',
+      );
+    }
+
     // The rule is "no COLOURED edge stripe", and the adjective is the test.
     //
     // One-sidedness was the first attempt and it was the wrong shape: the table

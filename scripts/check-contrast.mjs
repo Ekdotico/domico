@@ -119,6 +119,16 @@ const PAIRS = [
   // A border a writer draws on a cell (`data-borders`) against the wash of a
   // selected cell: 3.11:1 in library light, the least.
   ['rule-control', 'accent-soft', 3],
+  // The states of a table and an image. The crop marks of an image are --fg-3
+  // on the sheet (--bg-surface) or the desk (--bg-canvas), 1px lines that say
+  // which state a block is in beside the accent outline and the ring: listed
+  // above at 4.5:1 on both. A row's drag edge is --accent, 2px, over the sheet,
+  // a head cell's ground (--bg-surface-2) or a selected cell's wash
+  // (--accent-soft): listed above on all three, at 3:1 and better. Nothing new
+  // is owed. The faint grid of the current table is decoration, a guide that
+  // is 1.5:1 by design (the control rule at 35%): the caret, a selection's
+  // frame and the cells' own text and padding tell the cells apart, and it
+  // is not drawn at all in a table that is only read.
   // The editor, added at 0.27.0.
   //
   // A writer's highlight is a wash behind body text, and the reader's own

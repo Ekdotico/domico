@@ -4712,7 +4712,7 @@ await it('A key lands on a multiple of the step, and in a right to left block Le
   assert.equal(imageWidthForKey('ArrowRight', 60, { step: 10, max: 60 }), 60);
 });
 
-await it('A drag along the line sets the width as the share of the column the pointer has moved, and says it only when it ends', () => {
+await it('A drag along the line changes the width by twice the pointer\'s travel, as a share of the column, and says it only when it ends', () => {
   const { frame, handle, events } = imageBlock('aria-label="Image width"');
   const capture = recordCapture(handle);
   attachImageResize({ handle, frame, width: 50 });
@@ -4724,40 +4724,44 @@ await it('A drag along the line sets the width as the share of the column the po
   assert.ok(frame.hasAttribute('data-resizing'));
   assert.equal(document.activeElement, handle, 'a press on the handle does not leave focus where it was');
 
-  // 40px of a 400px column is 10 points.
+  // The frame is centred, so it grows from both sides: 40px of travel in a
+  // 400px column changes the width by 80px, which is 20 points, and the end
+  // edge, which moves by half of that, stays under the pointer.
   pointer(handle, 'pointermove', { clientX: 140 });
-  assert.equal(widthNow(), '60');
-  assert.equal(frame.style.getPropertyValue(IMAGE_WIDTH_PROPERTY), '60%');
-  assert.deepEqual(events, [{ width: 60, phase: 'move', source: 'pointer' }]);
+  assert.equal(widthNow(), '70');
+  assert.equal(frame.style.getPropertyValue(IMAGE_WIDTH_PROPERTY), '70%');
+  assert.deepEqual(events, [{ width: 70, phase: 'move', source: 'pointer' }]);
   pointer(handle, 'pointermove', { clientX: 140 });
   assert.equal(events.length, 1, 'a move that changed nothing was said');
   pointer(handle, 'pointermove', { clientX: 5000 });
   assert.equal(widthNow(), '100', 'a drag past the column widened the block past it');
   pointer(handle, 'pointermove', { clientX: -5000 });
   assert.equal(widthNow(), '10', 'a drag past the start made the block narrower than a tenth');
+  pointer(handle, 'pointermove', { clientX: 125 });
+  assert.equal(widthNow(), '63', 'twice 25px of 400 is 12.5 points, to the nearest whole');
   pointer(handle, 'pointermove', { clientX: 160 });
-  assert.equal(widthNow(), '65');
+  assert.equal(widthNow(), '80');
 
   // Another pointer is not this drag.
   pointer(handle, 'pointermove', { clientX: 300, pointerId: 2 });
   pointer(handle, 'pointerup', { clientX: 300, pointerId: 2 });
-  assert.equal(widthNow(), '65');
+  assert.equal(widthNow(), '80');
   assert.ok(frame.hasAttribute('data-resizing'));
   // The keys do not move a width that is being dragged, and a remote change does not fight it.
   key(handle, { key: 'ArrowRight' });
-  assert.equal(widthNow(), '65');
+  assert.equal(widthNow(), '80');
 
   pointer(handle, 'pointerup', { clientX: 160 });
-  assert.deepEqual(events.at(-1), { width: 65, phase: 'commit', source: 'pointer' });
+  assert.deepEqual(events.at(-1), { width: 80, phase: 'commit', source: 'pointer' });
   assert.equal(events.filter((e) => e.phase === 'commit').length, 1, 'a drag was committed more than once');
   assert.ok(!frame.hasAttribute('data-resizing'));
   assert.deepEqual(capture.at(-1), ['release', 1]);
   const after = events.length;
   pointer(handle, 'pointermove', { clientX: 10 });
   assert.equal(events.length, after, 'the handle follows a pointer that is up');
-  assert.equal(widthNow(), '65');
+  assert.equal(widthNow(), '80');
 
-  // The same, without a handle.
+  // The same, without a handle: the function takes the change of the width, and is as it was.
   assert.equal(imageWidthForDrag(50, 40, 400), 60);
   assert.equal(imageWidthForDrag(50, -40, 400), 40);
   assert.equal(imageWidthForDrag(50, 40, 400, { rtl: true }), 40);
@@ -4773,7 +4777,7 @@ await it('Escape, a cancelled pointer, and a drag that ends where it began put t
   const widthNow = () => handle.getAttribute('aria-valuenow');
 
   pointer(handle, 'pointerdown', { clientX: 100 });
-  pointer(handle, 'pointermove', { clientX: 180 });
+  pointer(handle, 'pointermove', { clientX: 140 });
   assert.equal(widthNow(), '70');
   const e = key(handle, { key: 'Escape' });
   assert.ok(e.defaultPrevented, 'Escape went on to close what the block is in');
@@ -4781,24 +4785,24 @@ await it('Escape, a cancelled pointer, and a drag that ends where it began put t
   assert.equal(frame.style.getPropertyValue(IMAGE_WIDTH_PROPERTY), '50%');
   assert.ok(!frame.hasAttribute('data-resizing'));
   assert.deepEqual(events.at(-1), { width: 50, phase: 'cancel', source: 'pointer' });
-  pointer(handle, 'pointerup', { clientX: 180 });
+  pointer(handle, 'pointerup', { clientX: 140 });
   assert.ok(!events.some((x) => x.phase === 'commit'), 'a drag that was cancelled was committed');
 
   pointer(handle, 'pointerdown', { clientX: 100 });
-  pointer(handle, 'pointermove', { clientX: 180 });
-  pointer(handle, 'pointercancel', { clientX: 180 });
+  pointer(handle, 'pointermove', { clientX: 140 });
+  pointer(handle, 'pointercancel', { clientX: 140 });
   assert.equal(widthNow(), '50', 'the browser took the pointer and the width stayed where it had got to');
   assert.deepEqual(events.at(-1), { width: 50, phase: 'cancel', source: 'pointer' });
 
   pointer(handle, 'pointerdown', { clientX: 100 });
-  pointer(handle, 'pointermove', { clientX: 180 });
-  pointer(handle, 'lostpointercapture', { clientX: 180 });
+  pointer(handle, 'pointermove', { clientX: 140 });
+  pointer(handle, 'lostpointercapture', { clientX: 140 });
   assert.equal(widthNow(), '50');
   assert.ok(!frame.hasAttribute('data-resizing'));
 
   // There and back again is no change, and is not written.
   pointer(handle, 'pointerdown', { clientX: 100 });
-  pointer(handle, 'pointermove', { clientX: 180 });
+  pointer(handle, 'pointermove', { clientX: 140 });
   pointer(handle, 'pointermove', { clientX: 100 });
   pointer(handle, 'pointerup', { clientX: 100 });
   assert.deepEqual(events.at(-1), { width: 50, phase: 'cancel', source: 'pointer' });
@@ -4834,7 +4838,7 @@ await it('A drag is not begun by a right button, a second finger, or a column wi
   attachImageResize({ handle: rtl.handle, frame: rtl.frame, width: 50 });
   pointer(rtl.handle, 'pointerdown', { clientX: 300 });
   pointer(rtl.handle, 'pointermove', { clientX: 260 });
-  assert.equal(rtl.handle.getAttribute('aria-valuenow'), '60', 'a drag toward the end of the line, which is the left, does not widen');
+  assert.equal(rtl.handle.getAttribute('aria-valuenow'), '70', 'a drag toward the end of the line, which is the left, does not widen, by twice its travel');
   pointer(rtl.handle, 'pointerup', { clientX: 260 });
 });
 
@@ -5835,7 +5839,8 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.ok(placeOf(FORCED, WRAP) > at(WRAP), 'the forced-colours rule for the head and the foot is before the wrapper\'s own rule, which wins over it');
   assert.ok(placeOf(FORCED, WRAP) > at(BARE), 'the forced-colours rule for the head and the foot is before the borderless rule');
   for (const rule of forcedRules) {
-    if (selectors(rule.prelude).some((s) => /(?:^|[^\w-])(?:td|th)(?![\w-])/.test(s))) {
+    // A pseudo-element of a cell is not the cell's own border: the current table's grid and the drag edge draw there.
+    if (selectors(rule.prelude).some((s) => !/::(?:before|after)$/.test(s) && /(?:^|[^\w-])(?:td|th)(?![\w-])/.test(s))) {
       assert.ok(!/(?:^|;)\s*border(?:-[a-z-]+)?\s*:/.test(rule.body), `${rule.prelude} takes the borders of a cell away under forced colours, where every cell is edged`);
     }
   }
@@ -5953,7 +5958,7 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.ok(!/margin-block-start:\s*var\(--sp-/.test(top.filter((b) => /callout-body|td, th/.test(b.prelude) && /\* \+ \*|p \+ p/.test(b.prelude)).map((b) => b.body).join('')), 'a gap in a cell or a callout is a token and not the paragraph gap');
 
   // The image: the picture is square and has no border; the two states with no picture keep their edge (solid
-  // and dashed) and are square; the frame is not centred, because the drag of its handle assumes the start edge.
+  // and dashed) and are square. The frame is centred since D4b, with the drag of its handle doubled to follow it.
   const image = ruleFor('.ekd-image-img');
   assert.equal(declared(image, 'border'), '0', 'the picture has a border');
   assert.equal(declared(image, 'border-radius'), '0', 'the picture has rounded corners');
@@ -5961,7 +5966,7 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.equal(declared(lost, 'border'), '1px solid var(--rule-control)');
   assert.equal(declared(lost, 'border-radius'), '0');
   assert.equal(declared(ruleFor('.ekd-image[data-state="unavailable"] .ekd-image-frame'), 'border-style'), 'dashed', 'a missing picture\'s edge is not told from an arriving one\'s');
-  assert.ok(!declared(ruleFor('.ekd-image-frame'), 'margin-inline'), 'the frame is centred, and the handle of its drag no longer follows the pointer');
+  assert.equal(declared(ruleFor('.ekd-image-frame'), 'margin-inline'), 'auto', 'the frame is not centred');
 
   // Footnotes. The marker: a small raised figure in the sans, the accent, no underline, a wash under the pointer;
   // the superscript that holds it is set back to the text and the baseline (the marker does the raising once).
@@ -6028,6 +6033,416 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   // coloured stripe on a block of the document, and no colour is the prototype's own.
   assert.ok(!/--v4-/.test(css), 'a colour of the prototype\'s own is in the editor stylesheet');
   assert.ok(!top.some((b) => /\.callout/.test(b.prelude) && /border-inline-start|border-left|inset 0\.?\d*(px|em) 0 /.test(b.body)), 'a callout has a coloured edge');
+});
+
+// The states of a table and an image (slice D4b): the crop marks round an image, the frame and its caption centred,
+// the faint grid of the table that has the cursor, a row's drag edge and cursor, and an empty caption hidden until its
+// table has the cursor. Each promise is held three ways, because each way alone is undone by a rule that the others see:
+//
+// 1. By the browser's own order: `cssRules` reads a selector's rule as every rule that names it, in file order, a
+//    property from the last that sets it, and `at` and `placeOf` say where a rule and an at-rule stand.
+// 2. By who sets what: every rule of the aggregate stylesheet that names a state's selector and sets a promised
+//    property, in a media query or out of one, in any weight, is listed, and the list is compared to the rules that are
+//    meant to set it. A later rule, a heavier selector or a block moved above the rule it overrides is another entry.
+// 3. By the cascade in jsdom, on the markup the app writes, inside its wrappers, where jsdom can (it applies no media
+//    query, draws no pseudo-element and orders by file and not by weight, so 1 and 2 hold what it cannot).
+await it('The editor draws the states of a table and an image, and keeps their promises', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const strip = (c) => c.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = (file) => strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8'));
+  const agg = cssRules(raw('components.css'));
+  const { css, selectors, everything, rawTop, ruleFor, at, placeOf, declared } = agg;
+  const FORCED = '@media (forced-colors: active)';
+  const PRINT = '@media print';
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const styleOf = (markup, id) => {
+    const win = new JSDOM(`<style>${css}</style>${markup}`).window;
+    return win.getComputedStyle(win.document.getElementById(id));
+  };
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const setters = (family, ...properties) => rules
+    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const only = (family, property, expected, what) => assert.deepEqual(setters(family, property), expected, `${what}: a rule other than the intended ones sets ${property}`);
+  const sameBlock = (selector) => assert.ok(rules.filter((r) => r.selector === selector).every((r) => !/!important/.test(r.body)), `${selector} has an !important`);
+
+  // ---- Crop marks ------------------------------------------------------------
+  const BASE = '.ekd-editor .ekd-image-frame::before';
+  const FOCUS = '.ekd-editor .ekd-image:focus-within .ekd-image-frame::before';
+  const UPLOAD = '.ekd-editor .ekd-image[data-state="uploading"] .ekd-image-frame::before';
+  const PICKED = '.ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image, :has(> .ekd-image)) .ekd-image-frame::before';
+  const MARKS = /\.ekd-image-frame::before$/;
+  const MOTION_OFF = '@media (prefers-reduced-motion: reduce)';
+  for (const selector of [BASE, FOCUS, UPLOAD, PICKED]) sameBlock(selector);
+  // One rule draws the marks, at rest and out of sight: the box is there so that a fade has something to fade.
+  const base = ruleFor(BASE);
+  assert.ok(base, 'the crop marks have no rule');
+  assert.equal(declared(base, 'content'), '""', 'the crop marks have no box at rest, and cannot fade in');
+  assert.equal(declared(base, 'position'), 'absolute');
+  assert.equal(declared(base, 'pointer-events'), 'none', 'the crop marks take the pointer from the picture');
+  assert.equal(declared(base, 'opacity'), '0', 'the crop marks are drawn at rest');
+  const layers = selectors(declared(base, 'background') ?? '');
+  assert.equal(layers.length, 8, 'the crop marks are not eight lines, two at each corner');
+  for (const corner of ['left top', 'right top', 'left bottom', 'right bottom']) {
+    for (const size of ['var(--sp-3) 1px', '1px var(--sp-3)']) {
+      assert.ok(layers.includes(`linear-gradient(var(--fg-3), var(--fg-3)) ${corner} / ${size} no-repeat`), `the crop marks have no arm ${size} at ${corner}, 1px in --fg-3`);
+    }
+  }
+  const PICKED_UP = '.ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before';
+  // A fade, at Domico's duration and easing, of the opacity alone, and nothing moves. On the way in each state's rule
+  // transitions opacity alone, so the distance changes at once with the box still at opacity 0; on the way out the rest
+  // rule holds the distance until the fade has ended: `inset` takes the fade's duration with a step easing, which gives no
+  // value between the two, so that the marks do not jump outward at full strength and then fade (`0s` with a delay says the
+  // same and is a literal duration, which check:discipline refuses). `inset` is never transitioned over time: the easing
+  // is a step, and no other easing is read as the hold.
+  const FADE = 'opacity var(--dur-base) var(--ease-soft)';
+  const HOLD = 'inset var(--dur-base) step-end';
+  assert.equal(declared(base, 'transition'), `${FADE}, ${HOLD}`, 'the crop marks do not fade, or the distance moves with them, or it changes before they have faded: they jump before they go');
+  assert.deepEqual(selectors(declared(base, 'transition')), [FADE, HOLD], 'the crop marks transition more than their opacity and the holding of their distance');
+  for (const state of [FOCUS, UPLOAD, PICKED, PICKED_UP]) {
+    sameBlock(state);
+    assert.equal(declared(ruleFor(state), 'transition'), FADE, `the crop marks of ${state} transition more than their opacity, or do not fade in: their distance is held back, or moves`);
+  }
+  // A reader who asked for no motion gets none, from the rest rule and from every state's rule, which weigh more than it
+  // and so would win over a rule on the rest selector alone; the block is after them all.
+  const motionOff = (selector) => rules.find((r) => r.context === MOTION_OFF && r.selector === selector);
+  for (const selector of [BASE, FOCUS, UPLOAD, PICKED, PICKED_UP]) {
+    assert.ok(motionOff(selector) && /(^|;)\s*transition:\s*none\s*;?\s*$/.test(motionOff(selector).body.trim()), `the crop marks of ${selector} fade for a reader who asked for no motion`);
+    assert.ok(placeOf(MOTION_OFF, selector) > at(selector), `the reduced-motion rule of ${selector} is before the rule it overrides`);
+  }
+  for (const state of [FOCUS, UPLOAD, PICKED]) assert.equal(declared(ruleFor(state), 'opacity'), '1', `the crop marks of ${state} are not shown`);
+  // Where each state stands: 12px for focus (the box's own), 6px for a selection, 2px from the line that is seen for an upload.
+  assert.equal(declared(base, 'inset'), 'calc(var(--sp-3) * -1)', 'the crop marks of focus are not 12px out');
+  assert.equal(declared(ruleFor(FOCUS), 'inset'), undefined, 'focus moves the crop marks from their place at rest');
+  assert.equal(declared(ruleFor(PICKED), 'inset'), 'calc(var(--sp-3) / -2)', 'the crop marks of a selection are not 6px out');
+  assert.equal(declared(ruleFor(UPLOAD), 'inset'), 'calc(var(--sp-1) / -2 - 1px)', 'the crop marks of an upload are not 2px from its border');
+  // Equal in weight, so the order is the decision: focus, an upload, then a selection, which wins over both.
+  assert.ok(at(BASE) < at(FOCUS) && at(FOCUS) < at(UPLOAD) && at(UPLOAD) < at(PICKED), 'the crop marks of a state are before the state they override: a selection wins over an upload, and an upload over focus');
+  // A selected upload stands 6px from the line that is seen: the upload's border is added to the selection's distance.
+  assert.equal(declared(ruleFor(PICKED_UP), 'inset'), 'calc(var(--sp-3) / -2 - 1px)', 'the crop marks of a selected upload are not 6px from its border');
+  assert.ok(at(PICKED_UP) > at(PICKED), 'the crop marks of a selected upload are before the selection\'s, which wins over them');
+  only(MARKS, 'inset', [BASE, UPLOAD, PICKED, PICKED_UP], 'the crop marks\' distance');
+  only(MARKS, 'opacity', [BASE, FOCUS, UPLOAD, PICKED], 'the crop marks\' opacity');
+  only(MARKS, 'transition', [BASE, FOCUS, UPLOAD, PICKED, PICKED_UP, ...[BASE, FOCUS, UPLOAD, PICKED, PICKED_UP].map((s) => `${s} @ ${MOTION_OFF}`)], 'the crop marks\' transition');
+  only(MARKS, 'transition-delay', [], 'the crop marks\' delay');
+  only(MARKS, 'transition-duration', [], 'the crop marks\' duration');
+  only(MARKS, 'transition-property', [], 'the crop marks\' transitioned property');
+  for (const property of ['content', 'position', 'background', 'pointer-events']) only(MARKS, property, [BASE], `the crop marks' ${property}`);
+  // They do not move or replace the outline of a selection or the ring of the handle (which has focus when they show).
+  for (const property of ['animation', 'animation-name', 'outline', 'outline-color', 'outline-width', 'box-shadow', 'filter', 'transform', 'translate', 'z-index', 'visibility', 'display']) {
+    only(MARKS, property, property === 'display' ? [`.ekd-image-frame::before @ ${PRINT}`] : [], `the crop marks' ${property}`);
+  }
+  assert.ok(!/@keyframes/.test(css.slice(css.indexOf('.ekd-image {'), css.indexOf('.ekd-editor .callout-body'))), 'the image block moves: a keyframe in its rules');
+  // A line is 1px on every screen, and the build does not scale a length of 3px or less: read as it is built.
+  const built = rawTop.find((b) => selectors(b.prelude).includes(BASE));
+  assert.ok(built && !/1px\s*\*\s*var\(--scale\)/.test(built.body) && !/calc\([^)]*1px[^)]*\)/.test(built.body.replace(/linear-gradient[^;]*/g, '')), 'a line of the crop marks scales with the interface');
+  assert.ok(/(?:var\(--sp-3\) 1px|1px var\(--sp-3\))/.test(built.body), 'the arms of the crop marks are not written in the token');
+  assert.equal(declared(ruleFor('.ekd-editor :is([data-node-selected], .ProseMirror-selectednode)'), 'outline'), '2px solid var(--accent)', 'a selected block has lost its accent outline to the crop marks');
+  assert.equal(declared(ruleFor(`.ekd-image-resize:focus-visible`), 'outline'), '2px solid var(--accent)', 'the handle has lost its focus ring to the crop marks');
+  const printed = rules.filter((r) => r.context === PRINT && MARKS.test(r.selector));
+  assert.deepEqual(printed.map((r) => [r.selector, /display:\s*none/.test(r.body)]), [['.ekd-image-frame::before', true]], 'the crop marks are printed');
+  // The marks are the prototype's muted ink, which is --fg-3 here: 4.5:1 against the sheet at the least, and 3:1 is owed.
+  const pairs = JSON.parse(spawnSync(process.execPath, ['scripts/check-contrast.mjs', '--pairs'], { cwd: root, encoding: 'utf8' }).stdout);
+  const threshold = (fg, bg) => pairs.find(([a, b]) => a === fg && b === bg)?.[2];
+  for (const [fg, bg, owed, what] of [
+    ['fg-3', 'bg-surface', 3, 'the crop marks on the sheet'],
+    ['fg-3', 'bg-canvas', 3, 'the crop marks on the desk'],
+    ['accent', 'bg-surface', 3, 'the drag edge of a row on the sheet'],
+    ['accent', 'bg-surface-2', 3, 'the drag edge under a head cell'],
+    ['accent', 'accent-soft', 3, 'the drag edge under a selected cell'],
+  ]) assert.ok(threshold(fg, bg) >= owed, `check:contrast does not hold ${what}: --${fg} on --${bg} at ${owed}:1`);
+  // Which frames the marks answer to, on markup as the app writes it (a React node view puts the selection on the
+  // element round the figure): the selected image, on the figure or on that element, and no other selected node.
+  const frameMatches = (markup, selector) => {
+    const win = new JSDOM(markup).window;
+    return win.document.getElementById('fr').matches(selector.replace(/::before$/, ''));
+  };
+  const frame = '<div id="fr" class="ekd-image-frame"></div>';
+  for (const [what, markup] of [
+    ['the node view\'s element selected', `<div class="ekd-editor"><div class="react-renderer ProseMirror-selectednode"><figure class="ekd-image">${frame}</figure></div></div>`],
+    ['the node view\'s element selected, by the package\'s attribute', `<div class="ekd-editor"><div class="react-renderer" data-node-selected=""><figure class="ekd-image">${frame}</figure></div></div>`],
+    ['the figure selected', `<div class="ekd-editor"><figure class="ekd-image ProseMirror-selectednode">${frame}</figure></div>`],
+  ]) assert.ok(frameMatches(markup, PICKED), `a selected image has no crop marks: ${what}`);
+  for (const [what, markup] of [
+    ['a selected callout round the image', `<div class="ekd-editor"><aside class="callout ProseMirror-selectednode"><div class="react-renderer"><figure class="ekd-image">${frame}</figure></div></aside></div>`],
+    ['a selected list item round the image', `<div class="ekd-editor"><li data-node-selected=""><div class="react-renderer"><figure class="ekd-image">${frame}</figure></div></li></div>`],
+    ['a selected table round the image', `<div class="ekd-editor"><figure class="ekd-table ProseMirror-selectednode"><div><div class="react-renderer"><figure class="ekd-image">${frame}</figure></div></div></figure></div>`],
+    ['nothing selected', `<div class="ekd-editor"><div class="react-renderer"><figure class="ekd-image">${frame}</figure></div></div>`],
+  ]) assert.ok(!frameMatches(markup, PICKED), `an image has the crop marks of a selection because of ${what}`);
+  // The selected upload's distance is read on the uploading image alone, selected on the figure or on its holder.
+  for (const [what, markup, expected] of [
+    ['a selected upload, on its holder', `<div class="ekd-editor"><div class="react-renderer ProseMirror-selectednode"><figure class="ekd-image" data-state="uploading">${frame}</figure></div></div>`, true],
+    ['a selected upload, on the figure', `<div class="ekd-editor"><figure class="ekd-image ProseMirror-selectednode" data-state="uploading">${frame}</figure></div>`, true],
+    ['a selected image that is not uploading', `<div class="ekd-editor"><div class="react-renderer ProseMirror-selectednode"><figure class="ekd-image" data-state="ready">${frame}</figure></div></div>`, false],
+    ['an upload in a selected callout', `<div class="ekd-editor"><aside class="callout ProseMirror-selectednode"><div class="react-renderer"><figure class="ekd-image" data-state="uploading">${frame}</figure></div></aside></div>`, false],
+  ]) assert.equal(frameMatches(markup, PICKED_UP), expected, `the distance of a selected upload is ${expected ? 'not read' : 'read'} for ${what}`);
+  // Focus marks answer inside the editor and nowhere else: a focused link in the caption of an image in a reading view
+  // draws none. (jsdom's selector engine cannot match `:focus-within` against a focused element, so the selectors are read.)
+  assert.deepEqual(rules.filter((r) => /\.ekd-image(?:\[[^\]]*\])?:focus-within|:focus-within \.ekd-image/.test(r.selector) && !r.selector.startsWith('.ekd-editor ')).map((r) => r.selector), [], 'the crop marks of focus answer outside the editor');
+  assert.ok(FOCUS.startsWith('.ekd-editor ') && ruleFor(FOCUS), 'the crop marks of focus are not scoped to the editor');
+
+  // ---- The frame and its caption, centred ------------------------------------
+  only(/\.ekd-image-frame$/, 'margin-inline', ['.ekd-image-frame'], 'the frame\'s centring');
+  for (const property of ['margin', 'margin-left', 'margin-right', 'margin-inline-start', 'margin-inline-end', 'float']) only(/\.ekd-image-frame$/, property, [], `the frame's ${property}`);
+  const image = '<div class="ekd-editor"><div id="w" class="react-renderer ProseMirror-selectednode"><figure class="ekd-image"><div id="fr" class="ekd-image-frame"></div><figcaption id="ic" class="ekd-image-caption">x</figcaption></figure></div>';
+  assert.equal(styleOf(`${image}</div>`, 'fr').getPropertyValue('margin-inline'), 'auto', 'the frame of an image is not centred in its column');
+  assert.equal(styleOf(`${image}</div>`, 'ic').getPropertyValue('text-align'), 'center', 'the caption of an image is not centred');
+  assert.equal(styleOf(`${image}</div>`, 'w').getPropertyValue('outline'), '2px solid var(--accent)', 'a selected image has no accent outline beside its crop marks');
+  assert.equal(styleOf('<div class="ekd-editor"><figure class="ekd-table"><figcaption id="tc" class="ekd-table-caption">x</figcaption></figure></div>', 'tc').getPropertyValue('text-align'), 'start', 'the caption of a table is centred');
+  only(/\.ekd-(?:table|image)-caption$/, 'text-align', ['.ekd-table-caption', '.ekd-image-caption', '.ekd-image-caption'], 'the captions\' alignment');
+  assert.ok(at('.ekd-image-caption') > at('.ekd-table-caption'), 'the centring of the image\'s caption is before the shared rule, which wins over it');
+
+  // ---- The faint grid of the table that has the cursor -----------------------
+  // The attribute is read on the figure and on the element that holds it: a decoration on a node that a React node view
+  // draws lands on the element round the view, and not on the figure in it.
+  const CURRENT = '.ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table)';
+  const SHOW = '.ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty]';
+  const NOT_SELECTED = ':not(:where([data-cell-selected], .selectedCell))::before';
+  const GRID = `${CURRENT} :where(td, th)${NOT_SELECTED}`;
+  const GRID_ROW = `${CURRENT} :where(tr:first-child > td, tr:first-child > th)${NOT_SELECTED}`;
+  const GRID_COL = `${CURRENT} :where(tr > td:first-child, tr > th:first-child)${NOT_SELECTED}`;
+  const HOLDS = /data-table-current/;
+  // The empty caption's rule (below) is the one other reader of it, and reads it on the figure too.
+  assert.ok(rules.filter((r) => HOLDS.test(r.selector)).every((r) => r.selector.startsWith(`${CURRENT} `) || r.selector === SHOW), 'a rule reads data-table-current anywhere but on the figure of a table and on the element that holds it');
+  // Both forms of the markup draw the grid: the cells match when the attribute is on the figure, and when it is on its holder.
+  for (const [what, markup] of [
+    ['on the figure', '<div class="ekd-editor"><figure class="ekd-table" data-table-current=""><table><tbody><tr><td id="c">a</td></tr></tbody></table></figure></div>'],
+    ['on the element that holds the figure', '<div class="ekd-editor"><div class="react-renderer" data-table-current=""><figure class="ekd-table"><table><tbody><tr><td id="c">a</td></tr></tbody></table></figure></div></div>'],
+  ]) {
+    const win = new JSDOM(markup).window;
+    assert.ok(win.document.getElementById('c').matches(`${CURRENT} :where(td, th)${NOT_SELECTED}`.replace(/::before$/, '')), `the table that has the cursor draws no grid when the attribute is ${what}`);
+  }
+  assert.ok(!new JSDOM('<div class="ekd-editor"><figure class="ekd-table"><table><tbody><tr><td id="c">a</td></tr></tbody></table></figure></div>').window.document.getElementById('c').matches(`${CURRENT} :where(td, th)`), 'a table with no cursor draws a grid');
+  for (const selector of [GRID, GRID_ROW, GRID_COL]) sameBlock(selector);
+  const grid = ruleFor(GRID);
+  assert.ok(grid, 'the current table has no grid');
+  assert.equal(declared(grid, 'content'), '""');
+  assert.equal(declared(grid, 'position'), 'absolute');
+  assert.equal(declared(grid, 'inset'), '0', 'the grid is not the box of the cell');
+  assert.equal(declared(grid, 'pointer-events'), 'none', 'the grid takes the pointer from the cell\'s text');
+  assert.equal(declared(grid, 'border'), '0 solid var(--rule)', 'the grid has not the hairline for a browser that cannot mix');
+  assert.equal(declared(grid, 'border-color'), 'color-mix(in oklch, var(--rule-control) 35%, transparent)', 'the grid is not the prototype\'s line');
+  assert.equal(declared(grid, 'border-inline-end-width'), '1px', 'the grid has not a line of 1px at the end of a cell');
+  assert.equal(declared(grid, 'border-block-end-width'), '1px', 'the grid has not a line of 1px at the foot of a cell');
+  assert.ok(declared(grid, 'border-color') && rules.find((r) => r.selector === GRID).body.indexOf('border:') < rules.find((r) => r.selector === GRID).body.indexOf('border-color:'), 'the grid\'s mixed line is before its hairline, which would win over it');
+  assert.equal(declared(ruleFor(GRID_ROW), 'border-block-start-width'), '1px', 'the first row of the grid has no line above it');
+  assert.equal(declared(ruleFor(GRID_COL), 'border-inline-start-width'), '1px', 'the first column of the grid has no line at its start');
+  assert.ok(at(GRID_ROW) > at(GRID) && at(GRID_COL) > at(GRID), 'the lines of the first row or column are before the cell\'s, which win over them');
+  // Only the cells' pseudo-element draws, and only on logical sides, so a selected cell keeps its frame and a table that
+  // reads from the right has its grid on the right sides.
+  for (const property of ['box-shadow', 'outline', 'background', 'transition', 'animation', 'z-index', 'position', 'inset']) only(HOLDS, property, property === 'position' || property === 'inset' ? [GRID] : [], `the current table's ${property}`);
+  // Only the box of the cells' pseudo-element is drawn, and only by the rule for the cell: a rule in forced colours that
+  // gave the pseudo-element a box of its own would draw a dotted box in the cell that is selected.
+  only(HOLDS, 'content', [GRID], 'the grid\'s box');
+  assert.deepEqual(setters(HOLDS, 'border-left-width', 'border-right-width', 'border-top-width', 'border-bottom-width', 'border-left', 'border-right', 'border-top', 'border-bottom'), [], 'the grid has a physical side');
+  only(HOLDS, 'border-inline-end-width', [GRID], 'the grid\'s end line');
+  only(HOLDS, 'border-block-start-width', [GRID_ROW], 'the grid\'s head line');
+  only(HOLDS, 'border-inline-start-width', [GRID_COL], 'the grid\'s start line');
+  const gridRaw = rawTop.find((b) => selectors(b.prelude).includes(GRID));
+  assert.ok(gridRaw && !/\*\s*var\(--scale\)/.test(gridRaw.body), 'a line of the grid scales with the interface');
+  // Under forced colours the ink is the system's, dotted, after the rule it overrides; in a print there is no grid.
+  const forcedGrid = rules.find((r) => r.context === FORCED && r.selector === `${CURRENT} :where(td, th)::before`);
+  assert.ok(forcedGrid && /border-style:\s*dotted/.test(forcedGrid.body) && /border-color:\s*GrayText/.test(forcedGrid.body), 'the grid is not dotted in the system\'s ink under forced colours');
+  assert.ok(placeOf(FORCED, `${CURRENT} :where(td, th)::before`) > at(GRID_COL), 'the forced-colours grid is before the rules it overrides');
+  assert.ok(rules.some((r) => r.context === PRINT && r.selector === `${CURRENT} :where(td, th)::before` && /display:\s*none/.test(r.body)), 'the grid is printed');
+
+  // ---- A row's drag edge and cursor ------------------------------------------
+  const EDGE = '.ekd-editor :where(tr)[data-row-resize] > :where(td, th)::after';
+  const ROWCELL = '.ekd-editor :where(tr)[data-row-resize] > :where(td, th)';
+  const ROOT = '.ekd-editor[data-row-resizing]';
+  const ROW = /data-row-resiz/;
+  sameBlock(EDGE);
+  const edge = ruleFor(EDGE);
+  assert.ok(edge, 'a row has no drag edge');
+  assert.equal(declared(edge, 'content'), '""');
+  assert.equal(declared(edge, 'position'), 'absolute');
+  assert.equal(declared(edge, 'inset-inline'), '0');
+  assert.equal(declared(edge, 'inset-block-end'), '0', 'the drag edge is not along the foot of the cell');
+  assert.equal(declared(edge, 'block-size'), '2px', 'the drag edge is not 2px');
+  assert.equal(declared(edge, 'background'), 'var(--accent)', 'the drag edge is not the accent');
+  assert.equal(declared(edge, 'pointer-events'), 'none', 'the drag edge takes the pointer from the row\'s cells');
+  const edgeRaw = rawTop.find((b) => selectors(b.prelude).includes(EDGE));
+  assert.ok(edgeRaw && /block-size:\s*2px;/.test(edgeRaw.body) && !/\*\s*var\(--scale\)/.test(edgeRaw.body), 'the drag edge scales with the interface');
+  for (const property of ['box-shadow', 'border', 'border-block-end', 'border-block-end-color', 'outline', 'transition', 'animation', 'height', 'block-size', 'z-index', 'content']) {
+    only(ROW, property, property === 'block-size' || property === 'content' ? [EDGE] : [], `the drag edge's ${property}`);
+  }
+  only(ROW, 'background', [EDGE, `${EDGE} @ ${FORCED}`], 'the drag edge\'s ink');
+  assert.equal(declared(ruleFor(ROWCELL), 'cursor'), 'row-resize', 'a row whose border is under the pointer has not the resize cursor');
+  assert.equal(declared(ruleFor(ROOT), 'cursor'), 'row-resize', 'the editor in a row\'s drag has not the resize cursor');
+  only(/data-row-resiz/, 'cursor', [ROWCELL, ROOT], 'the row\'s cursor');
+  // The root answers an attribute of the package's own, the twin of `data-column-resizing`, and not a bare class.
+  assert.deepEqual(rules.filter((r) => /row-resize-cursor/.test(r.selector)).map((r) => r.selector), [], 'the editor answers a bare class for the row\'s cursor');
+  assert.equal(styleOf('<div id="r" class="ekd-editor" data-row-resizing=""></div>', 'r').getPropertyValue('cursor'), 'row-resize', 'the editor in a row\'s drag has not the resize cursor');
+  assert.equal(styleOf('<div id="r" class="ekd-editor"></div>', 'r').getPropertyValue('cursor'), 'auto', 'the editor has the resize cursor when no row is dragged');
+  assert.equal(declared(ruleFor(`${EDGE}`, rules.filter((r) => r.context === FORCED).map((r) => ({ prelude: r.selector, body: r.body }))), 'background'), 'Highlight', 'the drag edge has not the system\'s ink under forced colours');
+  assert.ok(placeOf(FORCED, EDGE) > at(EDGE), 'the forced-colours drag edge is before the rule it overrides');
+  assert.ok(rules.some((r) => r.context === PRINT && r.selector === EDGE && /display:\s*none/.test(r.body)), 'the drag edge is printed');
+  const row = (extra = '') => `<div class="ekd-editor${extra}"><table><tbody><tr id="r" data-row-resize=""><td id="c">a</td></tr></tbody></table></div>`;
+  assert.equal(styleOf(row(), 'c').getPropertyValue('cursor'), 'row-resize', 'a cell of the row under the pointer has not the resize cursor');
+  assert.equal(styleOf('<div class="ekd-editor"><table><tbody><tr><td id="c">a</td></tr></tbody></table></div>', 'c').getPropertyValue('cursor'), 'auto', 'a row that is not under the pointer has the resize cursor');
+
+  // ---- An empty caption, hidden until its table has the cursor ---------------
+  const HIDE = '.ekd-table-caption[data-caption-empty]';
+  sameBlock(HIDE); sameBlock(SHOW);
+  assert.equal(declared(ruleFor(HIDE), 'display'), 'none', 'an empty caption is drawn');
+  assert.equal(declared(ruleFor(SHOW), 'display'), 'block', 'an empty caption is not drawn where its table has the cursor');
+  assert.ok(at(SHOW) > at(HIDE), 'the rule that shows an empty caption is before the one that hides it');
+  // Every rule that sets the display of anything that carries the attribute or is a table's caption: the two, and the
+  // print rule that takes the prompt out of a print, after the rule it overrides and at its weight.
+  only(/data-caption-empty|\.ekd-table-caption(?![\w-])|\.ekd-image-caption/, 'display', [HIDE, SHOW, `${SHOW} @ ${PRINT}`], 'a caption\'s display');
+  const printedCaption = rules.find((r) => r.context === PRINT && r.selector === SHOW);
+  assert.ok(printedCaption && /display:\s*none/.test(printedCaption.body), 'the empty caption of a table that has the cursor is printed, prompt and all');
+  assert.ok(placeOf(PRINT, SHOW) > at(SHOW), 'the print rule for the empty caption is before the rule that shows it, which wins over it');
+  for (const property of ['visibility', 'opacity', 'block-size', 'height', 'max-block-size', 'max-height', 'overflow', 'clip', 'clip-path', 'position', 'transition', 'animation']) only(/data-caption-empty/, property, [], `an empty caption's ${property}`);
+  // Keyed on the attribute of its own: not on the figure's name, not on :empty.
+  assert.deepEqual(rules.filter((r) => /\.ekd-table-caption/.test(r.selector) && /aria-label|:empty|:placeholder-shown|:blank/.test(r.selector)).map((r) => r.selector), [], 'a caption is hidden by its name or by :empty');
+  const caption = (figure, attrs, text = '', nested = false) => {
+    const inner = `<figcaption id="cap" class="ekd-table-caption"${attrs}>${text}</figcaption>`;
+    return `<div class="ekd-editor"><figure class="ekd-table"${figure}>${nested ? `<figure class="ekd-table">${inner}</figure>` : inner}<button id="b">b</button></figure></div>`;
+  };
+  const display = (markup) => styleOf(markup, 'cap').getPropertyValue('display');
+  assert.equal(display(caption('', ' data-caption-empty=""')), 'none', 'an empty caption of a table with no cursor is drawn');
+  assert.equal(display(caption(' aria-label="A table"', ' data-caption-empty=""')), 'none', 'an empty caption is shown because its figure has a name');
+  assert.equal(display(caption(' data-table-current=""', ' data-caption-empty=""')), 'block', 'an empty caption of the table that has the cursor is not drawn');
+  assert.notEqual(display(caption('', '', 'Table 1. Rates')), 'none', 'a caption that has text is hidden');
+  assert.notEqual(display(caption(' aria-label="Table 1. Rates"', '', 'Table 1. Rates')), 'none', 'a caption that has text is hidden when its figure has a name');
+  assert.notEqual(display(caption('', ' data-placeholder="Caption"', '')), 'none', 'a caption is hidden for being empty, with no attribute to say so');
+  assert.equal(display(caption(' data-table-current=""', ' data-caption-empty=""', '', true)), 'block', 'an empty caption in a table in a cell is not drawn while the table round it has the cursor');
+  // The attribute on the element that holds the figure, where a decoration on a React node view lands.
+  const held = (attrs, text = '') => `<div class="ekd-editor"><div class="react-renderer" data-table-current=""><figure class="ekd-table"><figcaption id="cap" class="ekd-table-caption"${attrs}>${text}</figcaption></figure></div></div>`;
+  assert.equal(display(held(' data-caption-empty=""')), 'block', 'an empty caption is not drawn where the attribute is on the element that holds the figure');
+  assert.notEqual(display(held('', 'Table 1. Rates')), 'none', 'a caption that has text is hidden where the attribute is on the element that holds the figure');
+  assert.equal(display('<div class="ekd-editor"><div class="react-renderer"><figure class="ekd-table"><figcaption id="cap" class="ekd-table-caption" data-caption-empty=""></figcaption></figure></div></div>'), 'none', 'an empty caption is drawn in a table with no cursor, in the node view\'s own element');
+  {
+    const win = new JSDOM(`<style>${css}</style>${caption('', ' data-caption-empty=""')}`).window;
+    win.document.getElementById('b').focus();
+    assert.equal(win.getComputedStyle(win.document.getElementById('cap')).getPropertyValue('display'), 'block', 'an empty caption cannot be reached while something in its figure has focus');
+  }
+
+  // ---- No colour of the prototype's own, no literal ink, and the words are the README's ----
+  const states = rules.filter((r) => /data-table-current|data-row-resize|data-caption-empty|\.ekd-image-frame::before/.test(r.selector));
+  assert.ok(states.length >= 12, 'the rules of the states are not found');
+  for (const r of states) {
+    assert.ok(!/--v4-|#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\((?!\))/i.test(r.body.replace(/color-mix\(in oklch,[^;]*/g, '')), `${r.selector} writes a colour of its own`);
+    assert.ok(!/text-transform|font-variant-caps/.test(r.body), `${r.selector} sets the case`);
+  }
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  for (const name of ['data-table-current', 'data-row-resize', 'data-row-resizing', 'data-caption-empty']) assert.ok(readme.includes(name), `the README does not say ${name}`);
+  assert.ok(!/row-resize-cursor/.test(readme), 'the README names a bare class for the row\'s cursor');
+
+  // ---- A selected cell in forced colours -------------------------------------
+  // Its wash and its frame are not drawn there, and the grid of the table that has the cursor is dotted on every other
+  // cell: its outline is the sign that it is selected. The rule is the editor's own since its first release (in the
+  // forced-colours block that holds the footnotes' rules, which is where it is read from), and measured in Chromium
+  // under forced colours, light and dark, as 2px solid at an offset of -2px; D4b holds it, and adds none.
+  const SELECTED = '.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)';
+  const selectedForced = rules.find((r) => r.context === FORCED && r.selector === SELECTED);
+  assert.ok(selectedForced && /(^|;)\s*outline:\s*2px solid Highlight\s*;/.test(selectedForced.body) && /outline-offset:\s*-2px/.test(selectedForced.body), 'a selected cell has no outline in the system\'s selection ink under forced colours');
+  assert.ok(placeOf(FORCED, SELECTED) > at(SELECTED), 'the forced-colours outline of a selected cell is before the rule for the cell');
+});
+
+// The two consumer guards that came out of D4's reviews: `check:discipline` refuses an application's stylesheet that sets
+// an `--ekd-table-*` property or declares on a class the package draws, and `check:styles` refuses `font-variant-caps`
+// (and the `font-variant` shorthand) as it refuses `text-transform`. Each is run on a repository of its own, made here.
+await it('check:discipline refuses an application that overrides a class the package draws, and check:styles one that sets the case by font-variant-caps', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const app = mkdtempSync(join(tmpdir(), 'domico-consumer-'));
+  try {
+    // The installed package, as far as the guards read it: its exports and the classes its stylesheets draw.
+    const pkg = join(app, 'node_modules/@ekdotico/domico');
+    mkdirSync(join(pkg, 'dist/src/components'), { recursive: true });
+    mkdirSync(join(pkg, 'dist/styles'), { recursive: true });
+    writeFileSync(join(pkg, 'dist/src/components/index.d.ts'), 'export { Button } from "./Button";\n');
+    writeFileSync(join(pkg, 'dist/styles/components.css'), '.ekd-editor td { color: var(--fg-1); }\n.ekd-table-caption { color: var(--fg-2); }\n.ekd-button { color: var(--fg-1); }\n');
+    mkdirSync(join(app, 'app'), { recursive: true });
+    const run = (script, ...extra) => spawnSync(process.execPath, [join(root, 'scripts', script), app, ...extra], { encoding: 'utf8' });
+    const sheet = (name, css) => writeFileSync(join(app, 'app', name), css);
+
+    // check:discipline
+    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
+    let result = run('check-discipline.mjs');
+    assert.equal(result.status, 0, `an application that overrides nothing fails: ${result.stdout}`);
+    assert.match(result.stdout, /ok\s+overrides/);
+
+    for (const [css, what] of [
+      ['.table { --ekd-table-head: transparent; }\n', 'sets --ekd-table-head'],
+      ['.table { --ekd-table-cell-style: dashed; }\n', 'sets --ekd-table-cell-style'],
+      [':global(.ekd-editor) td { padding: 0; }\n', 'declares on .ekd-editor'],
+      ['.page :global(.ekd-table-caption) { margin: 0; }\n', 'declares on .ekd-table-caption'],
+      ['@media (min-width: 1px) { .waitlist .ekd-button { margin: 0; } }\n', 'declares on .ekd-button inside a media query'],
+      ['.a, .ekd-button { margin: 0; }\n', 'declares on .ekd-button last in a list'],
+      ['.ekd-button, .a { margin: 0; }\n', 'declares on .ekd-button first in a list'],
+      ['.x:not(:has(.a)) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a :not() with parentheses in it'],
+      ['.x:not(.a) .y:not(:has(.b)) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after two :not()'],
+    ]) {
+      sheet('breach.module.css', css);
+      result = run('check-discipline.mjs');
+      assert.equal(result.status, 1, `check:discipline passes an application that ${what}: ${result.stdout}`);
+      assert.match(result.stdout, /FAIL\s+overrides\s+1 /, `check:discipline names no override for an application that ${what}`);
+    }
+    rmSync(join(app, 'app', 'breach.module.css'));
+    // Where the package's stylesheet cannot be read, every `.ekd-` class counts.
+    rmSync(join(pkg, 'dist/styles'), { recursive: true });
+    sheet('own.module.css', '.ekd-flash { animation: none; }\n');
+    result = run('check-discipline.mjs');
+    assert.equal(result.status, 1, 'a stylesheet that cannot be read is read as the package drawing every .ekd- class');
+    rmSync(join(app, 'app', 'own.module.css'));
+    // The package itself is not audited: it is where the rules live.
+    result = spawnSync(process.execPath, [join(root, 'scripts/check-discipline.mjs'), root, '--quiet'], { encoding: 'utf8' });
+    assert.equal(result.status, 0, `the package fails its own discipline check: ${result.stdout}`);
+
+    // check:styles
+    mkdirSync(join(app, 'app'), { recursive: true });
+    sheet('clean.module.css', '.a { font-variant-caps: normal; font-variant-numeric: tabular-nums; font-variant: normal; }\n.b { font: 1em/1.4 serif; font: italic 600 1rem sans-serif; font-family: serif; font-style: italic; }\n');
+    result = run('check-styles.mjs');
+    assert.equal(result.status, 0, `check:styles refuses font-variant-caps: normal or a numeric variant: ${result.stdout}${result.stderr}`);
+    for (const [css, what] of [
+      ['.a { font-variant-caps: all-small-caps; }', 'all-small-caps'],
+      ['.a { font-variant-caps: small-caps; }', 'small-caps'],
+      ['.a { font-variant-caps: petite-caps; }', 'petite-caps'],
+      ['.a { font-variant-caps: all-petite-caps; }', 'all-petite-caps'],
+      ['.a { font-variant-caps: unicase; }', 'unicase'],
+      ['.a { font-variant-caps: titling-caps; }', 'titling-caps'],
+      ['.a { font-variant: small-caps; }', 'the shorthand with small-caps'],
+      ['.a { font-variant: common-ligatures small-caps; }', 'the shorthand with another value before it'],
+      ['.a { font: small-caps 1em serif; }', 'the font shorthand with small-caps'],
+      ['.a { font: italic small-caps 600 1em/1.4 serif; }', 'the font shorthand with small-caps among its values'],
+      ['.a { font-variant-caps: ALL-SMALL-CAPS; }', 'a keyword in capitals'],
+      ['.a { FONT-VARIANT-CAPS: small-caps; }', 'a property name in capitals'],
+      ['.a { Font: Small-Caps 1em serif; }', 'the font shorthand in mixed case'],
+      ['.a { text-transform: uppercase; }', 'text-transform (still)'],
+    ]) {
+      sheet('breach.module.css', `${css}\n`);
+      result = run('check-styles.mjs');
+      assert.notEqual(result.status, 0, `check:styles passes ${what}`);
+    }
+    // The package keeps one: `.smallcaps`, in its own type.css, and only there.
+    sheet('breach.module.css', '.smallcaps { font-variant-caps: all-small-caps; }\n');
+    assert.notEqual(run('check-styles.mjs').status, 0, 'check:styles lets an application have the package\'s .smallcaps');
+    rmSync(join(app, 'app', 'breach.module.css'));
+    sheet('type.css', '.smallcaps { font-variant-caps: all-small-caps; }\n');
+    assert.notEqual(run('check-styles.mjs').status, 0, 'check:styles lets an application\'s type.css have the package\'s .smallcaps');
+    result = spawnSync(process.execPath, [join(root, 'scripts/check-styles.mjs')], { encoding: 'utf8' });
+    assert.equal(result.status, 0, `the package fails its own style check: ${result.stdout}`);
+    const { readFileSync } = await import('node:fs');
+    const fromType = /\.smallcaps\s*\{[^}]*font-variant-caps/.test(readFileSync(new URL('../dist/styles/type-only.css', import.meta.url), 'utf8'));
+    assert.ok(fromType, 'the package no longer has the .smallcaps role the exception is written for: delete the exception');
+  } finally {
+    rmSync(app, { recursive: true, force: true });
+  }
 });
 
 // --- The writing sizes, the danger fill and the double rule, and the serif's Greek companion --------

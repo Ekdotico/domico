@@ -3930,6 +3930,102 @@ button.ekd-sync-control:hover {
   pointer-events: none;
 }
 .ekd-editor:is([data-column-resizing], .resize-cursor) { cursor: col-resize; }
+
+/* The states of a table that only the editor knows. Each is an attribute that
+   the editor writes and nothing here reads in a document that is only read, so
+   a table in a reading view looks exactly as it prints.
+
+   The table that has the cursor (`data-table-current`, on its figure) shows a
+   faint grid, so that its cells can be told apart where its rules or a cell's
+   borders leave a side open. It is the figure that holds the cursor when the
+   cursor is in a cell or in the caption: the caption counts as inside the table
+   (the prototype marks the table node alone, so its grid goes while the caret is
+   in the caption). The attribute is read on the figure and on the element that
+   holds the figure, `[data-table-current] > .ekd-table`, because a decoration
+   on a node that a React node view draws lands on the element round the view
+   and not on the figure in it. Each rule that reads it reads both.
+   Each cell draws the lines on its end and block-end sides, and the first row
+   and the first column the sides that no neighbour draws for them, so no line
+   is drawn twice, and all of them are logical sides, so a table that reads from
+   the right has its grid on the right sides. The lines are the pseudo-element's
+   borders and take no room, and a selected cell has none, so that the frame of
+   a selection is not painted over. The grid is a guide and not a boundary that
+   a reader needs to understand the table: the caret, a selection's frame and
+   the cells' own text and padding tell the cells apart, and it is faint, as the
+   prototype draws it, so no contrast is owed. In forced colours the ink is the
+   system's and the lines are dotted, so that they are told from the cells' own
+   edges. */
+.ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table) :where(td, th):not(:where([data-cell-selected], .selectedCell))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 0 solid var(--rule);
+  /* The prototype's line: the control rule at 35%, 1.5:1 against the sheet in
+     every palette, where --rule is between 1.3:1 and 1.5:1. A browser that
+     cannot mix keeps the hairline above. */
+  border-color: color-mix(in oklch, var(--rule-control) 35%, transparent);
+  border-inline-end-width: 1px;
+  border-block-end-width: 1px;
+}
+.ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table) :where(tr:first-child > td, tr:first-child > th):not(:where([data-cell-selected], .selectedCell))::before {
+  border-block-start-width: 1px;
+}
+.ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table) :where(tr > td:first-child, tr > th:first-child):not(:where([data-cell-selected], .selectedCell))::before {
+  border-inline-start-width: 1px;
+}
+/* The border of a row that can be dragged, while the pointer is over it or the
+   row is being dragged (`data-row-resize`, on the `tr`): a line of the accent,
+   2px, along the foot of each of its cells, inside them, so no row moves. The
+   cursor is the row's too, and the root answers `data-row-resizing`, the twin
+   of `data-column-resizing`, for the whole of a drag, in which the pointer may
+   leave the row. A drag edge is a mark that a pointer finds; the editor must
+   also change a row's height without one (WCAG 2.5.7), and says so in the
+   README. The edge is not a stripe: it is the border under the pointer that
+   can be dragged, drawn only while it can be, and it marks no row's state. */
+.ekd-editor :where(tr)[data-row-resize] > :where(td, th)::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.ekd-editor :where(tr)[data-row-resize] > :where(td, th),
+.ekd-editor[data-row-resizing] { cursor: row-resize; }
+@media (forced-colors: active) {
+  .ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table) :where(td, th)::before {
+    border-style: dotted;
+    border-color: GrayText;
+  }
+  .ekd-editor :where(tr)[data-row-resize] > :where(td, th)::after { background: Highlight; }
+}
+@media print {
+  .ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table) :where(td, th)::before,
+  .ekd-editor :where(tr)[data-row-resize] > :where(td, th)::after { display: none; }
+}
+/* A caption with nothing in it is not drawn until its table has the cursor,
+   when its prompt opens to be written in (`data-caption-empty`, on the
+   caption, written by the editor while the caption has no text and taken off
+   the moment it has some). It is keyed on that and on nothing else: not on
+   the figure's name, which a caption that has text may or may not give it, and
+   not on `:empty`, which an editor's own line break defeats. A caption that
+   has text carries no attribute and is drawn, and read, whatever the cursor
+   does. While the cursor is in a table, or in its caption, or in anything of
+   its own that takes focus, the figure has `data-table-current` or
+   `:focus-within`, and the caption is there to be reached with the arrow keys.
+   The figure is found by an ancestor, so the empty caption of a table in a
+   cell is also drawn while the table round it has the cursor. The attribute is
+   read on the figure and on the element that holds it (see the grid above). An
+   empty caption that is drawn because its table has the cursor is a prompt for
+   the writer and is not printed. */
+.ekd-table-caption[data-caption-empty] { display: none; }
+.ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty] { display: block; }
+@media print {
+  .ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty] { display: none; }
+}
+
 /* The caption of a table and of an image: in the prototype's face, the text's
    serif in italic at 17px, set at a leading of 1.4, in the quiet ink (--fg-2,
    as the live application draws it). The table's stands below it, 12px from
@@ -3947,6 +4043,9 @@ button.ekd-sync-control:hover {
   text-align: start;
 }
 .ekd-table-caption { margin-block-start: var(--sp-3); }
+/* The image's caption is set on the middle of the column, under the frame that
+   is there. The table's stands at the start, under a table as wide as the column. */
+.ekd-image-caption { text-align: center; }
 
 /* An image block: a figure holding a frame and a caption. The frame holds the
    picture, a line of status for the two states it has no picture in, and the
@@ -3959,8 +4058,10 @@ button.ekd-sync-control:hover {
    the property is not set, the declaration is not valid when it is computed,
    and the frame fills the column. So there is no fallback written into the
    `var()`: the unset state is the full width and has nothing to agree with.
-   The frame starts at the start edge of the column, so a drag of the handle
-   moves the edge by as much as the pointer moved.
+   The frame is centred in the column, as the prototype draws it, so a width
+   grows from both sides and a drag of the handle changes it by twice the
+   pointer's travel: `attachImageResize` says so, and the end edge then follows
+   the pointer one to one.
 
    The picture is square, with no border: the prototype draws it so, and the
    edge of a picture is its own. The two states that have no picture keep their
@@ -3968,10 +4069,21 @@ button.ekd-sync-control:hover {
 
    The caption is the table caption's: the same serif, size and ink. It runs
    the width of the column, not of the picture, so that a caption under a
-   narrow picture is not a column of single words. The prototype centres the
-   frame and the caption; this does not centre the frame, because the drag of
-   the handle assumes the frame starts at the column's start edge (see above),
-   and a caption under a frame that starts there starts there too.
+   narrow picture is not a column of single words, and its text is centred on
+   the column, under the frame that is centred on it.
+
+   Crop marks stand round the frame while its block is selected, has focus in
+   it, or is uploading: eight lines of 1px in `--fg-3`, the arms 12px long, at
+   the four corners (the prototype's, in its own muted ink). They draw in the
+   pseudo-element before the frame and take no room. How far out they stand
+   says which state it is: 12px for focus, 6px for a selection, 2px for an
+   upload, the last the prototype's own where its animation ends; a selection
+   wins over the others. They are not the sign of a selection or of focus: the
+   2px accent outline of a selected block and the ring of the handle stay, and
+   both show. They fade in and out and move nothing: the prototype's closing of
+   the marks, which moves something already on screen, goes (`v4-motion`, a:
+   a fade, and no movement). Chromium draws no gradient in forced colours, and
+   the outline and the ring are there for it.
 
    The handle is a slider (see `attachImageResize`). Its target is --sp-6 wide
    (24px, WCAG 2.5.8) and taller, drawn on its own ground so that it can be
@@ -3995,6 +4107,7 @@ button.ekd-sync-control:hover {
   inline-size: clamp(max(10%, var(--sp-7)), var(--ekd-image-width), 100%);
   max-inline-size: 100%;
   min-block-size: var(--sp-7);
+  margin-inline: auto;
 }
 .ekd-image-img {
   display: block;
@@ -4027,6 +4140,83 @@ button.ekd-sync-control:hover {
 }
 .ekd-image[data-state="unavailable"] .ekd-image-frame { border-style: dashed; }
 .ekd-image:is([data-state="uploading"], [data-state="unavailable"]) .ekd-image-img { display: none; }
+/* Crop marks: one rule draws them, at rest and out of sight (`opacity: 0`), and
+   each state shows them by its own rule. The box is there at rest so that
+   `opacity` has something to fade: a transition does not run on a
+   pseudo-element that is only now given its content. The fade is the only
+   thing that moves, at Domico's own duration and easing (Rule 10), and a reader
+   who asked for none gets none. `inset` is never transitioned over time, so
+   nothing moves or closes: on the way in the state's rule says `opacity`
+   alone, and the distance changes at once, with the box still at opacity 0;
+   on the way out the rest rule holds the distance as it was until the fade has
+   ended (`inset var(--dur-base) step-end`: a step easing, which gives no value
+   between the two, so the distance stays as it was for the fade's duration and
+   then changes, with the marks gone; a literal `0s` delay would say the same
+   and is a literal duration, which check:discipline refuses), so the marks do
+   not jump outward at full strength before they fade. A change
+   from one state to another keeps the new state's rule and changes the
+   distance at once, with the marks at full strength, where the prototype
+   eases it (`v4-motion`, a: an instant change).
+   The three states are equal in weight, so the order is the decision: focus,
+   then an upload, then a selection, which wins over both (a selected image
+   that has focus stands at 6px, as does a selected upload). */
+.ekd-editor .ekd-image-frame::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--sp-3) * -1);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-soft), inset var(--dur-base) step-end;
+  background:
+    linear-gradient(var(--fg-3), var(--fg-3)) left top / var(--sp-3) 1px no-repeat,
+    linear-gradient(var(--fg-3), var(--fg-3)) left top / 1px var(--sp-3) no-repeat,
+    linear-gradient(var(--fg-3), var(--fg-3)) right top / var(--sp-3) 1px no-repeat,
+    linear-gradient(var(--fg-3), var(--fg-3)) right top / 1px var(--sp-3) no-repeat,
+    linear-gradient(var(--fg-3), var(--fg-3)) left bottom / var(--sp-3) 1px no-repeat,
+    linear-gradient(var(--fg-3), var(--fg-3)) left bottom / 1px var(--sp-3) no-repeat,
+    linear-gradient(var(--fg-3), var(--fg-3)) right bottom / var(--sp-3) 1px no-repeat,
+    linear-gradient(var(--fg-3), var(--fg-3)) right bottom / 1px var(--sp-3) no-repeat;
+}
+/* Focus in the block: at the distance the box has at rest, 12px. */
+.ekd-editor .ekd-image:focus-within .ekd-image-frame::before {
+  opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-soft);
+}
+.ekd-editor .ekd-image[data-state="uploading"] .ekd-image-frame::before {
+  /* The frame of an upload has a border of its own (1px), and the marks stand
+     on its padding edge: the border is added so that they stand 2px from the
+     line that is seen, where the prototype's frame has none. */
+  inset: calc(var(--sp-1) / -2 - 1px);
+  opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-soft);
+}
+/* The selected image: the block's own marker, on the figure or on the element
+   that holds it (a React node view puts it on the element round the view).
+   Keyed on the image or the element that holds it directly, and not on any
+   selected node with an image somewhere inside it: a selected callout does not
+   put marks round the pictures in it. */
+.ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image, :has(> .ekd-image)) .ekd-image-frame::before {
+  inset: calc(var(--sp-3) / -2);
+  opacity: 1;
+  transition: opacity var(--dur-base) var(--ease-soft);
+}
+/* A selected upload stands 6px from the line that is seen, as the prototype's
+   does: the border of its frame is added to the selection's distance, as it is
+   to the upload's own. This rule is the heavier of the two and is after both. */
+.ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before {
+  inset: calc(var(--sp-3) / -2 - 1px);
+  transition: opacity var(--dur-base) var(--ease-soft);
+}
+/* A reader who asked for no motion gets none: the rule names the rest rule and
+   every state's, because each of those weighs more than the rest rule alone, and
+   it comes after them all. */
+@media (prefers-reduced-motion: reduce) {
+  .ekd-editor .ekd-image-frame::before,
+  .ekd-editor .ekd-image:focus-within .ekd-image-frame::before,
+  .ekd-editor .ekd-image[data-state="uploading"] .ekd-image-frame::before,
+  .ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image, :has(> .ekd-image)) .ekd-image-frame::before,
+  .ekd-editor :is([data-node-selected], .ProseMirror-selectednode):is(.ekd-image[data-state="uploading"], :has(> .ekd-image[data-state="uploading"])) .ekd-image-frame::before { transition: none; }
+}
 .ekd-image-frame[data-resizing] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -4091,6 +4281,7 @@ button.ekd-sync-control:hover {
 }
 @media print {
   .ekd-image-resize { display: none; }
+  .ekd-image-frame::before { display: none; }
 }
 
 /* A callout in the document reads at the document's size, in its face, and

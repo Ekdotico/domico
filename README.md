@@ -2402,7 +2402,9 @@ them.
   writes it as a `style` (the page's policy allows it): nothing here reads
   the attribute, since a row is never shorter than its text and the style is
   its height. The lines are 1px, 2px or 4px on every screen, and only the gap
-  between the two lines of the double rule follows the interface scale. Each
+  between the two lines of the double rule follows the interface scale. The
+  rules at the head and foot are backgrounds, set `print-color-adjust: exact`
+  so that they print. Each
   figure writes its own lines into private properties (`--ekd-table-*`, not
   for an application to set), so a table in a cell of another does not take the
   lines of the table round it. Under forced colours a gradient is not drawn and

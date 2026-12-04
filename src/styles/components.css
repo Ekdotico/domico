@@ -3696,6 +3696,9 @@ button.ekd-sync-control:hover {
   overflow-x: auto;
   scrollbar-width: thin;
   padding-block: var(--ekd-table-edge-room);
+  /* The rules at the head and the foot are drawn as backgrounds, which a
+     browser leaves out of a print unless it is told they are the page. */
+  print-color-adjust: exact;
   border-block: calc(var(--ekd-table-edge-px) * 1px) var(--ekd-table-edge-style) transparent;
   border-block-start-color: var(--ekd-table-edge-head);
   border-block-end-color: var(--ekd-table-edge-foot);
@@ -4116,6 +4119,7 @@ mark .ekd-footnote-ref { color: inherit; }
   background:
     linear-gradient(var(--rule-control), var(--rule-control)) left center / calc(50% - 0.8em) 1px no-repeat,
     linear-gradient(var(--rule-control), var(--rule-control)) right center / calc(50% - 0.8em) 1px no-repeat;
+  print-color-adjust: exact;
   user-select: none;
 }
 @supports (content: "a" / "") {

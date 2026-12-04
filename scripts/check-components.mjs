@@ -5528,6 +5528,8 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.ok(background.includes(gradient('foot', '0 calc(100% - 2px - var(--sp-1) / 2)', '100% 1px')), 'the foot has no hairline above its line, the head turned over');
   assert.ok(background.includes(gradient('foot', '0 100%', '100% 2px')), 'the foot has no 2px line at its bottom edge');
   assert.equal(declared(wrap, 'padding-block'), 'var(--ekd-table-edge-room)');
+  // A background is left out of a print unless it is told it is the page, and these are rules.
+  assert.equal(declared(wrap, 'print-color-adjust'), 'exact', 'the rules at the head and the foot of a table are left out of a print');
   assert.equal(declared(defaults, '--ekd-table-edge-room'), declared(ruleFor('.ekd-double-rule'), 'block-size'), 'the room round a table is not the double rule\'s height');
   assert.equal(declared(wrap, 'border-block'), 'calc(var(--ekd-table-edge-px) * 1px) var(--ekd-table-edge-style) transparent');
   assert.equal(declared(wrap, 'border-block-start-color'), 'var(--ekd-table-edge-head)');
@@ -5671,6 +5673,7 @@ await it('The editor draws its tables, captions, images, callouts and footnotes 
   assert.equal(declared(dagger, 'content'), '"†"', 'the dagger is not a dagger');
   assert.equal(declared(dagger, 'inline-size'), '40%');
   assert.equal(declared(dagger, 'color'), 'var(--fg-3)');
+  assert.equal(declared(dagger, 'print-color-adjust'), 'exact', 'the rules beside the dagger are left out of a print');
   const hairlines = declared(dagger, 'background') ?? '';
   assert.equal((hairlines.match(/linear-gradient\(var\(--rule-control\), var\(--rule-control\)\) (?:left|right) center \/ calc\(50% - 0\.8em\) 1px no-repeat/g) ?? []).length, 2, 'the dagger has not a hairline of 1px in --rule-control on each side');
   assert.ok(media.some((m) => m.prelude === '@supports (content: "a" / "")' && m.inner.some((b) => selectors(b.prelude).includes('.ekd-footnotes::before') && declared(b, 'content') === '"†" / ""')), 'the dagger is read by a screen reader, with no empty alternative');

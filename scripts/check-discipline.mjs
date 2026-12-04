@@ -181,7 +181,9 @@ const TOKENS = definedTokens(APP);
 // reading. The package itself is not audited: it is where the rules live.
 // A selector with every `:not( … )` taken out, whatever it holds: the parentheses are counted, so that
 // `:not(:has(.ekd-button))` goes whole and not up to its first closing one.
-function withoutNot(selector) {
+// A `:not()` inside a `:not()` puts back what it leaves out, so `.x:not(:not(.ekd-button))` selects the class
+// and is read as naming it: what a negation holds counts only when it is negated an even number of times.
+function withoutNot(selector, negated = false) {
   let out = '';
   for (let i = 0; i < selector.length;) {
     if (selector.startsWith(':not(', i)) {
@@ -192,8 +194,12 @@ function withoutNot(selector) {
         else if (selector[j] === ')') depth--;
         j++;
       } while (depth > 0 && j < selector.length);
+      out += ` ${withoutNot(selector.slice(i + 5, j - 1), !negated)} `;
       i = j;
-    } else out += selector[i++];
+    } else {
+      if (!negated) out += selector[i];
+      i++;
+    }
   }
   return out;
 }

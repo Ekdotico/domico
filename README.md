@@ -2427,7 +2427,10 @@ focus, and a selected upload, stand at 6px. The selection is the image's: a
 selected callout, list item or table does not put marks round the pictures in
 it (the prototype's rule is a descendant rule and does; here the marks mean
 "this image is selected", and a selected container has its own 2px accent
-outline). The marks fade in and out (`--dur-base`, `--ease-soft`, and not at all for a
+outline). The rule that answers for a selected holder matches any selected
+element whose direct child is the figure, so a consumer that renders the figure
+directly inside a selected block, a list item for one, sees the marks round that
+image too; the rule is as it was. The marks fade in and out (`--dur-base`, `--ease-soft`, and not at all for a
 reader who asked for no motion) and nothing moves. The distance is never
 animated: when a state arrives it changes at once, with the marks still
 invisible; when the last state leaves it is held until the fade has ended, so

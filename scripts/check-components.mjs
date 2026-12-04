@@ -4934,6 +4934,46 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(`var(--sp-${sum[1]})`, val(row, 'min-block-size'), 'the component counts rows of a height the stylesheet does not give them');
   assert.equal(`var(--sp-${sum[2]})`, val(row, 'padding').split(' ')[0], 'the component counts a row\'s padding as one the stylesheet does not give it');
   assert.equal(Number(sum[3]), 2 * Number(val(row, 'border').match(/^(\d+)px/)[1]), 'the component counts a row\'s borders as other than its two');
+
+  // ---- Held since the reviews of slice D5 (d5-b.md, "the limit the method has") ---------------------------------
+  // The reader above looks for rules by the class a family is named by. A rule can reach the same box by another
+  // name, and each of the five mistakes below did: a child combinator on the list's own class, a second attribute
+  // on the icon-only button, a token set in the tooltip's scope, a descendant of the toolbar. So these look at every
+  // rule that names any class of a family, and compare what it sets to what is meant to set it.
+  const OPTION = /\.ekd-option(?![\w-])|\.ekd-option-(?:list-options|label|detail|icon|match)(?![\w-])/;
+  // The chosen row's top side is the frame's, and a hairline for another row only: whatever rule names an option
+  // class and sets a colour, a width or a style for the top side is one of the four the case already reads.
+  assert.deepEqual(setters(OPTION, 'border-top-color', 'border-top', 'border-top-style', 'border-top-width', 'border-block', 'border-block-color', 'border-block-style', 'border-block-width', 'border-block-start', 'border-block-start-style', 'border-block-start-width'), [], 'a rule that names an option class sets the top side of a row, and can take it back from the chosen row\'s frame');
+  assert.deepEqual(setters(OPTION, 'border-block-start-color'), ['.ekd-option + .ekd-option', '.ekd-option[aria-selected="true"] + .ekd-option'], 'a rule other than the two hairline rules sets the colour of a row\'s top side');
+  assert.deepEqual(setters(OPTION, 'border-color'), ['.ekd-option[aria-selected="true"]', `.ekd-option[aria-selected="true"] @ ${FORCED}`], 'a rule other than the chosen row\'s sets a row\'s border colour');
+  assert.deepEqual(setters(OPTION, 'border', 'border-width', 'border-style'), ['.ekd-option'], 'a rule other than the row\'s own sets its border');
+  // In jsdom, the chosen row among its siblings, as the component draws them: no rule reaches its top side but its own.
+  const among = '<div class="ekd-option-list"><div class="ekd-option-list-options"><div id="a" class="ekd-option" aria-selected="false">a</div><div id="b" class="ekd-option" aria-selected="true">b</div><div id="c" class="ekd-option" aria-selected="false">c</div></div></div>';
+  // The physical side only: jsdom reads the logical longhand the hairline rule sets, and not the shorthand with a var() the frame sets.
+  for (const property of ['border-top-color']) {
+    assert.notEqual(styleOf(among, 'b').getPropertyValue(property), 'var(--rule)', `the chosen row's top side is the hairline's, by ${property}`);
+  }
+  // A tooltip's wrapper is as wide as what it holds: nothing gives it a floor or lets it give way in a squeezed row.
+  const WRAPPER = /\.ekd-tooltip(?![\w-])/;
+  for (const property of ['min-inline-size', 'min-width', 'flex', 'flex-shrink', 'flex-basis', 'overflow', 'inline-size', 'width', 'max-inline-size', 'max-width', 'contain', 'zoom']) {
+    assert.deepEqual(setters(WRAPPER, property).filter((s) => !/-content|-trigger/.test(s)), [], `the tooltip's wrapper has ${property}, and an icon-only button in it can give way in a squeezed row`);
+  }
+  // The pressed bar survives forced colours, and nothing takes it back: no other rule sets forced-color-adjust on the
+  // toggle or its bar, and the bar's own rule is the forced block's.
+  assert.deepEqual(setters(TOGGLE, 'forced-color-adjust'), [`${BAR} @ ${FORCED}`], 'a rule other than the forced block\'s sets forced-color-adjust on a toggle or its bar');
+  assert.deepEqual(setters(TOGGLE, 'color').filter((s) => !/:disabled|aria-disabled/.test(s)), ['.ekd-toggle'], 'a rule other than the intended ones sets the toggle\'s ink');
+  // An icon-only button is a 40px square that neither grows nor shrinks, whatever attribute it is selected by.
+  const ICONONLY = /data-icon-only/;
+  assert.deepEqual(setters(ICONONLY, 'flex', 'flex-grow', 'flex-shrink', 'flex-basis'), [ICON], 'a rule that names data-icon-only sets how the icon-only button grows or shrinks');
+  for (const property of ['inline-size', 'block-size']) assert.deepEqual(setters(ICONONLY, property), both(ICON), `a rule that names data-icon-only sets the icon-only button's ${property} beside the two intended ones`);
+  for (const property of ['width', 'height', 'min-inline-size', 'min-block-size', 'min-width', 'min-height', 'max-inline-size', 'max-block-size', 'max-width', 'max-height', 'aspect-ratio']) assert.deepEqual(setters(ICONONLY, property), [], `a rule that names data-icon-only sets the icon-only button's ${property}`);
+  assert.equal(iconStyle.getPropertyValue('flex'), '0 0 auto', 'a rule undoes `flex: none` on the icon-only button, and it grows in a row');
+  // No rule redefines a colour token in the scope of a control: a ground, an ink or a line turned back to another
+  // surface's colour by the cascade of a token, which no rule above sees as a colour. The one custom property the
+  // controls set is the distance a surface rises by.
+  const owned = rules.filter((r) => /\.ekd-(button|toggle|toolbar|tooltip|kbd|option)/.test(r.selector));
+  const customs = owned.flatMap((r) => r.body.split(';').map((d) => d.trim()).filter((d) => d.startsWith('--')).map((d) => d.split(':')[0]));
+  assert.deepEqual([...new Set(customs)], ['--ekd-rise'], 'a rule that names a control sets a custom property other than the rise of its entry, which can turn a token back to another colour');
 });
 
 // The key hint (slice D6): the prototype's chip, in Domico's tokens. Held the same three ways as the D5 case: the
@@ -5073,7 +5113,7 @@ await it('The toolbar takes the prototype\'s gap, wrap, touch size and entry, an
   assert.equal(declared(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)');
   // The tooltip's wrapper is a flex box that cannot shrink below what it holds: nothing gives it a size or a floor.
   assert.equal(declared(ruleFor('.ekd-tooltip'), 'display'), 'inline-flex', 'the tooltip wrapper is not a flex box, and a toggle in it has a line under it');
-  assert.deepEqual(setters(WRAPPER, 'min-inline-size', 'min-width', 'flex', 'flex-shrink', 'overflow', 'inline-size', 'width', 'max-inline-size', 'max-width', 'contain', 'display').filter((s) => !/::|content|trigger/.test(s)), ['.ekd-tooltip'], 'a rule other than the intended one sets the tooltip wrapper\'s size or display');
+  assert.deepEqual(setters(WRAPPER, 'display').filter((s) => !/::|content|trigger/.test(s)), ['.ekd-tooltip'], 'a rule other than the intended one sets the tooltip wrapper\'s display');
   // In jsdom, a toggle in its wrapper in a toolbar: the same 1px gap and floating rule apply.
   const win = new JSDOM(`<style>${css}</style><div id="b" class="ekd-toolbar" data-floating><span class="ekd-tooltip"><button id="t" class="ekd-toggle" aria-pressed="false"></button></span></div>`).window;
   assert.equal(win.getComputedStyle(win.document.getElementById('b')).getPropertyValue('gap'), '1px');
@@ -7129,7 +7169,7 @@ await it('check:discipline refuses an application that overrides a class the pac
     const sheet = (name, css) => writeFileSync(join(app, 'app', name), css);
 
     // check:discipline
-    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
+    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.z:not(:not(.a)) { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
     let result = run('check-discipline.mjs');
     assert.equal(result.status, 0, `an application that overrides nothing fails: ${result.stdout}`);
     assert.match(result.stdout, /ok\s+overrides/);
@@ -7144,6 +7184,9 @@ await it('check:discipline refuses an application that overrides a class the pac
       ['.ekd-button, .a { margin: 0; }\n', 'declares on .ekd-button first in a list'],
       ['.x:not(:has(.a)) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a :not() with parentheses in it'],
       ['.x:not(.a) .y:not(:has(.b)) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after two :not()'],
+      ['.x:not(:not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a :not() inside a :not()'],
+      ['.page :not(:not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a double negation after a descendant combinator'],
+      ['.x:not(.a, :not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a :not() inside a :not() with another argument'],
     ]) {
       sheet('breach.module.css', css);
       result = run('check-discipline.mjs');
@@ -7181,6 +7224,14 @@ await it('check:discipline refuses an application that overrides a class the pac
       ['.a { FONT-VARIANT-CAPS: small-caps; }', 'a property name in capitals'],
       ['.a { Font: Small-Caps 1em serif; }', 'the font shorthand in mixed case'],
       ['.a { text-transform: uppercase; }', 'text-transform (still)'],
+      ['.a { font-variant-caps : small-caps; }', 'a space before the colon of font-variant-caps'],
+      ['.a { font-variant-caps\t:\tsmall-caps; }', 'tabs round the colon of font-variant-caps'],
+      ['.a { font-variant-caps\n  : small-caps; }', 'a line break before the colon of font-variant-caps'],
+      ['.a { font-variant : small-caps; }', 'a space before the colon of the shorthand'],
+      ['.a { font : small-caps 1em serif; }', 'a space before the colon of the font shorthand'],
+      ['.a { text-transform : uppercase; }', 'a space before the colon of text-transform'],
+      ['.a { text-transform\n  : capitalize; }', 'a line break before the colon of text-transform'],
+      ['.a { TEXT-TRANSFORM: UPPERCASE; }', 'text-transform in capitals'],
     ]) {
       sheet('breach.module.css', `${css}\n`);
       result = run('check-styles.mjs');

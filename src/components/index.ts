@@ -89,6 +89,7 @@ export { Checkbox, RadioGroup, type RadioOption } from './Choice.js';
 export { FormFault, type FormFaultAnnounce, type FormFaultItem, type FormFaultTone } from './FormFault.js';
 export { Dialog } from './Dialog.js';
 export { Tooltip } from './Tooltip.js';
+export { Kbd } from './Kbd.js';
 // The heading of an application page. The application had composed one from
 // tokens, with a class of its own to set a Greek letter in the sans.
 export { PageHeading, type PageHeadingProps } from './PageHeading.js';

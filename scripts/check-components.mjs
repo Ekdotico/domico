@@ -32,7 +32,7 @@ for (const name of [
   'window', 'document', 'HTMLElement', 'HTMLTableElement', 'HTMLTableSectionElement',
   'Node', 'Element', 'MutationObserver', 'KeyboardEvent', 'getComputedStyle',
   'requestAnimationFrame', 'cancelAnimationFrame', 'HTMLInputElement', 'HTMLButtonElement',
-  'MouseEvent', 'Event', 'SVGElement',
+  'MouseEvent', 'Event', 'SVGElement', 'PointerEvent',
 ]) {
   Object.defineProperty(globalThis, name, {
     value: name === 'window' ? window : window[name],
@@ -59,11 +59,11 @@ const { createRoot } = await import('react-dom/client');
 const act = React.act ?? (await import('react-dom/test-utils')).act;
 const h = React.createElement;
 
-const { inertOutside, useModalSurface, isShortcut, shortcutLabel, attachNavShortcuts, useNavShortcuts } = await import('../dist/src/a11y/index.js');
+const { inertOutside, useModalSurface, isShortcut, shortcutLabel, shortcutAria, attachNavShortcuts, useNavShortcuts } = await import('../dist/src/a11y/index.js');
 const {
   Callout, Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, Tabs, Tab, SkipLink, StickyTableHead,
   AccessGate, GateSubmitButton, NavDrawer, OnThisPage, InPageLinkDirection, OpeningSequence, DocMeta,
-  Button, ButtonLink, TextField, OneTimeCodeField, PasswordField, TextArea, RadioGroup, Checkbox, FormFault, Dialog, Tooltip,
+  Button, ButtonLink, TextField, OneTimeCodeField, PasswordField, TextArea, RadioGroup, Checkbox, FormFault, Dialog, Tooltip, Kbd,
   PageHeading, EditableTitle, Select, Toolbar, ToolbarSeparator, ToggleButton, MenuButton, SyncStatus, QrCode,
   Avatar, AvatarStack, avatarInitials, MarginNote, RequirementTable,
   OptionList, optionListAttributes, optionListKey, optionListNavigating, optionListOptionId, placeOptionList,
@@ -154,6 +154,90 @@ await it('isShortcut and shortcutLabel', () => {
   assert.ok(isShortcut(ev({ key: 'K', code: 'KeyK', ctrlKey: true }), 'k'));
   assert.ok(!isShortcut(ev({ key: 'k', code: 'KeyK', metaKey: true }), 'k'), 'Meta+K taken off Apple');
   assert.ok(isShortcut(ev({ key: '/', code: 'Slash', ctrlKey: true }), '/'), 'a non-letter key missed');
+});
+
+// --- key hints --------------------------------------------------------------
+await it('shortcutLabel and isShortcut know chords with Shift and Alt, and shortcutAria reads no platform', () => {
+  const ev = (init) => new window.KeyboardEvent('keydown', init);
+
+  setPlatform('MacIntel');
+  assert.deepEqual(shortcutLabel('s', { shift: true }), { label: '⌘⇧S', aria: 'Meta+Shift+S' });
+  assert.deepEqual(shortcutLabel('m', { alt: true }), { label: '⌘⌥M', aria: 'Meta+Alt+M' });
+  assert.deepEqual(shortcutLabel('k', { alt: true, shift: true }), { label: '⌘⌥⇧K', aria: 'Meta+Alt+Shift+K' });
+  assert.deepEqual(shortcutLabel('k'), { label: '⌘K', aria: 'Meta+K' }, 'a chord with no modifier changed');
+  assert.ok(isShortcut(ev({ key: 'S', code: 'KeyS', metaKey: true, shiftKey: true }), 's', { shift: true }));
+  assert.ok(!isShortcut(ev({ key: 's', code: 'KeyS', metaKey: true }), 's', { shift: true }), '⌘S was taken for ⌘⇧S');
+  assert.ok(!isShortcut(ev({ key: 'S', code: 'KeyS', metaKey: true, shiftKey: true }), 's'), '⌘⇧S was taken for ⌘S');
+  assert.ok(!isShortcut(ev({ key: 'S', code: 'KeyS', metaKey: true, shiftKey: true, altKey: true }), 's', { shift: true }), 'Alt was let through');
+  // Alt types another character on a Mac; the physical key still counts.
+  assert.ok(isShortcut(ev({ key: 'µ', code: 'KeyM', metaKey: true, altKey: true }), 'm', { alt: true }), '⌘⌥M missed on a Mac');
+
+  setPlatform('Win32');
+  assert.deepEqual(shortcutLabel('s', { shift: true }), { label: 'Ctrl+Shift+S', aria: 'Control+Shift+S' });
+  assert.deepEqual(shortcutLabel('m', { alt: true }), { label: 'Ctrl+Alt+M', aria: 'Control+Alt+M' });
+  assert.deepEqual(shortcutLabel('k', { alt: true, shift: true }), { label: 'Ctrl+Alt+Shift+K', aria: 'Control+Alt+Shift+K' });
+  assert.ok(isShortcut(ev({ key: 'M', code: 'KeyM', ctrlKey: true, altKey: true }), 'm', { alt: true }));
+
+  // Both platforms, one string, the same on a server and in a browser.
+  for (const platform of ['MacIntel', 'Win32']) {
+    setPlatform(platform);
+    assert.equal(shortcutAria('b'), 'Meta+B Control+B');
+    assert.equal(shortcutAria('s', { shift: true }), 'Meta+Shift+S Control+Shift+S');
+    assert.equal(shortcutAria('m', { alt: true }), 'Meta+Alt+M Control+Alt+M');
+  }
+});
+
+await it('Kbd draws a key in the browser and none on the server, hidden from a screen reader', async () => {
+  const server = await import('react-dom/server');
+  const { hydrateRoot } = await import('react-dom/client');
+  const renderToString = (element) => {
+    const said = [];
+    const error = console.error;
+    console.error = (...args) => said.push(args.join(' '));
+    let html;
+    try {
+      html = server.renderToString(element);
+    } finally {
+      console.error = error;
+    }
+    assert.deepEqual(said, []);
+    return html;
+  };
+  // A chord reads the platform, so the server draws nothing; a named key reads none and is drawn at once.
+  assert.equal(renderToString(h(Kbd, { shortcut: 'b' })), '');
+  assert.equal(renderToString(h(Kbd, { shortcut: 's', shift: true })), '');
+  assert.equal(renderToString(h(Kbd, null, 'Esc')), '<kbd class="ekd-kbd" aria-hidden="true">Esc</kbd>');
+  assert.equal(renderToString(h(Kbd, { className: 'x' }, 'Enter')), '<kbd class="ekd-kbd x" aria-hidden="true">Enter</kbd>');
+  // Nothing at all, with nothing to draw.
+  assert.equal(renderToString(h(Kbd, null)), '');
+
+  // Hydrating the server's empty markup: no mismatch, and the key arrives with the first browser render.
+  for (const [platform, text, props] of [
+    ['MacIntel', '⌘B', { shortcut: 'b' }],
+    ['MacIntel', '⌘⇧S', { shortcut: 's', shift: true }],
+    ['MacIntel', '⌘⌥M', { shortcut: 'm', alt: true }],
+    ['Win32', 'Ctrl+B', { shortcut: 'b' }],
+    ['Win32', 'Ctrl+Shift+S', { shortcut: 's', shift: true }],
+  ]) {
+    setPlatform(platform);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = renderToString(h('span', null, 'Bold', h(Kbd, props)));
+    assert.ok(!container.querySelector('kbd'), 'the server drew a key');
+    const errors = [];
+    const error = console.error;
+    console.error = (...args) => errors.push(args.join(' '));
+    let root;
+    await act(async () => { root = hydrateRoot(container, h('span', null, 'Bold', h(Kbd, props))); });
+    console.error = error;
+    assert.deepEqual(errors, [], `hydrating a key on ${platform} reported a mismatch`);
+    const chip = container.querySelector('kbd');
+    assert.equal(chip?.textContent, text, `the key is not ${text} on ${platform}`);
+    assert.equal(chip.getAttribute('aria-hidden'), 'true', 'the key is read out by a screen reader');
+    assert.equal(chip.className, 'ekd-kbd');
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });
 
 // --- navigation shortcuts ---------------------------------------------------
@@ -1819,56 +1903,54 @@ await it('Dialog opens, asks before it closes, and returns focus', async () => {
   delete proto.close;
 });
 
-// --- Tooltip --------------------------------------------------------------------
-await it('Tooltip shows on hover and on focus, and Escape dismisses it', async () => {
-  const view = await mount(
-    h('div', null,
-      h(Tooltip, { id: 'tip', content: 'Created without provenance recording.' }, 'Not recorded'),
-      h(Tooltip, { content: 'Opens the list of past versions' }, h(Button, { 'aria-describedby': 'other' }, 'History')),
-      h('button', { id: 'elsewhere' }, 'Elsewhere'),
-    ),
-  );
-  const [wrapper, wrapped] = view.container.querySelectorAll('.ekd-tooltip');
-  const trigger = wrapper.querySelector('button');
-  const tip = document.getElementById('tip');
-  const isOpen = () => wrapper.hasAttribute('data-open');
-  const mouse = (type, relatedTarget) =>
-    act(async () => wrapper.dispatchEvent(new window.MouseEvent(type, { bubbles: true, relatedTarget })));
-  const escape = async () => {
-    let event;
-    await act(async () => {
-      event = key(document.activeElement ?? document.body, { key: 'Escape' });
-    });
-    return event;
+/**
+ * The test's own clock: `setTimeout` and `clearTimeout` are replaced for the length of one case, and `tick(ms)` runs
+ * the timers that fall due, in order, each inside `act`. Nothing in a case waits on the real one.
+ */
+function fakeClock() {
+  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+  const pending = new Map();
+  let now = 0;
+  let next = 1;
+  // Only the timers the case is about, 100ms and over: React and jsdom keep their own short ones, on the real clock.
+  globalThis.setTimeout = (fn, ms = 0, ...rest) => {
+    if (ms < 100) return real.setTimeout(fn, ms, ...rest);
+    const id = next++;
+    pending.set(id, { at: now + ms, fn });
+    return id;
   };
+  globalThis.clearTimeout = (id) => {
+    if (typeof id === 'number') pending.delete(id);
+    else real.clearTimeout(id);
+  };
+  return {
+    pending: () => pending.size,
+    async tick(ms) {
+      const to = now + ms;
+      for (;;) {
+        const due = [...pending].filter(([, t]) => t.at <= to).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        now = due[1].at;
+        pending.delete(due[0]);
+        await act(async () => due[1].fn());
+      }
+      now = to;
+    },
+    restore() {
+      Object.assign(globalThis, real);
+    },
+  };
+}
 
-  // Text alone gets a trigger that takes focus, described by the tooltip.
-  assert.equal(trigger.getAttribute('type'), 'button');
-  assert.equal(trigger.textContent, 'Not recorded');
-  assert.equal(trigger.getAttribute('aria-describedby'), 'tip');
-  assert.equal(tip.getAttribute('role'), 'tooltip');
-  assert.ok(wrapper.contains(tip), 'the content is outside the element the pointer is tracked on');
-  // An element is described in place, and keeps the description it had.
-  const history = wrapped.querySelector('button');
-  assert.equal(wrapped.querySelectorAll('button').length, 1, 'a control was wrapped in a second control');
-  assert.equal(history.getAttribute('aria-describedby'), `other ${wrapped.querySelector('[role="tooltip"]').id}`);
+/** A pointer event of the kind React's `onPointerEnter` and `onPointerLeave` are made from. */
+const pointerOn = (target, type, init = {}) =>
+  act(async () => {
+    target.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: document.body, ...init }));
+  });
 
-  // Closed: Escape is not the tooltip's, and is left for whatever encloses it.
-  assert.ok(!isOpen());
-  assert.ok(!(await escape()).defaultPrevented, 'a closed tooltip took Escape');
-
-  // Hover, then Escape with the pointer still there.
-  await mouse('mouseover', document.body);
-  assert.ok(isOpen(), 'hover did not show the tooltip');
-  assert.ok((await escape()).defaultPrevented, 'Escape reached the dialog behind an open tooltip');
-  assert.ok(!isOpen(), 'Escape did not dismiss the tooltip');
-  // It stays dismissed until the pointer arrives again.
-  await mouse('mouseout', document.body);
-  await mouse('mouseover', document.body);
-  assert.ok(isOpen(), 'a dismissed tooltip never came back');
-  await mouse('mouseout', document.body);
-  assert.ok(!isOpen(), 'the tooltip outlived the hover');
-
+// --- Tooltip --------------------------------------------------------------------
+await it('Tooltip opens after 350ms of a mouse and at once on keyboard focus, and closes as the prototype\'s does', async () => {
+  const clock = fakeClock();
   // jsdom answers false to :focus-visible for every element, having no input
   // modality to judge by. This stands in for it: focus is "visible" while the
   // case says the keyboard moved it.
@@ -1878,52 +1960,253 @@ await it('Tooltip shows on hover and on focus, and Escape dismisses it', async (
     if (selector === ':focus-visible') return keyboard && document.activeElement === this;
     return matches.call(this, selector);
   };
-  const elsewhere = document.getElementById('elsewhere');
+  const view = await mount(
+    h('div', null,
+      h(Tooltip, { id: 'tip', content: 'Created without provenance recording.' }, 'Not recorded'),
+      h(Tooltip, { content: 'Opens the list of past versions' }, h(Button, { 'aria-describedby': 'other' }, 'History')),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+    ),
+  );
+  try {
+    const [wrapper, wrapped] = view.container.querySelectorAll('.ekd-tooltip');
+    const trigger = wrapper.querySelector('button');
+    const tip = document.getElementById('tip');
+    const isOpen = (w = wrapper) => w.hasAttribute('data-open');
+    const escape = async () => {
+      let event;
+      await act(async () => {
+        event = key(document.activeElement ?? document.body, { key: 'Escape' });
+      });
+      return event;
+    };
+    const elsewhere = document.getElementById('elsewhere');
 
-  // Keyboard focus, then Escape with focus still there.
-  await act(async () => trigger.focus());
-  assert.ok(isOpen(), 'keyboard focus did not show the tooltip');
-  await escape();
-  assert.ok(!isOpen() && document.activeElement === trigger, 'Escape moved focus, or left the tooltip up');
-  await act(async () => elsewhere.focus());
-  await act(async () => trigger.focus());
-  assert.ok(isOpen());
-  await act(async () => elsewhere.focus());
-  assert.ok(!isOpen(), 'the tooltip outlived the focus');
+    // Text alone gets a trigger that takes focus, described by the tooltip.
+    assert.equal(trigger.getAttribute('type'), 'button');
+    assert.equal(trigger.textContent, 'Not recorded');
+    assert.equal(trigger.getAttribute('aria-describedby'), 'tip');
+    assert.equal(tip.getAttribute('role'), 'tooltip');
+    assert.equal(tip.getAttribute('popover'), 'manual', 'the tip is not a manual popover, so an ancestor\'s overflow can clip it');
+    assert.ok(wrapper.contains(tip), 'the content is outside the element the pointer is tracked on');
+    // An element is described in place, and keeps the description it had.
+    const history = wrapped.querySelector('button');
+    assert.equal(wrapped.querySelectorAll('button').length, 1, 'a control was wrapped in a second control');
+    assert.equal(history.getAttribute('aria-describedby'), `other ${wrapped.querySelector('[role="tooltip"]').id}`);
 
-  // The focus a mouse press leaves behind is not a reason to show it: on the
-  // application's own control the tooltip goes when the pointer does.
-  keyboard = false;
-  const historyWrapper = wrapped;
-  const over = (type) =>
-    act(async () => historyWrapper.dispatchEvent(new window.MouseEvent(type, { bubbles: true, relatedTarget: document.body })));
-  await over('mouseover');
-  await act(async () => { history.focus(); history.click(); });
-  assert.ok(historyWrapper.hasAttribute('data-open'));
-  await over('mouseout');
-  assert.ok(document.activeElement === history, 'the case lost the focus it is about');
-  assert.ok(!historyWrapper.hasAttribute('data-open'), 'the tooltip stayed up on the focus a mouse press left');
+    // Closed: Escape is not the tooltip's, and is left for whatever encloses it.
+    assert.ok(!isOpen());
+    assert.ok(!(await escape()).defaultPrevented, 'a closed tooltip took Escape');
 
-  // The package's own trigger, pressed with no hover and no keyboard: a touch
-  // in an engine that sends neither. The press shows it, the next hides it.
-  await act(async () => elsewhere.focus());
-  await act(async () => trigger.click());
-  assert.ok(isOpen(), 'a press on the trigger did not show the tooltip');
-  await act(async () => trigger.click());
-  assert.ok(!isOpen(), 'a second press did not hide it');
-  // A touch that does send a hover sends it just before the press, and that
-  // press must not close what the hover opened.
-  await mouse('mouseover', document.body);
-  await act(async () => trigger.click());
-  assert.ok(isOpen(), 'the tap that opened the tooltip closed it');
-  // A press anywhere else releases it, once the sticky hover has gone too.
-  await mouse('mouseout', document.body);
-  assert.ok(isOpen(), 'a pinned tooltip left with the pointer');
-  await act(async () => elsewhere.dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
-  assert.ok(!isOpen(), 'a press elsewhere left the tooltip up');
+    // A mouse: nothing at 349ms, open at 350.
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(349);
+    assert.ok(!isOpen(), 'the tooltip opened before 350ms');
+    await clock.tick(1);
+    assert.ok(isOpen(), 'a mouse resting 350ms did not show the tooltip');
+    // Leaving: it stays 119ms and is gone at 120.
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(119);
+    assert.ok(isOpen(), 'the tooltip closed before 120ms');
+    await clock.tick(1);
+    assert.ok(!isOpen(), 'the tooltip outlived the pointer by more than 120ms');
+    assert.equal(clock.pending(), 0, 'a timer was left running');
 
-  window.Element.prototype.matches = matches;
-  await view.unmount();
+    // Gone before 350ms: it never opens, and no timer is left to open it.
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(200);
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(1000);
+    assert.ok(!isOpen(), 'a pointer that left in time still opened the tooltip');
+    assert.equal(clock.pending(), 0);
+
+    // A touch has no hover: its emulated enter opens nothing.
+    await pointerOn(wrapper, 'pointerover', { pointerType: 'touch' });
+    await clock.tick(1000);
+    assert.ok(!isOpen(), 'a touch opened the tooltip by hover');
+
+    // The pointer moves onto the tip, across the gap (1.4.13, hoverable): out of the wrapper, and back in within 120ms.
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen());
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(100);
+    await pointerOn(tip, 'pointerover');
+    await clock.tick(1000);
+    assert.ok(isOpen(), 'the tooltip closed under a pointer that had moved onto it');
+    assert.equal(clock.pending(), 0, 'coming back onto the tooltip started the opening wait again');
+    await pointerOn(tip, 'pointerout');
+    await clock.tick(120);
+    assert.ok(!isOpen(), 'leaving the tip did not close the tooltip');
+
+    // Hover, then Escape with the pointer still there: dismissed until the pointer arrives again.
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen());
+    assert.ok((await escape()).defaultPrevented, 'Escape reached the dialog behind an open tooltip');
+    assert.ok(!isOpen(), 'Escape did not dismiss the tooltip');
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen(), 'a dismissed tooltip never came back');
+    // A press on the control puts it away at once; a scroll does too.
+    await act(async () => history.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
+    assert.ok(isOpen(), 'a press on another control closed this tooltip');
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
+    await pointerOn(wrapped, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen(wrapped));
+    await act(async () => history.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
+    assert.ok(!isOpen(wrapped), 'a press on the control did not close its tooltip at once');
+    await pointerOn(wrapped, 'pointerout');
+    await clock.tick(120);
+    await pointerOn(wrapped, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen(wrapped));
+    await act(async () => window.dispatchEvent(new window.Event('scroll')));
+    assert.ok(!isOpen(wrapped), 'a scroll did not close the tooltip at once');
+    await pointerOn(wrapped, 'pointerout');
+    await clock.tick(1000);
+
+    // Keyboard focus opens it at once, with no wait; Escape with focus still there; blur closes at once.
+    await act(async () => trigger.focus());
+    assert.ok(isOpen(), 'keyboard focus did not show the tooltip');
+    assert.equal(clock.pending(), 0, 'keyboard focus waited on a timer');
+    await escape();
+    assert.ok(!isOpen() && document.activeElement === trigger, 'Escape moved focus, or left the tooltip up');
+    await act(async () => elsewhere.focus());
+    await act(async () => trigger.focus());
+    assert.ok(isOpen());
+    await act(async () => elsewhere.focus());
+    assert.ok(!isOpen(), 'the tooltip outlived the focus');
+
+    // The focus a mouse press leaves behind is not a reason to show it: on the
+    // application's own control the tooltip goes when the pointer does.
+    keyboard = false;
+    await pointerOn(wrapped, 'pointerover');
+    await clock.tick(350);
+    await act(async () => { history.focus(); history.click(); });
+    assert.ok(isOpen(wrapped));
+    await pointerOn(wrapped, 'pointerout');
+    await clock.tick(120);
+    assert.ok(document.activeElement === history, 'the case lost the focus it is about');
+    assert.ok(!isOpen(wrapped), 'the tooltip stayed up on the focus a mouse press left');
+
+    // The package's own trigger, pressed with no hover and no keyboard: a touch.
+    // The press pins it, the next unpins it, and a press elsewhere releases it.
+    await act(async () => elsewhere.focus());
+    await act(async () => trigger.click());
+    assert.ok(isOpen(), 'a press on the trigger did not show the tooltip');
+    await act(async () => trigger.click());
+    assert.ok(!isOpen(), 'a second press did not hide it');
+    // The press itself, a pointerdown on the package's trigger, is not the control's press that puts it away.
+    await act(async () => trigger.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })));
+    await act(async () => trigger.click());
+    assert.ok(isOpen(), 'the press that pins the tooltip closed it');
+    // A hover that opened just before the press must not be closed by it.
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
+    assert.ok(isOpen(), 'a pinned tooltip left with the pointer');
+    await act(async () => elsewhere.dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.ok(!isOpen(), 'a press elsewhere left the tooltip up');
+  } finally {
+    window.Element.prototype.matches = matches;
+    clock.restore();
+    await view.unmount();
+  }
+});
+
+await it('placeTooltip flips, keeps clear of the bars it is given, and stays inside the window', async () => {
+  const { placeTooltip } = await import('../dist/src/components/Tooltip.js');
+  const view = { width: 1000, height: 700 };
+  const tip = { width: 120, height: 30 };
+  const at = (left, top, w = 40, h = 40) => ({ left, top, right: left + w, bottom: top + h });
+  const base = { tip, view, bars: [], placement: 'bottom', gap: 6, margin: 8 };
+  const plain = placeTooltip({ ...base, trigger: at(400, 300) });
+  assert.deepEqual([plain.placement, plain.y, plain.x], ['bottom', 346, 360], 'a tip with room is not 6px under its trigger, centred');
+  assert.equal(placeTooltip({ ...base, placement: 'top', trigger: at(400, 300) }).placement, 'top');
+  assert.equal(placeTooltip({ ...base, placement: 'top', trigger: at(400, 300) }).y, 264, 'a tip above is not 6px over its trigger');
+  // No room below: it opens above. No room above: it opens below.
+  assert.equal(placeTooltip({ ...base, trigger: at(400, 650) }).placement, 'top', 'a tip with no room below did not flip');
+  assert.equal(placeTooltip({ ...base, placement: 'top', trigger: at(400, 10) }).placement, 'bottom', 'a tip with no room above did not flip');
+  // The 8px margin counts: a tip that would stand 7px from the window's foot does not fit.
+  assert.equal(placeTooltip({ ...base, trigger: at(400, 700 - 8 - 6 - 30 - 40 + 1) }).placement, 'top');
+  assert.equal(placeTooltip({ ...base, trigger: at(400, 700 - 8 - 6 - 30 - 40) }).placement, 'bottom');
+  // A bar it must keep clear of: a top bar 52px high, and a status line at the foot.
+  const topBar = { left: 0, top: 0, right: 1000, bottom: 52 };
+  const status = { left: 0, top: 668, right: 1000, bottom: 700 };
+  assert.equal(placeTooltip({ ...base, bars: [topBar], placement: 'top', trigger: at(400, 60) }).placement, 'bottom', 'a tip opened over the top bar');
+  assert.equal(placeTooltip({ ...base, bars: [topBar], placement: 'top', trigger: at(400, 100) }).placement, 'top', 'a tip flipped for a bar it clears');
+  assert.equal(placeTooltip({ ...base, bars: [status], trigger: at(400, 600) }).placement, 'top', 'a tip opened over the status line');
+  // 8px from a bar, not touching it.
+  assert.equal(placeTooltip({ ...base, bars: [topBar], placement: 'top', trigger: at(400, 52 + 8 + 6 + 30) }).placement, 'top');
+  assert.equal(placeTooltip({ ...base, bars: [topBar], placement: 'top', trigger: at(400, 52 + 8 + 6 + 30 - 1) }).placement, 'bottom');
+  // A bar beside the tip, not over it, is no reason to flip.
+  assert.equal(placeTooltip({ ...base, bars: [{ left: 0, top: 0, right: 100, bottom: 700 }], trigger: at(400, 300) }).placement, 'bottom');
+  // Fits on neither side: below, as the prototype's does.
+  assert.equal(placeTooltip({ ...base, bars: [topBar, status], placement: 'top', view: { width: 1000, height: 150 }, trigger: at(400, 60) }).placement, 'bottom');
+  // Sideways: moved in to 8px from each edge, never off the window.
+  assert.equal(placeTooltip({ ...base, trigger: at(0, 300) }).x, 8, 'a tip at the start edge is not 8px inside the window');
+  assert.equal(placeTooltip({ ...base, trigger: at(960, 300) }).x, 1000 - 120 - 8, 'a tip at the end edge is not 8px inside the window');
+});
+
+await it('Tooltip writes where it goes, flips for a bar it is told of, and stays in the top layer', async () => {
+  const proto = window.HTMLElement.prototype;
+  const calls = [];
+  proto.showPopover = function showPopover() { this.dataset.top = ''; calls.push('show'); };
+  proto.hidePopover = function hidePopover() { delete this.dataset.top; calls.push('hide'); };
+  const matches = window.Element.prototype.matches;
+  window.Element.prototype.matches = function patched(selector) {
+    if (selector === ':popover-open') return 'top' in this.dataset;
+    return matches.call(this, selector);
+  };
+  const clock = fakeClock();
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  const view = await mount(
+    h('div', null,
+      h('div', { id: 'bar', 'data-bar': '' }),
+      h(Tooltip, { id: 'tip', content: 'Bold', avoid: ['[data-bar]'], placement: 'top' }, h('button', { id: 'bold' }, 'B')),
+    ),
+  );
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  try {
+    const wrapper = view.container.querySelector('.ekd-tooltip');
+    const tip = document.getElementById('tip');
+    // jsdom lays nothing out: the bar is the top 52px, the trigger stands under it, the tip is 60 by 30.
+    let barOn = true;
+    window.Element.prototype.getBoundingClientRect = function fake() {
+      if (this.id === 'bar') return barOn ? rect(0, 0, 1024, 52) : rect(0, 0, 0, 0);
+      if (this === wrapper) return rect(300, 80, 40, 40);
+      if (this === tip) return rect(0, 0, 60, 30);
+      return rect(0, 0, 0, 0);
+    };
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1024, configurable: true });
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(wrapper.hasAttribute('data-open'));
+    assert.deepEqual(calls, ['show'], 'the tip did not go to the top layer when it opened');
+    // 80 - 6 - 30 = 44 is under the bar's foot (52) and its margin: so below, at 120 + 6.
+    assert.equal(wrapper.getAttribute('data-placement'), 'bottom', 'the tip opened under the top bar instead of flipping');
+    assert.equal(tip.style.top, '126px');
+    assert.equal(tip.style.left, '290px', 'the tip is not centred on its trigger');
+    // The bar goes: it opens on the side that was asked for.
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
+    assert.deepEqual(calls, ['show', 'hide'], 'the tip stayed in the top layer after it closed');
+    barOn = false;
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.equal(wrapper.getAttribute('data-placement'), 'top', 'the tip flipped with no bar and room');
+    assert.equal(tip.style.top, '44px');
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    window.Element.prototype.matches = matches;
+    delete proto.showPopover;
+    delete proto.hidePopover;
+    clock.restore();
+    await view.unmount();
+  }
 });
 
 // --- The editor's controls ------------------------------------------------------
@@ -2090,6 +2373,114 @@ await it('Toolbar is one Tab stop, and the arrow keys move between its controls'
   await view.rerender(h(Toolbar, { label: 'Formatting' }, h(Button, { id: 'copy' }, 'Copy'), h(Button, { id: 'paste' }, 'Paste')));
   assert.deepEqual(stops(), ['copy']);
   assert.ok(!bar.hasAttribute('data-floating'));
+  await view.unmount();
+});
+
+await it('A panel inside a toolbar is left to itself, and the documented pattern closes it and returns focus', async () => {
+  const { useState, useRef, useEffect } = React;
+  // The pattern of the README, line for line.
+  function TextSettings() {
+    const [open, setOpen] = useState(false);
+    const holder = useRef(null);
+    useEffect(() => {
+      if (!open) return;
+      const away = (event) => {
+        if (!holder.current?.contains(event.target)) setOpen(false);
+      };
+      const escape = (event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (holder.current?.querySelector('[data-toolbar-panel]')?.contains(document.activeElement)) {
+          document.getElementById('text-settings-button')?.focus();
+        }
+        setOpen(false);
+      };
+      document.addEventListener('pointerdown', away);
+      document.addEventListener('keydown', escape, true);
+      return () => {
+        document.removeEventListener('pointerdown', away);
+        document.removeEventListener('keydown', escape, true);
+      };
+    }, [open]);
+    return h('div', { ref: holder },
+      h(Button, { id: 'text-settings-button', variant: 'quiet', 'aria-haspopup': 'dialog', 'aria-expanded': open, 'aria-controls': open ? 'text-settings' : undefined, onClick: () => setOpen(!open) }, 'Aa'),
+      open
+        ? h('div', { id: 'text-settings', role: 'dialog', 'aria-label': 'Font and size', 'data-toolbar-panel': '' },
+            h('button', { id: 'serif' }, 'Serif'),
+            h('button', { id: 'sans' }, 'Sans'),
+            h('select', { id: 'size', 'aria-label': 'Size' }, h('option', null, '12'), h('option', null, '14')))
+        : null,
+    );
+  }
+  const view = await mount(
+    h('div', null,
+      h(Toolbar, { label: 'Formatting', floating: true },
+        h(ToggleButton, { id: 'bold', label: 'Bold', pressed: false }, h('svg')),
+        h(TextSettings),
+        h(ToggleButton, { id: 'italic', label: 'Italic', pressed: false }, h('svg')),
+      ),
+      h('button', { id: 'outside' }, 'Outside'),
+    ),
+  );
+  const $ = (id) => document.getElementById(id);
+  const bar = view.container.querySelector('[role="toolbar"]');
+  // The row's stops: its own controls. The panel's keep the tab order the browser gives them (no tabindex written).
+  const stops = () => [...bar.querySelectorAll('button, select')].filter((el) => el.tabIndex === 0 && !el.closest('[data-toolbar-panel]')).map((el) => el.id);
+  const press = async (init) => {
+    let event;
+    await act(async () => {
+      event = key(document.activeElement, init);
+    });
+    return event;
+  };
+
+  // Closed: the row has its one stop, on the first control, and the disclosure button is a control of the row.
+  assert.deepEqual(stops(), ['bold']);
+  assert.equal($('text-settings-button').getAttribute('aria-expanded'), 'false');
+  assert.ok(!$('text-settings-button').hasAttribute('aria-controls'), 'a button named a panel that is not there');
+  // Open: the button says what it opens, and the panel's controls are not the row's.
+  await act(async () => $('text-settings-button').click());
+  assert.equal($('text-settings-button').getAttribute('aria-expanded'), 'true');
+  assert.equal($('text-settings-button').getAttribute('aria-controls'), 'text-settings');
+  assert.equal($('text-settings').getAttribute('role'), 'dialog');
+  assert.equal($('text-settings').getAttribute('aria-label'), 'Font and size');
+  assert.ok(!$('text-settings').hasAttribute('aria-modal'), 'a panel that takes no focus trap claims to be modal');
+  assert.deepEqual(stops(), ['bold'], 'the panel\'s controls became stops of the row');
+  for (const id of ['serif', 'sans', 'size']) assert.ok(!$(id).hasAttribute('tabindex'), `the row set a tabindex on ${id}, a control of the panel`);
+  // The row's arrow keys go round the row without entering the panel.
+  $('bold').focus();
+  await press({ key: 'ArrowRight' });
+  assert.equal(document.activeElement.id, 'text-settings-button');
+  await press({ key: 'ArrowRight' });
+  assert.equal(document.activeElement.id, 'italic', 'the row went into the open panel');
+  await press({ key: 'ArrowLeft' });
+  assert.equal(document.activeElement.id, 'text-settings-button');
+  // Inside the panel the arrow keys and Home and End are the panel's: the row takes none of them.
+  await act(async () => $('serif').focus());
+  assert.deepEqual(stops(), ['text-settings-button'], 'focus in the panel moved the row\'s stop');
+  for (const init of [{ key: 'ArrowRight' }, { key: 'ArrowLeft' }, { key: 'Home' }, { key: 'End' }]) {
+    assert.ok(!(await press(init)).defaultPrevented, `the toolbar took ${init.key} from a control in its panel`);
+    assert.equal(document.activeElement.id, 'serif');
+  }
+  // Escape from inside the panel closes it and puts focus back on the button; it is not left for a dialog behind.
+  const escape = await press({ key: 'Escape' });
+  assert.ok(escape.defaultPrevented);
+  assert.ok(!$('text-settings'), 'Escape did not close the panel');
+  assert.equal(document.activeElement.id, 'text-settings-button', 'focus did not return to the button that opened the panel');
+  assert.equal($('text-settings-button').getAttribute('aria-expanded'), 'false');
+  // Escape from the text, with the panel open and focus elsewhere, closes it and leaves focus where it was.
+  await act(async () => $('text-settings-button').click());
+  await act(async () => $('outside').focus());
+  await press({ key: 'Escape' });
+  assert.ok(!$('text-settings'));
+  assert.equal(document.activeElement.id, 'outside', 'Escape took focus from where it was');
+  // A press outside closes it; a press inside does not.
+  await act(async () => $('text-settings-button').click());
+  await act(async () => $('serif').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+  assert.ok($('text-settings'), 'a press inside the panel closed it');
+  await act(async () => $('outside').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+  assert.ok(!$('text-settings'), 'a press outside left the panel open');
   await view.unmount();
 });
 
@@ -3111,6 +3502,138 @@ await it('OptionList is a listbox that never takes focus: one option active, a p
   await view.unmount();
 });
 
+await it('placeOptionList takes the side asked for where it fits, and optionListBand finds the room between two bars', async () => {
+  const { optionListBand } = await import('../dist/src/components/optionListHelpers.js');
+  const desktop = { width: 1280, height: 800 };
+  const size = { width: 320, height: 266 };
+  const caret = (x, y) => ({ x, y, width: 1, height: 20 });
+  // Room on both sides: below unless it prefers above; and the side asked for is given up where it does not fit.
+  assert.equal(placeOptionList({ anchor: caret(400, 400), size, viewport: desktop }).placement, 'below');
+  assert.deepEqual(placeOptionList({ anchor: caret(400, 400), size, viewport: desktop, prefer: 'above' }), { x: 400, y: 130, placement: 'above', maxHeight: null });
+  assert.equal(placeOptionList({ anchor: caret(400, 100), size, viewport: desktop, prefer: 'above' }).placement, 'below', 'a list with no room above stayed above');
+  assert.equal(placeOptionList({ anchor: caret(400, 700), size, viewport: desktop, prefer: 'below' }).placement, 'above');
+  // Neither side has room for all of it: the side with more, as before, whatever was preferred.
+  assert.equal(placeOptionList({ anchor: caret(400, 150), size, viewport: { width: 1280, height: 400 }, prefer: 'above' }).placement, 'below');
+  // Four pixels from the top and the foot, where the gutter says so.
+  const tight = placeOptionList({ anchor: caret(400, 40), size, viewport: { ...desktop, y: 52, height: 716 }, gutterBlock: 4, prefer: 'above' });
+  // The cursor is under the top bar and is taken to stand at its foot, 4px in: the list goes below it.
+  assert.deepEqual([tight.placement, tight.y], ['below', 64], 'a list under a bar is not 4px from the cursor taken to the band\'s edge');
+  const atFoot = placeOptionList({ anchor: caret(400, 760), size, viewport: { ...desktop, y: 52, height: 716 }, gutterBlock: 4 });
+  assert.deepEqual([atFoot.placement, atFoot.y], ['above', 490]);
+  assert.ok(atFoot.y + 266 <= 764, 'a list over a status line is not 4px from it');
+
+  // The band: the bars docked at the top and the foot take their share, and a bar that is not docked takes none.
+  const top = { top: 0, bottom: 52 };
+  const foot = { top: 768, bottom: 800 };
+  assert.deepEqual(optionListBand([top, foot], { height: 800 }), { top: 52, bottom: 768 });
+  assert.deepEqual(optionListBand([foot, top], { height: 800 }), { top: 52, bottom: 768 }, 'the band depends on the order of the bars');
+  assert.deepEqual(optionListBand([top], { height: 800 }), { top: 52, bottom: 800 });
+  assert.deepEqual(optionListBand([], { height: 800 }), { top: 0, bottom: 800 });
+  // A sticky row that has met the top bar counts; one that has not, standing in the page, does not.
+  assert.deepEqual(optionListBand([top, { top: 52, bottom: 96 }], { height: 800 }), { top: 96, bottom: 800 });
+  assert.deepEqual(optionListBand([top, { top: 300, bottom: 344 }], { height: 800 }), { top: 52, bottom: 800 }, 'a row in the page narrowed the band');
+  // The viewport may start part of the way into the page, as it does under an on-screen keyboard.
+  assert.deepEqual(optionListBand([{ top: 200, bottom: 252 }], { y: 200, height: 300 }), { top: 252, bottom: 500 });
+  // Bars that leave nothing leave the viewport whole.
+  assert.deepEqual(optionListBand([{ top: 0, bottom: 500 }, { top: 400, bottom: 800 }], { height: 800 }), { top: 0, bottom: 800 });
+});
+
+await it('OptionList sets an icon or a character before a label, marks the letters typed, and stays between the bars it is told of', async () => {
+  const root = document.documentElement;
+  Object.defineProperty(root, 'clientWidth', { value: 1280, configurable: true });
+  Object.defineProperty(root, 'clientHeight', { value: 800, configurable: true });
+  const rect = (top, height, width = 1280) => ({ x: 0, y: top, top, left: 0, width, height, bottom: top + height, right: width });
+  const native = window.HTMLElement.prototype.getBoundingClientRect;
+  window.HTMLElement.prototype.getBoundingClientRect = function patched() {
+    if (this.hasAttribute('data-top-bar')) return rect(0, 52);
+    if (this.hasAttribute('data-status-line')) return rect(768, 32);
+    if (this.classList.contains('ekd-option-list')) return rect(0, 266, 320);
+    return rect(0, 0, 0);
+  };
+  const options = [
+    { id: 'h1', label: 'Heading 1', detail: '/h1', icon: '§' },
+    { id: 'text', label: 'Text', detail: '/text', icon: h('svg', { id: 'glyph', 'data-ekd-icon': '' }) },
+    { id: 'plain', label: 'Plain', detail: '/plain' },
+  ];
+  let cursor = { x: 400, y: 400, width: 1, height: 20 };
+  const list = (props) => h(OptionList, {
+    id: 'slash', label: 'Blocks', open: true, options, activeId: 'h1',
+    onActiveChange() {}, onSelect() {}, onDismiss() {}, anchor: () => cursor,
+    empty: 'No block matches.', status: '3 blocks', ...props,
+  });
+  const view = await mount(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({})));
+  try {
+    const box = () => view.container.querySelector('.ekd-option-list');
+    const rows = () => [...view.container.querySelectorAll('[role="option"]')];
+    const at = () => `${box().style.left} ${box().style.top} ${box().dataset.placement}`;
+
+    // The leading slot: a cell for an icon or a character, hidden from a screen reader, and none where there is none.
+    const cells = rows().map((row) => row.querySelector('.ekd-option-icon'));
+    assert.equal(cells[0]?.textContent, '§');
+    assert.equal(cells[0].getAttribute('aria-hidden'), 'true', 'a character before a label is read out');
+    assert.ok(cells[1]?.querySelector('svg#glyph'), 'an icon was not drawn in the slot');
+    assert.equal(cells[1].getAttribute('aria-hidden'), 'true', 'an icon before a label is read out');
+    assert.equal(cells[2], null, 'a row with no icon was given an empty cell');
+    assert.deepEqual(rows().map((row) => row.firstElementChild.className), ['ekd-option-icon', 'ekd-option-icon', 'ekd-option-label'], 'the slot is not first');
+    assert.equal(rows()[0].children.length, 3);
+    assert.equal(rows()[2].children.length, 2);
+    // The accessible name is the words: the picture contributes nothing a screen reader reads.
+    assert.ok(![...rows()[0].querySelectorAll(':scope > :not([aria-hidden="true"])')].some((el) => el.textContent.includes('§')));
+
+    // Marked letters: a prefix, ignoring case and the space around it; nothing for other text, or for none.
+    const labelOf = (row) => row.querySelector('.ekd-option-label');
+    assert.equal(box().querySelectorAll('.ekd-option-match').length, 0, 'letters were marked with nothing typed');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ query: 'hea' })));
+    assert.equal(labelOf(rows()[0]).querySelector('.ekd-option-match')?.textContent, 'Hea');
+    assert.equal(labelOf(rows()[0]).textContent, 'Heading 1', 'marking the letters changed the words');
+    assert.equal(labelOf(rows()[1]).querySelectorAll('.ekd-option-match').length, 0, 'a label that does not start with the letters was marked');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ query: ' HEADING 1 ' })));
+    assert.equal(labelOf(rows()[0]).querySelector('.ekd-option-match')?.textContent, 'Heading 1', 'the match is not case-blind, or took the spaces');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ query: 'ing' })));
+    assert.equal(box().querySelectorAll('.ekd-option-match').length, 0, 'letters inside a label were marked');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ query: '   ' })));
+    assert.equal(box().querySelectorAll('.ekd-option-match').length, 0, 'a query of spaces marked a label');
+
+    // Where it opens, by the style attribute: with no bar, 16px from the window; below unless it prefers above.
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({})));
+    assert.equal(at(), '400px 424px below');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above' })));
+    assert.equal(at(), '400px 130px above', 'a list that prefers above opened below');
+    // Between two bars, 4px from each: the band is 52 to 768, so 56 to 764.
+    const bars = ['[data-top-bar]', '[data-status-line]'];
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above', avoid: bars })));
+    assert.equal(at(), '400px 130px above');
+    cursor = { x: 400, y: 80, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above', avoid: bars })));
+    assert.equal(at(), '400px 104px below', 'a list with no room above, under a bar, did not go below');
+    cursor = { x: 400, y: 700, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ avoid: bars })));
+    // Below would leave 764 - 724 = 40px, too little for 266; above has room, and the list stands 4px over the line.
+    assert.equal(at(), '400px 430px above');
+    // A cursor at the foot: the list goes above it and never under the status line.
+    cursor = { x: 400, y: 740, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ avoid: bars })));
+    assert.equal(box().dataset.placement, 'above');
+    assert.ok(parseFloat(box().style.top) + 266 <= 764 + 0.01, 'the list went under the status line');
+    // The band decides where the bars are what decides it: 4px from the top bar's foot, and not 16. A list that
+    // prefers above has 240px above a caret at 300 (room from 56), which is short of its 266, and 270px above a
+    // caret at 330, which is enough; without the bars it would have 280 and 310, and go above at both.
+    cursor = { x: 400, y: 300, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above', avoid: bars })));
+    assert.equal(box().dataset.placement, 'below', 'a list that avoids the top bar had room above it that the bar takes');
+    cursor = { x: 400, y: 330, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above', avoid: bars })));
+    assert.equal(at(), '400px 60px above', 'a list is not 4px from the top bar it avoids');
+    // A bar the page does not have is no bar.
+    cursor = { x: 400, y: 80, width: 1, height: 20 };
+    await view.rerender(h('div', null, list({ prefer: 'above', avoid: ['[data-no-such-bar]'] })));
+    assert.equal(box().dataset.placement, 'below');
+  } finally {
+    window.HTMLElement.prototype.getBoundingClientRect = native;
+    await view.unmount();
+  }
+});
+
 await it('OptionList is placed at its anchor, placed again on scroll and resize, and keeps the active option in view', async () => {
   // jsdom lays nothing out: every box is 0 by 0 at 0,0 and the viewport is 0
   // wide. The case supplies the geometry a browser would, and holds what the
@@ -4080,10 +4603,11 @@ await it('OptionList renders on the server, hydrates without a mismatch, and sho
   // Each takes its direction from its own text, so "/h1" is not "h1/" in a
   // page that reads right to left. Text so marked is aligned by its own
   // direction too, so neither box grows to hold its text away from its edge
-  // of the row: `space-between` places them.
+  // of the row: the label is first and the detail's auto margin takes it to the end.
   holds(label, { 'unicode-bidi': 'plaintext' }, 'the label');
   holds(detail, { 'unicode-bidi': 'plaintext' }, 'the detail');
-  assert.equal(row.get('justify-content'), 'space-between');
+  assert.ok(!row.has('justify-content'), 'the row distributes its items, and an icon would be set in the middle');
+  assert.equal(detail.get('margin-inline-start'), 'auto', 'the detail is not pushed to the row\'s end');
   assert.ok(!label.has('text-align') && !detail.has('text-align'));
   // The detail's ink: --fg-2, which `check:contrast` holds at 4.5:1 on the
   // surface and on the active row's wash. --fg-3 does not hold in sepia dark.
@@ -4103,8 +4627,10 @@ await it('OptionList renders on the server, hydrates without a mismatch, and sho
   }, 'the active option in forced colours');
   holds(rule(forced, '.ekd-option[aria-selected="true"] .ekd-option-detail'), { color: 'HighlightText' }, 'the detail of the active option in forced colours');
 
-  assert.ok(!/transition|animation|:hover|:focus|outline|text-overflow|nowrap|white-space:\s*pre/.test(css.replace(/\.ekd-option-list-announce \{[^}]*\}/, '')),
-    'the list moves, marks a hover or a focus, or cuts a label short');
+  assert.ok(!/transition|:hover|:focus|outline|text-overflow|nowrap|white-space:\s*pre/.test(css.replace(/\.ekd-option-list-announce \{[^}]*\}/, '')),
+    'the list marks a hover or a focus, glides a row, or cuts a label short');
+  // The one motion is the list coming in, and a reader who asks for reduced motion has none of it.
+  assert.deepEqual(css.match(/animation:[^;]*;/g), ['animation: ekd-option-list-in var(--dur-base) var(--ease-soft);', 'animation: none;']);
   assert.ok(read('../dist/styles/base.css').includes('.ekd-option-list {'), 'styles.css does not carry the option list');
   assert.ok(read('../dist/styles/components.css').includes('.ekd-option-list {'));
 });
@@ -4317,8 +4843,8 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(val(ruleFor('.ekd-toggle'), 'position'), 'relative', 'the toggle does not hold its bar');
   assert.equal(val(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)', 'the toggle is not 32px');
   assert.equal(val(ruleFor('.ekd-toggle'), 'min-block-size'), 'var(--sp-7)', 'the toggle is not 32px');
-  only(TOGGLE, 'min-block-size', ['.ekd-toggle'], 'the toggle\'s size');
-  only(TOGGLE, 'min-inline-size', ['.ekd-toggle'], 'the toggle\'s size');
+  only(TOGGLE, 'min-block-size', both('.ekd-toggle'), 'the toggle\'s size');
+  only(TOGGLE, 'min-inline-size', both('.ekd-toggle'), 'the toggle\'s size');
   assert.equal(val(ruleFor(PRESSED), 'background'), 'var(--accent-soft)', 'the pressed toggle has no wash');
   // The bar is the only mark, so no later rule draws a boundary beside it, in colour or in the bar's size.
   only(TOGGLE, 'border-color', ['.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]'], 'the toggle\'s boundary');
@@ -4359,9 +4885,11 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   const tip = ruleFor('.ekd-tooltip-content');
   for (const [property, value] of Object.entries({ background: 'var(--fg-1)', color: 'var(--bg-surface)', border: '1px solid var(--fg-1)', 'box-shadow': 'var(--shadow-2)' })) {
     assert.equal(val(tip, property), value, `the tooltip does not declare ${property}: ${value}`);
-    only(TIP, property, ['.ekd-tooltip-content'], `the tooltip's ${property}`);
+    // The key hint inside the tip takes the tip's ink: its own color, which is the tip's text colour inherited.
+    only(TIP, property, property === 'color' ? ['.ekd-tooltip-content', '.ekd-tooltip-content .ekd-kbd'] : ['.ekd-tooltip-content'], `the tooltip's ${property}`);
   }
-  none(TIP, ['background-color', 'border-color', 'filter', 'mix-blend-mode'], 'the tooltip');
+  none(TIP, ['background-color', 'filter', 'mix-blend-mode'], 'the tooltip');
+  only(TIP, 'border-color', ['.ekd-tooltip-content .ekd-kbd'], 'the tooltip');
   assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(|color-mix\(/i.test(tip.body), 'the tooltip names a raw colour');
   const open = styleOf('<span class="ekd-tooltip" data-open data-placement="bottom"><button class="ekd-button">x</button><span id="t" class="ekd-tooltip-content">Bold</span></span>', 't');
   assert.equal(open.getPropertyValue('color'), 'var(--bg-surface)', 'the open tooltip\'s text is not the surface colour');
@@ -4415,6 +4943,353 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(`var(--sp-${sum[1]})`, val(row, 'min-block-size'), 'the component counts rows of a height the stylesheet does not give them');
   assert.equal(`var(--sp-${sum[2]})`, val(row, 'padding').split(' ')[0], 'the component counts a row\'s padding as one the stylesheet does not give it');
   assert.equal(Number(sum[3]), 2 * Number(val(row, 'border').match(/^(\d+)px/)[1]), 'the component counts a row\'s borders as other than its two');
+
+  // ---- Held since the reviews of slice D5 (d5-b.md, "the limit the method has") ---------------------------------
+  // The reader above looks for rules by the class a family is named by. A rule can reach the same box by another
+  // name, and each of the five mistakes below did: a child combinator on the list's own class, a second attribute
+  // on the icon-only button, a token set in the tooltip's scope, a descendant of the toolbar. So these look at every
+  // rule that names any class of a family, and compare what it sets to what is meant to set it.
+  const OPTION = /\.ekd-option(?![\w-])|\.ekd-option-(?:list-options|label|detail|icon|match)(?![\w-])/;
+  // The chosen row's top side is the frame's, and a hairline for another row only: whatever rule names an option
+  // class and sets a colour, a width or a style for the top side is one of the four the case already reads.
+  assert.deepEqual(setters(OPTION, 'border-top-color', 'border-top', 'border-top-style', 'border-top-width', 'border-block', 'border-block-color', 'border-block-style', 'border-block-width', 'border-block-start', 'border-block-start-style', 'border-block-start-width'), [], 'a rule that names an option class sets the top side of a row, and can take it back from the chosen row\'s frame');
+  assert.deepEqual(setters(OPTION, 'border-block-start-color'), ['.ekd-option + .ekd-option', '.ekd-option[aria-selected="true"] + .ekd-option'], 'a rule other than the two hairline rules sets the colour of a row\'s top side');
+  assert.deepEqual(setters(OPTION, 'border-color'), ['.ekd-option[aria-selected="true"]', `.ekd-option[aria-selected="true"] @ ${FORCED}`], 'a rule other than the chosen row\'s sets a row\'s border colour');
+  assert.deepEqual(setters(OPTION, 'border', 'border-width', 'border-style'), ['.ekd-option'], 'a rule other than the row\'s own sets its border');
+  // In jsdom, the chosen row among its siblings, as the component draws them: no rule reaches its top side but its own.
+  const among = '<div class="ekd-option-list"><div class="ekd-option-list-options"><div id="a" class="ekd-option" aria-selected="false">a</div><div id="b" class="ekd-option" aria-selected="true">b</div><div id="c" class="ekd-option" aria-selected="false">c</div></div></div>';
+  // The physical side only: jsdom reads the logical longhand the hairline rule sets, and not the shorthand with a var() the frame sets.
+  for (const property of ['border-top-color']) {
+    assert.notEqual(styleOf(among, 'b').getPropertyValue(property), 'var(--rule)', `the chosen row's top side is the hairline's, by ${property}`);
+  }
+  // A tooltip's wrapper is as wide as what it holds: nothing gives it a floor or lets it give way in a squeezed row.
+  const WRAPPER = /\.ekd-tooltip(?![\w-])/;
+  for (const property of ['min-inline-size', 'min-width', 'flex', 'flex-shrink', 'flex-basis', 'overflow', 'inline-size', 'width', 'max-inline-size', 'max-width', 'contain', 'zoom']) {
+    assert.deepEqual(setters(WRAPPER, property).filter((s) => !/-content|-trigger/.test(s)), [], `the tooltip's wrapper has ${property}, and an icon-only button in it can give way in a squeezed row`);
+  }
+  // The pressed bar survives forced colours, and nothing takes it back: no other rule sets forced-color-adjust on the
+  // toggle or its bar, and the bar's own rule is the forced block's.
+  assert.deepEqual(setters(TOGGLE, 'forced-color-adjust'), [`${BAR} @ ${FORCED}`], 'a rule other than the forced block\'s sets forced-color-adjust on a toggle or its bar');
+  assert.deepEqual(setters(TOGGLE, 'color').filter((s) => !/:disabled|aria-disabled/.test(s)), ['.ekd-toggle'], 'a rule other than the intended ones sets the toggle\'s ink');
+  // An icon-only button is a 40px square that neither grows nor shrinks, whatever attribute it is selected by.
+  const ICONONLY = /data-icon-only/;
+  assert.deepEqual(setters(ICONONLY, 'flex', 'flex-grow', 'flex-shrink', 'flex-basis'), [ICON], 'a rule that names data-icon-only sets how the icon-only button grows or shrinks');
+  for (const property of ['inline-size', 'block-size']) assert.deepEqual(setters(ICONONLY, property), both(ICON), `a rule that names data-icon-only sets the icon-only button's ${property} beside the two intended ones`);
+  for (const property of ['width', 'height', 'min-inline-size', 'min-block-size', 'min-width', 'min-height', 'max-inline-size', 'max-block-size', 'max-width', 'max-height', 'aspect-ratio']) assert.deepEqual(setters(ICONONLY, property), [], `a rule that names data-icon-only sets the icon-only button's ${property}`);
+  assert.equal(iconStyle.getPropertyValue('flex'), '0 0 auto', 'a rule undoes `flex: none` on the icon-only button, and it grows in a row');
+  // No rule redefines a colour token in the scope of a control: a ground, an ink or a line turned back to another
+  // surface's colour by the cascade of a token, which no rule above sees as a colour. The one custom property the
+  // controls set is the distance a surface rises by.
+  const owned = rules.filter((r) => /\.ekd-(button|toggle|toolbar|tooltip|kbd|option)/.test(r.selector));
+  const customs = owned.flatMap((r) => r.body.split(';').map((d) => d.trim()).filter((d) => d.startsWith('--')).map((d) => d.split(':')[0]));
+  assert.deepEqual([...new Set(customs)], ['--ekd-rise'], 'a rule that names a control sets a custom property other than the rise of its entry, which can turn a token back to another colour');
+});
+
+// The tooltip's box and its place (slice D6): the prototype's radius, padding, greatest width and fade, drawn in the top
+// layer from the coordinates the component writes. The colours are the D5 case's.
+await it('The tooltip is a fixed box in the top layer, with the prototype\'s radius, padding, width and fade, and a bridge as wide as the component\'s gap', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = cssRules(raw);
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const setters = (family, ...properties) => rules
+    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const TIP = /\.ekd-tooltip-content(?![\w-])/;
+  const CONTENT = '.ekd-tooltip-content';
+  const OPEN = '.ekd-tooltip[data-open] > .ekd-tooltip-content';
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+
+  const tip = ruleFor(CONTENT);
+  for (const [property, value] of Object.entries({
+    display: 'none', position: 'fixed', inset: 'auto', margin: '0', overflow: 'visible', 'z-index': '1000', 'inline-size': 'max-content',
+    padding: '6px 10px 7px', 'border-radius': 'var(--radius-lg)', 'font-size': 'var(--fs-sm)', 'white-space': 'normal',
+    'max-inline-size': 'min(22rem, calc(100vw - 2 * var(--sp-2)))',
+  })) assert.equal(declared(tip, property), value, `the tooltip does not declare ${property}: ${value}`);
+  for (const property of ['position', 'inset', 'margin', 'overflow', 'z-index', 'inline-size', 'max-inline-size', 'padding', 'border-radius', 'font-size', 'white-space']) {
+    assert.deepEqual(setters(TIP, property).filter((s) => !/::/.test(s)), [CONTENT], `a rule other than the intended one sets the tooltip's ${property}`);
+  }
+  // The lengths that follow the interface scale, read raw: 6, 10 and 7px of padding, the 22rem greatest width.
+  assert.match(raw, /\.ekd-tooltip-content \{[^}]*padding:\s*calc\(6px \* var\(--scale\)\) calc\(10px \* var\(--scale\)\) calc\(7px \* var\(--scale\)\);/, 'the tooltip\'s padding does not take the interface scale');
+  assert.match(raw, /\.ekd-tooltip-content \{[^}]*max-inline-size:\s*min\(calc\(22rem \* var\(--scale\)\), calc\(100vw - 2 \* var\(--sp-2\)\)\);/, 'the tooltip\'s greatest width does not take the interface scale');
+  // It is drawn closed with nothing laid out, and opens from the wrapper's `data-open` alone.
+  assert.deepEqual(setters(TIP, 'display'), [CONTENT, OPEN], 'a rule other than the intended ones sets the tooltip\'s display');
+  assert.equal(declared(ruleFor(OPEN), 'display'), 'block');
+  assert.ok(at(CONTENT) < at(OPEN), 'the open rule comes before the closed one, which wins');
+  assert.ok(!rules.some((r) => TIP.test(r.selector) && !/::/.test(r.selector) && /(^|;)\s*(top|left|right|bottom|inset-block|inset-inline|inset-block-start|inset-inline-start|translate|transform)\s*:/.test(r.body)), 'a rule places or moves the tooltip, which the component does in viewport pixels');
+  assert.ok(!rules.some((r) => TIP.test(r.selector) && /!important/.test(r.body)), 'the tooltip has an !important');
+  // The fade in: one animation, 220ms, from nothing, taken away for a reader who asks for reduced motion.
+  assert.equal(declared(ruleFor(OPEN), 'animation'), 'ekd-tooltip-in var(--dur-base) var(--ease-crisp)');
+  assert.deepEqual(setters(TIP, 'animation', 'transition'), [OPEN, `${OPEN} @ ${REDUCED}`], 'a rule other than the intended ones sets the tooltip\'s motion');
+  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-tooltip-in');
+  assert.ok(keyframes, 'the tooltip has no keyframes');
+  assert.deepEqual(keyframes.inner.map((k) => k.prelude), ['from']);
+  assert.equal(keyframes.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0;');
+  const reduced = everything.find((b) => b.inner && b.prelude === REDUCED && b.inner.some((r) => selectors(r.prelude).includes(OPEN)));
+  assert.ok(reduced, 'a reader who asks for reduced motion still has the fade');
+  assert.equal(declared(ruleFor(OPEN, reduced.inner), 'animation'), 'none');
+  assert.ok(at(OPEN) < placeOf(REDUCED, OPEN), 'the reduced-motion rule comes before the fade, which wins');
+  assert.ok(readFileSync(new URL('../dist/styles/tooltip.css', import.meta.url), 'utf8').includes('@keyframes ekd-tooltip-in'), 'tooltip.css does not carry its keyframes');
+  // The bridge is the gap: 6px, on the side the tip took, and the component's own constant is the same number.
+  const bridge = ruleFor(`${CONTENT}::before`);
+  assert.equal(declared(bridge, 'block-size'), '6px', 'the bridge across the gap is not 6px');
+  assert.match(raw, /\.ekd-tooltip-content::before \{[^}]*block-size:\s*calc\(6px \* var\(--scale\)\);/, 'the bridge does not take the interface scale');
+  assert.equal(declared(bridge, 'inset-block-end'), '100%');
+  assert.equal(declared(ruleFor('.ekd-tooltip[data-placement="top"] > .ekd-tooltip-content::before'), 'inset-block-start'), '100%', 'the bridge is not on the foot of a tip that opens above');
+  assert.ok(at(`${CONTENT}::before`) < at('.ekd-tooltip[data-placement="top"] > .ekd-tooltip-content::before'));
+  const script = readFileSync(new URL('../dist/src/components/Tooltip.js', import.meta.url), 'utf8');
+  assert.match(script, /const GAP = 6;/, 'the component\'s gap is not the bridge\'s 6px');
+  assert.match(script, /const MARGIN = 8;/, 'the component\'s margin is not the 8px the greatest width leaves');
+  assert.match(script, /TOOLTIP_OPEN_MS = 350/);
+  assert.match(script, /TOOLTIP_CLOSE_MS = 120/);
+  // The ink the key hint and the box share: the tip's own colours are the D5 case's, and nothing here redefines them.
+  assert.equal(declared(tip, 'background'), 'var(--fg-1)');
+  assert.equal(declared(tip, 'color'), 'var(--bg-surface)');
+});
+
+// The key hint (slice D6): the prototype's chip, in Domico's tokens. Held the same three ways as the D5 case: the
+// browser's own order (`cssRules`), who sets what across the aggregate, and the cascade in jsdom. jsdom runs no media
+// query, so the rule that hides the chip on a touch screen is held by its text and its place.
+await it('The key hint is the prototype\'s chip, in tokens, hidden where there are no keys, and inside a tooltip takes its ink', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const agg = cssRules(raw);
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = agg;
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const KBD = /\.ekd-kbd(?![\w-])/;
+  const setters = (...properties) => rules
+    .filter((r) => KBD.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const IN_TIP = '.ekd-tooltip-content .ekd-kbd';
+  const NO_KEYS = '@media (hover: none) and (pointer: coarse)';
+
+  const chip = ruleFor('.ekd-kbd');
+  for (const [property, value] of Object.entries({
+    'min-inline-size': '20px', 'block-size': '20px', 'padding-inline': '5px', 'padding-block-end': '1px',
+    border: '1px solid var(--rule-control)', 'border-radius': 'var(--radius-md)', color: 'var(--fg-2)',
+    'font-family': 'var(--font-mono)', 'font-size': 'var(--fs-2xs)', 'font-weight': 'var(--fw-medium)',
+    'line-height': '1', 'letter-spacing': 'var(--tr-wide)', 'white-space': 'nowrap',
+  })) assert.equal(declared(chip, property), value, `the key hint does not declare ${property}: ${value}`);
+  assert.equal(declared(chip, 'display'), 'inline-flex');
+  // The two lengths of the box and its padding take the interface scale; the pixel under the text does not.
+  assert.match(raw, /\.ekd-kbd \{[^}]*min-inline-size:\s*calc\(20px \* var\(--scale\)\);[^}]*block-size:\s*calc\(20px \* var\(--scale\)\);[^}]*padding-inline:\s*calc\(5px \* var\(--scale\)\);/, 'the key hint\'s box does not take the interface scale');
+  // Who sets what: the chip's ink and line are the base rule's, and inside a tooltip the tooltip's own.
+  assert.deepEqual(setters('color'), ['.ekd-kbd', IN_TIP], 'a rule other than the intended ones sets the key hint\'s colour');
+  assert.deepEqual(setters('border-color', 'border-top-color', 'border-bottom-color', 'border-left-color', 'border-right-color', 'border-block-color', 'border-inline-color'), [IN_TIP], 'a rule other than the intended ones sets the key hint\'s line');
+  assert.deepEqual(setters('border', 'border-width', 'border-style', 'outline', 'box-shadow'), ['.ekd-kbd'], 'a rule other than the base sets the key hint\'s line');
+  assert.deepEqual(setters('display'), ['.ekd-kbd', `.ekd-kbd @ ${NO_KEYS}`], 'a rule other than the intended ones sets the key hint\'s display');
+  assert.deepEqual(setters('font-size', 'font-family', 'font-weight', 'line-height', 'block-size', 'min-inline-size', 'height', 'width', 'padding', 'padding-inline', 'letter-spacing'), ['.ekd-kbd'], 'a rule other than the base sets the key hint\'s type or box');
+  assert.deepEqual(setters('background', 'background-color', 'text-transform', 'font-variant-caps', 'animation', 'transition', 'transform'), [], 'the key hint has a ground, a case or a motion');
+  assert.ok(!rules.some((r) => KBD.test(r.selector) && /!important/.test(r.body)), 'the key hint has an !important');
+  assert.ok(!rules.some((r) => KBD.test(r.selector) && /#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(|color-mix\(|gilt/i.test(r.body)), 'the key hint names a raw colour, a mix, or gilt');
+  assert.equal(declared(ruleFor(IN_TIP), 'color'), 'inherit', 'inside a tooltip the key hint does not take the tooltip\'s ink');
+  assert.equal(declared(ruleFor(IN_TIP), 'border-color'), 'currentColor', 'inside a tooltip the key hint\'s line is not the ink at full strength');
+  assert.equal(declared(ruleFor(IN_TIP), 'margin-inline-start'), 'var(--sp-2)');
+  // Order: the tooltip's rule is heavier by a class, and after the base; the no-keys block is one, and after the base.
+  assert.ok(at('.ekd-kbd') < at(IN_TIP), 'the tooltip\'s rule for the key hint comes before the base');
+  const holders = everything.filter((b) => b.inner && b.prelude === NO_KEYS && b.inner.some((r) => selectors(r.prelude).includes('.ekd-kbd')));
+  assert.equal(holders.length, 1, `the key hint is in ${holders.length} blocks of ${NO_KEYS}, not one`);
+  assert.equal(declared(ruleFor('.ekd-kbd', holders[0].inner), 'display'), 'none', 'a touch screen with no hover is shown the key hint');
+  assert.ok(at('.ekd-kbd') < placeOf(NO_KEYS, '.ekd-kbd'), 'the no-keys block comes before the base, which wins');
+  assert.ok(!everything.some((b) => b.inner && b.prelude !== NO_KEYS && b.inner.some((r) => selectors(r.prelude).some((s) => KBD.test(s)))), 'another at-rule styles the key hint');
+  // The entry ships on its own, and the aggregate and the tooltip's stylesheet do not need it.
+  assert.ok(readFileSync(new URL('../dist/styles/kbd.css', import.meta.url), 'utf8').includes('.ekd-kbd {'), 'kbd.css does not carry the key hint');
+  assert.ok(!readFileSync(new URL('../dist/styles/tooltip.css', import.meta.url), 'utf8').includes('.ekd-kbd {'), 'the tooltip\'s stylesheet draws the base key hint');
+  // In jsdom, on the markup the package draws: the chip is a flex box; in a tooltip it is the same box.
+  const win = new JSDOM(`<style>${css}</style><kbd id="k" class="ekd-kbd">⌘B</kbd><span class="ekd-tooltip" data-open><button>B</button><span class="ekd-tooltip-content">Bold<kbd id="t" class="ekd-kbd">⌘B</kbd></span></span>`).window;
+  assert.equal(win.getComputedStyle(win.document.getElementById('k')).getPropertyValue('color'), 'var(--fg-2)');
+  assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('color'), 'var(--bg-surface)', 'inside a tooltip the key hint is not in the tooltip\'s text colour');
+});
+
+// The toolbar and its toggles (slice D6): 44px targets where the pointer is coarse or the window narrow, 1px apart,
+// five over four under 460px, and the floating surface the prototype draws and brings in.
+await it('The toolbar takes the prototype\'s gap, wrap, touch size and entry, and its panel is left alone', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = cssRules(raw);
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const setters = (family, ...properties) => rules
+    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const BAR = /\.ekd-toolbar(?![\w-])/;
+  const SEP = /\.ekd-toolbar-separator/;
+  const TOGGLE = /\.ekd-toggle(?![\w-])/;
+  const WRAPPER = /\.ekd-tooltip(?![\w-])(?!-)/;
+  const COARSE = '@media (pointer: coarse), (max-width: 759px)';
+  const NARROW = '@media (max-width: 459px)';
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+  const FLOATING = '.ekd-toolbar[data-floating]';
+
+  // The toggles stand 1px apart, and nothing else sets the row's gap.
+  assert.equal(declared(ruleFor('.ekd-toolbar'), 'gap'), '1px', 'the toggles are not 1px apart');
+  assert.deepEqual(setters(BAR, 'gap', 'column-gap', 'row-gap'), ['.ekd-toolbar'], 'a rule other than the intended one sets the toolbar\'s gap');
+  assert.equal(declared(ruleFor('.ekd-toolbar'), 'flex-wrap'), 'wrap', 'the toolbar does not wrap');
+  assert.equal(declared(ruleFor('.ekd-toolbar'), 'display'), 'inline-flex');
+  assert.deepEqual(setters(BAR, 'flex-wrap', 'display'), ['.ekd-toolbar'], 'a rule other than the intended one sets the toolbar\'s wrap or display');
+  // The floating surface: 3px of padding, the lifted radius, Domico's colours and shadow, and the entry.
+  const floating = ruleFor(FLOATING);
+  for (const [property, value] of Object.entries({
+    padding: '3px', background: 'var(--bg-raised)', border: '1px solid var(--rule)', 'border-radius': 'var(--radius-lg)', 'box-shadow': 'var(--shadow-2)',
+    animation: 'ekd-toolbar-in var(--dur-base) var(--ease-soft)', '--ekd-rise': '4px',
+  })) assert.equal(declared(floating, property), value, `the floating toolbar does not declare ${property}: ${value}`);
+  assert.match(raw, /\.ekd-toolbar\[data-floating\] \{[^}]*--ekd-rise:\s*calc\(4px \* var\(--scale\)\);/, 'the rise does not take the interface scale');
+  const expected = { padding: [FLOATING], background: [FLOATING], border: [FLOATING], 'border-radius': [FLOATING], 'box-shadow': [FLOATING], animation: [FLOATING, `${FLOATING} @ ${REDUCED}`], translate: [], transform: [], opacity: [] };
+  for (const [property, who] of Object.entries(expected)) {
+    assert.deepEqual(setters(BAR, property), who, `a rule other than the intended ones sets the floating toolbar's ${property}`);
+  }
+  assert.ok(!rules.some((r) => BAR.test(r.selector) && /!important/.test(r.body)), 'the toolbar has an !important');
+  // The keyframes move nothing but the entry: a rise and a fade, from the rise the row names.
+  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-toolbar-in');
+  assert.ok(keyframes, 'the entry has no keyframes');
+  assert.deepEqual(keyframes.inner.map((k) => k.prelude), ['from'], 'the entry animates to something other than the element\'s own state');
+  assert.equal(keyframes.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0; translate: 0 var(--ekd-rise);');
+  // Reduced motion: no rise and no fade, after the rule it takes back, and no other motion rule.
+  const reduced = everything.find((b) => b.inner && b.prelude === REDUCED && b.inner.some((r) => selectors(r.prelude).includes(FLOATING)));
+  assert.ok(reduced, 'a reader who asks for reduced motion still sees the toolbar come in');
+  assert.equal(declared(ruleFor(FLOATING, reduced.inner), 'animation'), 'none');
+  assert.ok(at(FLOATING) < placeOf(REDUCED, FLOATING), 'the reduced-motion rule comes before the entry, which wins');
+  // The separator's space: 3px beside it and 4px above and below, so with the gap it is 4px on both sides.
+  assert.equal(declared(ruleFor('.ekd-toolbar-separator'), 'margin-inline'), '3px');
+  assert.equal(declared(ruleFor('.ekd-toolbar-separator'), 'margin-block'), 'var(--sp-1)');
+  assert.deepEqual(setters(SEP, 'margin', 'margin-inline', 'margin-block'), ['.ekd-toolbar-separator'], 'a rule other than the intended one sets the separator\'s space');
+  // Under 460px: five at the most to a row, a short last row centred, and not the width of every toggle in a row.
+  const narrow = everything.filter((b) => b.inner && b.prelude === NARROW && b.inner.some((r) => selectors(r.prelude).includes('.ekd-toolbar')));
+  assert.equal(narrow.length, 1, `the toolbar is in ${narrow.length} blocks of ${NARROW}, not one`);
+  assert.equal(declared(ruleFor('.ekd-toolbar', narrow[0].inner), 'justify-content'), 'center', 'the short last row is not centred');
+  assert.match(raw, /@media \(max-width: 459px\) \{\s*\.ekd-toolbar \{[^}]*max-inline-size:\s*min\(100%, calc\(5 \* calc\(44px \* var\(--scale\)\) \+ 4 \* 1px \+ 2 \* 3px \+ 2 \* 1px\)\);/, 'the cap is not five toggles, their gaps, the padding and the border');
+  assert.ok(at('.ekd-toolbar') < placeOf(NARROW, '.ekd-toolbar'), 'the narrow block comes before the base rule, which wins');
+  // The toggle: 32px, and 44px (scaled) where the pointer is coarse or the window is under 760px, one block, after the base.
+  assert.deepEqual(setters(TOGGLE, 'min-inline-size', 'min-block-size'), ['.ekd-toggle', `.ekd-toggle @ ${COARSE}`], 'a rule other than the intended ones sets the toggle\'s size');
+  assert.deepEqual(setters(TOGGLE, 'inline-size', 'block-size', 'width', 'height', 'max-inline-size', 'max-block-size').filter((s) => !/::/.test(s)), [], 'a toggle has a fixed size, and a word in it overflows');
+  const touch = everything.filter((b) => b.inner && b.prelude === COARSE && b.inner.some((r) => selectors(r.prelude).includes('.ekd-toggle')));
+  assert.equal(touch.length, 1, `the toggle is in ${touch.length} blocks of ${COARSE}, not one`);
+  assert.equal(declared(ruleFor('.ekd-toggle', touch[0].inner), 'min-inline-size'), '44px');
+  assert.equal(declared(ruleFor('.ekd-toggle', touch[0].inner), 'min-block-size'), '44px');
+  assert.match(raw, /@media \(pointer: coarse\), \(max-width: 759px\) \{\s*\.ekd-toggle \{\s*min-inline-size:\s*calc\(44px \* var\(--scale\)\);\s*min-block-size:\s*calc\(44px \* var\(--scale\)\);\s*\}/, 'the toggle\'s touch size does not take the interface scale');
+  assert.ok(at('.ekd-toggle') < placeOf(COARSE, '.ekd-toggle'), 'the touch block comes before the toggle, so the base wins on touch');
+  assert.equal(declared(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)');
+  // The tooltip's wrapper is a flex box that cannot shrink below what it holds: nothing gives it a size or a floor.
+  assert.equal(declared(ruleFor('.ekd-tooltip'), 'display'), 'inline-flex', 'the tooltip wrapper is not a flex box, and a toggle in it has a line under it');
+  assert.deepEqual(setters(WRAPPER, 'display').filter((s) => !/::|content|trigger/.test(s)), ['.ekd-tooltip'], 'a rule other than the intended one sets the tooltip wrapper\'s display');
+  // In jsdom, a toggle in its wrapper in a toolbar: the same 1px gap and floating rule apply.
+  const win = new JSDOM(`<style>${css}</style><div id="b" class="ekd-toolbar" data-floating><span class="ekd-tooltip"><button id="t" class="ekd-toggle" aria-pressed="false"></button></span></div>`).window;
+  assert.equal(win.getComputedStyle(win.document.getElementById('b')).getPropertyValue('gap'), '1px');
+  assert.equal(win.getComputedStyle(win.document.getElementById('b')).getPropertyValue('border-radius'), 'var(--radius-lg)');
+  assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('min-block-size'), 'var(--sp-7)');
+});
+
+// The option list's box, entry and leading slot (slice D6): the larger radius, the entry by side, the cell for an icon or a
+// character, and the highlight behind the letters typed.
+await it('The option list takes the prototype\'s radius and entry, a cell for an icon or a character, and a highlight for typed letters', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = cssRules(raw);
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const setters = (family, ...properties) => rules
+    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const LIST = /\.ekd-option-list(?![\w-])/;
+  const ICON = /\.ekd-option-icon(?![\w-])/;
+  const MATCH = /\.ekd-option-match(?![\w-])/;
+  const ROW = /\.ekd-option(?![\w-])/;
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+  const FORCED = '@media (forced-colors: active)';
+  const SELECTED = '.ekd-option[aria-selected="true"]';
+  const ABOVE = '.ekd-option-list[data-placement="above"]';
+
+  // The box: 10px, Domico's own colours and shadow (the colour map's row for floating surfaces), and 15px text.
+  const list = ruleFor('.ekd-option-list');
+  assert.equal(declared(list, 'border-radius'), 'var(--radius-lg)', 'the list is not 10px at the corners');
+  assert.equal(declared(list, 'box-shadow'), 'var(--shadow-2)', 'the list does not keep Domico\'s shadow');
+  assert.equal(declared(list, 'background'), 'var(--bg-raised)');
+  assert.equal(declared(list, 'border'), '1px solid var(--rule)');
+  for (const property of ['border-radius', 'box-shadow', 'background', 'border', 'padding']) {
+    assert.deepEqual(setters(LIST, property), ['.ekd-option-list'], `a rule other than the intended one sets the list's ${property}`);
+  }
+  // The entry: one animation, by a length that the side changes; nothing else of the list moves.
+  assert.equal(declared(list, 'animation'), 'ekd-option-list-in var(--dur-base) var(--ease-soft)');
+  assert.deepEqual(setters(LIST, 'animation'), ['.ekd-option-list', `.ekd-option-list @ ${REDUCED}`], 'a rule other than the intended ones sets the list\'s animation');
+  assert.deepEqual(setters(LIST, '--ekd-rise'), ['.ekd-option-list', ABOVE], 'a rule other than the intended ones sets the list\'s rise');
+  assert.equal(declared(list, '--ekd-rise'), '-4px', 'a list opening below does not drop 4px');
+  assert.equal(declared(ruleFor(ABOVE), '--ekd-rise'), '4px', 'a list opening above does not rise 4px');
+  assert.match(raw, /\.ekd-option-list \{[^}]*--ekd-rise:\s*calc\(-4px \* var\(--scale\)\);/, 'the drop does not take the interface scale');
+  assert.match(raw, /\.ekd-option-list\[data-placement="above"\] \{\s*--ekd-rise:\s*calc\(4px \* var\(--scale\)\);/, 'the rise does not take the interface scale');
+  assert.deepEqual(setters(LIST, 'transition', 'transform', 'translate', 'opacity', 'scale', 'rotate'), [], 'the list moves or fades by another rule');
+  assert.deepEqual(setters(ROW, 'transition', 'transform', 'translate', 'animation', 'scale', 'rotate'), [], 'a row glides, or moves as the list is filtered');
+  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-option-list-in');
+  assert.ok(keyframes, 'the list\'s entry has no keyframes');
+  assert.deepEqual(keyframes.inner.map((k) => k.prelude), ['from']);
+  assert.equal(keyframes.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0; translate: 0 var(--ekd-rise);');
+  assert.equal(everything.filter((b) => b.prelude === '@keyframes ekd-option-list-in').length, 1, 'the keyframes are written twice');
+  const reduced = everything.find((b) => b.inner && b.prelude === REDUCED && b.inner.some((r) => selectors(r.prelude).includes('.ekd-option-list')));
+  assert.ok(reduced, 'a reader who asks for reduced motion still sees the list come in');
+  assert.equal(declared(ruleFor('.ekd-option-list', reduced.inner), 'animation'), 'none');
+  assert.ok(at('.ekd-option-list') < placeOf(REDUCED, '.ekd-option-list'), 'the reduced-motion rule comes before the entry, which wins');
+  assert.ok(at('.ekd-option-list') < at(ABOVE), 'the rise for a list above comes before the list\'s own, which wins');
+  // The keyframes reach the stylesheet of the entry that needs them.
+  assert.ok(readFileSync(new URL('../dist/styles/option-list.css', import.meta.url), 'utf8').includes('@keyframes ekd-option-list-in'), 'option-list.css does not carry its keyframes');
+
+  // The row: the label first, and the detail's auto margin takes it to the end, so an icon before the label does not
+  // set the label in the middle.
+  assert.deepEqual(setters(ROW, 'justify-content'), [], 'the row distributes its items, and a leading cell sets the label in the middle');
+  assert.equal(declared(ruleFor('.ekd-option-detail'), 'margin-inline-start'), 'auto');
+  assert.equal(declared(ruleFor('.ekd-option-detail'), 'font-size'), 'var(--fs-xs)');
+  // The leading cell: 28 by 24, taking 4px from each side of the row's gap and padding, in the serif at 17px.
+  const icon = ruleFor('.ekd-option-icon');
+  for (const [property, value] of Object.entries({
+    flex: 'none', display: 'inline-grid', 'place-items': 'center', 'inline-size': '28px', 'block-size': '24px',
+    'margin-inline': 'calc(-1 * var(--sp-1))', color: 'var(--fg-2)', 'font-family': 'var(--font-serif)', 'font-size': 'var(--fs-md)',
+    'line-height': '1',
+  })) assert.equal(declared(icon, property), value, `the leading cell does not declare ${property}: ${value}`);
+  assert.match(raw, /\.ekd-option-icon \{[^}]*inline-size:\s*calc\(28px \* var\(--scale\)\);[^}]*block-size:\s*calc\(24px \* var\(--scale\)\);/, 'the leading cell does not take the interface scale');
+  assert.deepEqual(setters(ICON, 'color'), ['.ekd-option-icon', `${SELECTED} .ekd-option-icon`, `${SELECTED} .ekd-option-icon @ ${FORCED}`], 'a rule other than the intended ones sets the leading cell\'s ink');
+  assert.equal(declared(ruleFor(`${SELECTED} .ekd-option-icon`), 'color'), 'var(--accent)');
+  assert.equal(declared(ruleFor(`${SELECTED} .ekd-option-icon`, everything.find((b) => b.prelude === FORCED && b.inner.some((r) => selectors(r.prelude).includes(`${SELECTED} .ekd-option-icon`))).inner), 'color'), 'HighlightText');
+  assert.ok(at('.ekd-option-icon') < at(`${SELECTED} .ekd-option-icon`), 'the chosen row\'s ink for the cell comes before the cell\'s own, which wins');
+  assert.deepEqual(setters(ICON, 'font-size', 'font-family', 'inline-size', 'block-size', 'margin-inline', 'margin'), ['.ekd-option-icon'], 'a rule other than the intended one sets the leading cell\'s size');
+  assert.ok(!rules.some((r) => ICON.test(r.selector) && (/!important/.test(r.body) || /#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(|color-mix\(/i.test(r.body))), 'the leading cell has an !important or a raw colour');
+  // The typed letters: a ground, --hl-mark, with the text's own ink, and underlined where the ground is forced away.
+  const match = ruleFor('.ekd-option-match');
+  assert.equal(declared(match, 'background'), 'var(--hl-mark)', 'the typed letters are not on the highlight a writer applies');
+  assert.equal(declared(match, 'color'), 'var(--fg-1)');
+  assert.deepEqual(setters(MATCH, 'background', 'background-color', 'color'), ['.ekd-option-match'], 'a rule other than the intended one sets the typed letters\' ground or ink');
+  assert.deepEqual(setters(MATCH, 'text-decoration'), [`.ekd-option-match @ ${FORCED}`]);
+  assert.deepEqual(setters(MATCH, 'font-weight', 'font-style', 'font-size', 'padding', 'margin', 'text-transform'), [], 'the typed letters change the width of the word, or its case');
+  assert.ok(!/--hl-(quote|citation|warn|danger|ai)/.test(rules.filter((r) => MATCH.test(r.selector)).map((r) => r.body).join(' ')), 'the typed letters borrow a highlight that carries a meaning');
+  // In jsdom, on the markup the component draws: a row with an icon, a label with typed letters, a detail.
+  const win = new JSDOM(`<style>${css}</style><div class="ekd-option-list"><div class="ekd-option-list-options"><div id="r" class="ekd-option" aria-selected="true"><span id="i" class="ekd-option-icon">§</span><span class="ekd-option-label"><span id="m" class="ekd-option-match">He</span>ading</span><span class="ekd-option-detail">/h1</span></div></div></div>`).window;
+  const style = (id) => win.getComputedStyle(win.document.getElementById(id));
+  assert.equal(style('i').getPropertyValue('color'), 'var(--accent)', 'the chosen row\'s cell is not in the accent');
+  assert.equal(style('i').getPropertyValue('font-family'), 'var(--font-serif)');
+  assert.equal(style('m').getPropertyValue('color'), 'var(--fg-1)', 'the typed letters are not in the text\'s own ink');
 });
 
 // The two entries with no component. What can be held here is the contract:
@@ -6372,7 +7247,7 @@ await it('check:discipline refuses an application that overrides a class the pac
     const sheet = (name, css) => writeFileSync(join(app, 'app', name), css);
 
     // check:discipline
-    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
+    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.z:not(:not(.a)) { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
     let result = run('check-discipline.mjs');
     assert.equal(result.status, 0, `an application that overrides nothing fails: ${result.stdout}`);
     assert.match(result.stdout, /ok\s+overrides/);
@@ -6387,6 +7262,9 @@ await it('check:discipline refuses an application that overrides a class the pac
       ['.ekd-button, .a { margin: 0; }\n', 'declares on .ekd-button first in a list'],
       ['.x:not(:has(.a)) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a :not() with parentheses in it'],
       ['.x:not(.a) .y:not(:has(.b)) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after two :not()'],
+      ['.x:not(:not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a :not() inside a :not()'],
+      ['.page :not(:not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a double negation after a descendant combinator'],
+      ['.x:not(.a, :not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a :not() inside a :not() with another argument'],
     ]) {
       sheet('breach.module.css', css);
       result = run('check-discipline.mjs');
@@ -6424,6 +7302,14 @@ await it('check:discipline refuses an application that overrides a class the pac
       ['.a { FONT-VARIANT-CAPS: small-caps; }', 'a property name in capitals'],
       ['.a { Font: Small-Caps 1em serif; }', 'the font shorthand in mixed case'],
       ['.a { text-transform: uppercase; }', 'text-transform (still)'],
+      ['.a { font-variant-caps : small-caps; }', 'a space before the colon of font-variant-caps'],
+      ['.a { font-variant-caps\t:\tsmall-caps; }', 'tabs round the colon of font-variant-caps'],
+      ['.a { font-variant-caps\n  : small-caps; }', 'a line break before the colon of font-variant-caps'],
+      ['.a { font-variant : small-caps; }', 'a space before the colon of the shorthand'],
+      ['.a { font : small-caps 1em serif; }', 'a space before the colon of the font shorthand'],
+      ['.a { text-transform : uppercase; }', 'a space before the colon of text-transform'],
+      ['.a { text-transform\n  : capitalize; }', 'a line break before the colon of text-transform'],
+      ['.a { TEXT-TRANSFORM: UPPERCASE; }', 'text-transform in capitals'],
     ]) {
       sheet('breach.module.css', `${css}\n`);
       result = run('check-styles.mjs');

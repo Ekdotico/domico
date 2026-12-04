@@ -2066,6 +2066,38 @@ The top layer does not lift the list out of an inert page. A modal `<dialog>`
 makes everything outside itself inert, a popover included, so render the list
 inside the dialog that holds the text.
 
+**Which side, and between which bars.** The list opens under the cursor where
+the whole of it fits there, and above it where it does not. `prefer="above"`
+reverses the first choice for a list that should leave the text under the line
+being written in view, a preview or the next line: it opens above where it
+fits above, and below where it does not. Where it fits on neither side it takes
+the side with more room, whichever was preferred, and scrolls. `avoid` names the
+bars the page keeps over its content, as a list of CSS selectors, as `Tooltip`
+does: `avoid={['[data-topbar]', '[data-statusline]']}`. The bars docked at the
+top and at the foot of what is visible give the list a band to stay inside, and
+it stands 4px from each, where with no bars it stands 16px from the window's
+edges. A sticky row that has not reached the top is no limit, and a selector
+that matches nothing is none.
+
+**An icon or a character before the label.** An option's `icon` is a node: an
+icon at 18px (set with the icon's own `size`) or a character, which is set in
+the serif at 17px with lining figures. A section sign, a pilcrow and a dagger
+are characters in the prototype's palette, and they are the slot's text and not
+a drawing. The cell is 28px wide and 24px high, 8px from the row's edge and
+8px from the label, in `--fg-2`, and in `--accent` on the chosen row. It is a
+picture of the option and is `aria-hidden`: the option is named by its words,
+and a row with no `icon` has no cell and keeps its label at the start. Mark
+nothing else in the cell: it is not a control.
+
+**The letters typed.** `query` is what has been typed. An option whose label
+starts with it, ignoring case and the spaces around it, has those letters set on
+`--hl-mark`, the highlight a writer applies to a passage, in the text's own ink
+(`<span class="ekd-option-match">`). A ground and not a colour of type, so
+the word is the same width as it is typed, and forced colours, which take the
+ground away, underline them. Text elsewhere in a label is not marked, and no
+other highlight of the package is used, since the others carry meanings of
+their own.
+
 **Rows.** The list shows `maxVisible` rows, 8 unless given, and scrolls. The
 active option is scrolled into view when it changes. A row is 40 pixels high
 at its least (44 on a coarse pointer or in a window under 760px wide), in text
@@ -2075,7 +2107,12 @@ still sees `maxVisible` rows, where the viewport has room for them and the row
 is 40px (WCAG 1.4.4); where it is 44px the list shows about 7.3 of eight. The
 active row is marked by a full frame in `--accent`, two pixels wide, and the
 accent wash together, and by the system's selection colours in forced colours.
-Nothing in the list moves or fades.
+The list comes in as it opens: it drops 4px from above when it opens below the
+cursor and rises 4px from below when it opens above, as it fades up over 220ms,
+the prototype's entry, and a reader who asks for reduced motion has neither.
+Nothing already on screen moves: the active row changes at once, and the rows
+do not glide together as the list is filtered. The box is a 10px radius, with
+Domico's raised ground, line and shadow.
 
 In a page that reads right to left the row is mirrored: the label is at the
 right and the detail at the left. The label and the detail each take their

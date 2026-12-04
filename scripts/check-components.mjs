@@ -3502,6 +3502,129 @@ await it('OptionList is a listbox that never takes focus: one option active, a p
   await view.unmount();
 });
 
+await it('placeOptionList takes the side asked for where it fits, and optionListBand finds the room between two bars', async () => {
+  const { optionListBand } = await import('../dist/src/components/optionListHelpers.js');
+  const desktop = { width: 1280, height: 800 };
+  const size = { width: 320, height: 266 };
+  const caret = (x, y) => ({ x, y, width: 1, height: 20 });
+  // Room on both sides: below unless it prefers above; and the side asked for is given up where it does not fit.
+  assert.equal(placeOptionList({ anchor: caret(400, 400), size, viewport: desktop }).placement, 'below');
+  assert.deepEqual(placeOptionList({ anchor: caret(400, 400), size, viewport: desktop, prefer: 'above' }), { x: 400, y: 130, placement: 'above', maxHeight: null });
+  assert.equal(placeOptionList({ anchor: caret(400, 100), size, viewport: desktop, prefer: 'above' }).placement, 'below', 'a list with no room above stayed above');
+  assert.equal(placeOptionList({ anchor: caret(400, 700), size, viewport: desktop, prefer: 'below' }).placement, 'above');
+  // Neither side has room for all of it: the side with more, as before, whatever was preferred.
+  assert.equal(placeOptionList({ anchor: caret(400, 150), size, viewport: { width: 1280, height: 400 }, prefer: 'above' }).placement, 'below');
+  // Four pixels from the top and the foot, where the gutter says so.
+  const tight = placeOptionList({ anchor: caret(400, 40), size, viewport: { ...desktop, y: 52, height: 716 }, gutterBlock: 4, prefer: 'above' });
+  // The cursor is under the top bar and is taken to stand at its foot, 4px in: the list goes below it.
+  assert.deepEqual([tight.placement, tight.y], ['below', 64], 'a list under a bar is not 4px from the cursor taken to the band\'s edge');
+  const atFoot = placeOptionList({ anchor: caret(400, 760), size, viewport: { ...desktop, y: 52, height: 716 }, gutterBlock: 4 });
+  assert.deepEqual([atFoot.placement, atFoot.y], ['above', 490]);
+  assert.ok(atFoot.y + 266 <= 764, 'a list over a status line is not 4px from it');
+
+  // The band: the bars docked at the top and the foot take their share, and a bar that is not docked takes none.
+  const top = { top: 0, bottom: 52 };
+  const foot = { top: 768, bottom: 800 };
+  assert.deepEqual(optionListBand([top, foot], { height: 800 }), { top: 52, bottom: 768 });
+  assert.deepEqual(optionListBand([foot, top], { height: 800 }), { top: 52, bottom: 768 }, 'the band depends on the order of the bars');
+  assert.deepEqual(optionListBand([top], { height: 800 }), { top: 52, bottom: 800 });
+  assert.deepEqual(optionListBand([], { height: 800 }), { top: 0, bottom: 800 });
+  // A sticky row that has met the top bar counts; one that has not, standing in the page, does not.
+  assert.deepEqual(optionListBand([top, { top: 52, bottom: 96 }], { height: 800 }), { top: 96, bottom: 800 });
+  assert.deepEqual(optionListBand([top, { top: 300, bottom: 344 }], { height: 800 }), { top: 52, bottom: 800 }, 'a row in the page narrowed the band');
+  // The viewport may start part of the way into the page, as it does under an on-screen keyboard.
+  assert.deepEqual(optionListBand([{ top: 200, bottom: 252 }], { y: 200, height: 300 }), { top: 252, bottom: 500 });
+  // Bars that leave nothing leave the viewport whole.
+  assert.deepEqual(optionListBand([{ top: 0, bottom: 500 }, { top: 400, bottom: 800 }], { height: 800 }), { top: 0, bottom: 800 });
+});
+
+await it('OptionList sets an icon or a character before a label, marks the letters typed, and stays between the bars it is told of', async () => {
+  const root = document.documentElement;
+  Object.defineProperty(root, 'clientWidth', { value: 1280, configurable: true });
+  Object.defineProperty(root, 'clientHeight', { value: 800, configurable: true });
+  const rect = (top, height, width = 1280) => ({ x: 0, y: top, top, left: 0, width, height, bottom: top + height, right: width });
+  const native = window.HTMLElement.prototype.getBoundingClientRect;
+  window.HTMLElement.prototype.getBoundingClientRect = function patched() {
+    if (this.hasAttribute('data-top-bar')) return rect(0, 52);
+    if (this.hasAttribute('data-status-line')) return rect(768, 32);
+    if (this.classList.contains('ekd-option-list')) return rect(0, 266, 320);
+    return rect(0, 0, 0);
+  };
+  const options = [
+    { id: 'h1', label: 'Heading 1', detail: '/h1', icon: '§' },
+    { id: 'text', label: 'Text', detail: '/text', icon: h('svg', { id: 'glyph', 'data-ekd-icon': '' }) },
+    { id: 'plain', label: 'Plain', detail: '/plain' },
+  ];
+  let cursor = { x: 400, y: 400, width: 1, height: 20 };
+  const list = (props) => h(OptionList, {
+    id: 'slash', label: 'Blocks', open: true, options, activeId: 'h1',
+    onActiveChange() {}, onSelect() {}, onDismiss() {}, anchor: () => cursor,
+    empty: 'No block matches.', status: '3 blocks', ...props,
+  });
+  const view = await mount(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({})));
+  try {
+    const box = () => view.container.querySelector('.ekd-option-list');
+    const rows = () => [...view.container.querySelectorAll('[role="option"]')];
+    const at = () => `${box().style.left} ${box().style.top} ${box().dataset.placement}`;
+
+    // The leading slot: a cell for an icon or a character, hidden from a screen reader, and none where there is none.
+    const cells = rows().map((row) => row.querySelector('.ekd-option-icon'));
+    assert.equal(cells[0]?.textContent, '§');
+    assert.equal(cells[0].getAttribute('aria-hidden'), 'true', 'a character before a label is read out');
+    assert.ok(cells[1]?.querySelector('svg#glyph'), 'an icon was not drawn in the slot');
+    assert.equal(cells[1].getAttribute('aria-hidden'), 'true', 'an icon before a label is read out');
+    assert.equal(cells[2], null, 'a row with no icon was given an empty cell');
+    assert.deepEqual(rows().map((row) => row.firstElementChild.className), ['ekd-option-icon', 'ekd-option-icon', 'ekd-option-label'], 'the slot is not first');
+    assert.equal(rows()[0].children.length, 3);
+    assert.equal(rows()[2].children.length, 2);
+    // The accessible name is the words: the picture contributes nothing a screen reader reads.
+    assert.ok(![...rows()[0].querySelectorAll(':scope > :not([aria-hidden="true"])')].some((el) => el.textContent.includes('§')));
+
+    // Marked letters: a prefix, ignoring case and the space around it; nothing for other text, or for none.
+    const labelOf = (row) => row.querySelector('.ekd-option-label');
+    assert.equal(box().querySelectorAll('.ekd-option-match').length, 0, 'letters were marked with nothing typed');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ query: 'hea' })));
+    assert.equal(labelOf(rows()[0]).querySelector('.ekd-option-match')?.textContent, 'Hea');
+    assert.equal(labelOf(rows()[0]).textContent, 'Heading 1', 'marking the letters changed the words');
+    assert.equal(labelOf(rows()[1]).querySelectorAll('.ekd-option-match').length, 0, 'a label that does not start with the letters was marked');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ query: ' HEADING 1 ' })));
+    assert.equal(labelOf(rows()[0]).querySelector('.ekd-option-match')?.textContent, 'Heading 1', 'the match is not case-blind, or took the spaces');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ query: 'ing' })));
+    assert.equal(box().querySelectorAll('.ekd-option-match').length, 0, 'letters inside a label were marked');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ query: '   ' })));
+    assert.equal(box().querySelectorAll('.ekd-option-match').length, 0, 'a query of spaces marked a label');
+
+    // Where it opens, by the style attribute: with no bar, 16px from the window; below unless it prefers above.
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({})));
+    assert.equal(at(), '400px 424px below');
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above' })));
+    assert.equal(at(), '400px 130px above', 'a list that prefers above opened below');
+    // Between two bars, 4px from each: the band is 52 to 768, so 56 to 764.
+    const bars = ['[data-top-bar]', '[data-status-line]'];
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above', avoid: bars })));
+    assert.equal(at(), '400px 130px above');
+    cursor = { x: 400, y: 80, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ prefer: 'above', avoid: bars })));
+    assert.equal(at(), '400px 104px below', 'a list with no room above, under a bar, did not go below');
+    cursor = { x: 400, y: 700, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ avoid: bars })));
+    // Below would leave 764 - 724 = 40px, too little for 266; above has room, and the list stands 4px over the line.
+    assert.equal(at(), '400px 430px above');
+    // A cursor at the foot: the list goes above it and never under the status line.
+    cursor = { x: 400, y: 740, width: 1, height: 20 };
+    await view.rerender(h('div', null, h('div', { 'data-top-bar': '' }), h('div', { 'data-status-line': '' }), list({ avoid: bars })));
+    assert.equal(box().dataset.placement, 'above');
+    assert.ok(parseFloat(box().style.top) + 266 <= 764 + 0.01, 'the list went under the status line');
+    // A bar the page does not have is no bar.
+    cursor = { x: 400, y: 80, width: 1, height: 20 };
+    await view.rerender(h('div', null, list({ prefer: 'above', avoid: ['[data-no-such-bar]'] })));
+    assert.equal(box().dataset.placement, 'below');
+  } finally {
+    window.HTMLElement.prototype.getBoundingClientRect = native;
+    await view.unmount();
+  }
+});
+
 await it('OptionList is placed at its anchor, placed again on scroll and resize, and keeps the active option in view', async () => {
   // jsdom lays nothing out: every box is 0 by 0 at 0,0 and the viewport is 0
   // wide. The case supplies the geometry a browser would, and holds what the
@@ -4471,10 +4594,11 @@ await it('OptionList renders on the server, hydrates without a mismatch, and sho
   // Each takes its direction from its own text, so "/h1" is not "h1/" in a
   // page that reads right to left. Text so marked is aligned by its own
   // direction too, so neither box grows to hold its text away from its edge
-  // of the row: `space-between` places them.
+  // of the row: the label is first and the detail's auto margin takes it to the end.
   holds(label, { 'unicode-bidi': 'plaintext' }, 'the label');
   holds(detail, { 'unicode-bidi': 'plaintext' }, 'the detail');
-  assert.equal(row.get('justify-content'), 'space-between');
+  assert.ok(!row.has('justify-content'), 'the row distributes its items, and an icon would be set in the middle');
+  assert.equal(detail.get('margin-inline-start'), 'auto', 'the detail is not pushed to the row\'s end');
   assert.ok(!label.has('text-align') && !detail.has('text-align'));
   // The detail's ink: --fg-2, which `check:contrast` holds at 4.5:1 on the
   // surface and on the active row's wash. --fg-3 does not hold in sepia dark.
@@ -4494,8 +4618,10 @@ await it('OptionList renders on the server, hydrates without a mismatch, and sho
   }, 'the active option in forced colours');
   holds(rule(forced, '.ekd-option[aria-selected="true"] .ekd-option-detail'), { color: 'HighlightText' }, 'the detail of the active option in forced colours');
 
-  assert.ok(!/transition|animation|:hover|:focus|outline|text-overflow|nowrap|white-space:\s*pre/.test(css.replace(/\.ekd-option-list-announce \{[^}]*\}/, '')),
-    'the list moves, marks a hover or a focus, or cuts a label short');
+  assert.ok(!/transition|:hover|:focus|outline|text-overflow|nowrap|white-space:\s*pre/.test(css.replace(/\.ekd-option-list-announce \{[^}]*\}/, '')),
+    'the list marks a hover or a focus, glides a row, or cuts a label short');
+  // The one motion is the list coming in, and a reader who asks for reduced motion has none of it.
+  assert.deepEqual(css.match(/animation:[^;]*;/g), ['animation: ekd-option-list-in var(--dur-base) var(--ease-soft);', 'animation: none;']);
   assert.ok(read('../dist/styles/base.css').includes('.ekd-option-list {'), 'styles.css does not carry the option list');
   assert.ok(read('../dist/styles/components.css').includes('.ekd-option-list {'));
 });
@@ -4907,7 +5033,7 @@ await it('The toolbar takes the prototype\'s gap, wrap, touch size and entry, an
   const floating = ruleFor(FLOATING);
   for (const [property, value] of Object.entries({
     padding: '3px', background: 'var(--bg-raised)', border: '1px solid var(--rule)', 'border-radius': 'var(--radius-lg)', 'box-shadow': 'var(--shadow-2)',
-    animation: 'ekd-surface-in var(--dur-base) var(--ease-soft)', '--ekd-rise': '4px',
+    animation: 'ekd-toolbar-in var(--dur-base) var(--ease-soft)', '--ekd-rise': '4px',
   })) assert.equal(declared(floating, property), value, `the floating toolbar does not declare ${property}: ${value}`);
   assert.match(raw, /\.ekd-toolbar\[data-floating\] \{[^}]*--ekd-rise:\s*calc\(4px \* var\(--scale\)\);/, 'the rise does not take the interface scale');
   const expected = { padding: [FLOATING], background: [FLOATING], border: [FLOATING], 'border-radius': [FLOATING], 'box-shadow': [FLOATING], animation: [FLOATING, `${FLOATING} @ ${REDUCED}`], translate: [], transform: [], opacity: [] };
@@ -4916,7 +5042,7 @@ await it('The toolbar takes the prototype\'s gap, wrap, touch size and entry, an
   }
   assert.ok(!rules.some((r) => BAR.test(r.selector) && /!important/.test(r.body)), 'the toolbar has an !important');
   // The keyframes move nothing but the entry: a rise and a fade, from the rise the row names.
-  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-surface-in');
+  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-toolbar-in');
   assert.ok(keyframes, 'the entry has no keyframes');
   assert.deepEqual(keyframes.inner.map((k) => k.prelude), ['from'], 'the entry animates to something other than the element\'s own state');
   assert.equal(keyframes.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0; translate: 0 var(--ekd-rise);');
@@ -4953,6 +5079,99 @@ await it('The toolbar takes the prototype\'s gap, wrap, touch size and entry, an
   assert.equal(win.getComputedStyle(win.document.getElementById('b')).getPropertyValue('gap'), '1px');
   assert.equal(win.getComputedStyle(win.document.getElementById('b')).getPropertyValue('border-radius'), 'var(--radius-lg)');
   assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('min-block-size'), 'var(--sp-7)');
+});
+
+// The option list's box, entry and leading slot (slice D6): the larger radius, the entry by side, the cell for an icon or a
+// character, and the highlight behind the letters typed.
+await it('The option list takes the prototype\'s radius and entry, a cell for an icon or a character, and a highlight for typed letters', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = cssRules(raw);
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const setters = (family, ...properties) => rules
+    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const LIST = /\.ekd-option-list(?![\w-])/;
+  const ICON = /\.ekd-option-icon(?![\w-])/;
+  const MATCH = /\.ekd-option-match(?![\w-])/;
+  const ROW = /\.ekd-option(?![\w-])/;
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+  const FORCED = '@media (forced-colors: active)';
+  const SELECTED = '.ekd-option[aria-selected="true"]';
+  const ABOVE = '.ekd-option-list[data-placement="above"]';
+
+  // The box: 10px, Domico's own colours and shadow (the colour map's row for floating surfaces), and 15px text.
+  const list = ruleFor('.ekd-option-list');
+  assert.equal(declared(list, 'border-radius'), 'var(--radius-lg)', 'the list is not 10px at the corners');
+  assert.equal(declared(list, 'box-shadow'), 'var(--shadow-2)', 'the list does not keep Domico\'s shadow');
+  assert.equal(declared(list, 'background'), 'var(--bg-raised)');
+  assert.equal(declared(list, 'border'), '1px solid var(--rule)');
+  for (const property of ['border-radius', 'box-shadow', 'background', 'border', 'padding']) {
+    assert.deepEqual(setters(LIST, property), ['.ekd-option-list'], `a rule other than the intended one sets the list's ${property}`);
+  }
+  // The entry: one animation, by a length that the side changes; nothing else of the list moves.
+  assert.equal(declared(list, 'animation'), 'ekd-option-list-in var(--dur-base) var(--ease-soft)');
+  assert.deepEqual(setters(LIST, 'animation'), ['.ekd-option-list', `.ekd-option-list @ ${REDUCED}`], 'a rule other than the intended ones sets the list\'s animation');
+  assert.deepEqual(setters(LIST, '--ekd-rise'), ['.ekd-option-list', ABOVE], 'a rule other than the intended ones sets the list\'s rise');
+  assert.equal(declared(list, '--ekd-rise'), '-4px', 'a list opening below does not drop 4px');
+  assert.equal(declared(ruleFor(ABOVE), '--ekd-rise'), '4px', 'a list opening above does not rise 4px');
+  assert.match(raw, /\.ekd-option-list \{[^}]*--ekd-rise:\s*calc\(-4px \* var\(--scale\)\);/, 'the drop does not take the interface scale');
+  assert.match(raw, /\.ekd-option-list\[data-placement="above"\] \{\s*--ekd-rise:\s*calc\(4px \* var\(--scale\)\);/, 'the rise does not take the interface scale');
+  assert.deepEqual(setters(LIST, 'transition', 'transform', 'translate', 'opacity', 'scale', 'rotate'), [], 'the list moves or fades by another rule');
+  assert.deepEqual(setters(ROW, 'transition', 'transform', 'translate', 'animation', 'scale', 'rotate'), [], 'a row glides, or moves as the list is filtered');
+  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-option-list-in');
+  assert.ok(keyframes, 'the list\'s entry has no keyframes');
+  assert.deepEqual(keyframes.inner.map((k) => k.prelude), ['from']);
+  assert.equal(keyframes.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0; translate: 0 var(--ekd-rise);');
+  assert.equal(everything.filter((b) => b.prelude === '@keyframes ekd-option-list-in').length, 1, 'the keyframes are written twice');
+  const reduced = everything.find((b) => b.inner && b.prelude === REDUCED && b.inner.some((r) => selectors(r.prelude).includes('.ekd-option-list')));
+  assert.ok(reduced, 'a reader who asks for reduced motion still sees the list come in');
+  assert.equal(declared(ruleFor('.ekd-option-list', reduced.inner), 'animation'), 'none');
+  assert.ok(at('.ekd-option-list') < placeOf(REDUCED, '.ekd-option-list'), 'the reduced-motion rule comes before the entry, which wins');
+  assert.ok(at('.ekd-option-list') < at(ABOVE), 'the rise for a list above comes before the list\'s own, which wins');
+  // The keyframes reach the stylesheet of the entry that needs them.
+  assert.ok(readFileSync(new URL('../dist/styles/option-list.css', import.meta.url), 'utf8').includes('@keyframes ekd-option-list-in'), 'option-list.css does not carry its keyframes');
+
+  // The row: the label first, and the detail's auto margin takes it to the end, so an icon before the label does not
+  // set the label in the middle.
+  assert.deepEqual(setters(ROW, 'justify-content'), [], 'the row distributes its items, and a leading cell sets the label in the middle');
+  assert.equal(declared(ruleFor('.ekd-option-detail'), 'margin-inline-start'), 'auto');
+  assert.equal(declared(ruleFor('.ekd-option-detail'), 'font-size'), 'var(--fs-xs)');
+  // The leading cell: 28 by 24, taking 4px from each side of the row's gap and padding, in the serif at 17px.
+  const icon = ruleFor('.ekd-option-icon');
+  for (const [property, value] of Object.entries({
+    flex: 'none', display: 'inline-grid', 'place-items': 'center', 'inline-size': '28px', 'block-size': '24px',
+    'margin-inline': 'calc(-1 * var(--sp-1))', color: 'var(--fg-2)', 'font-family': 'var(--font-serif)', 'font-size': 'var(--fs-md)',
+    'line-height': '1',
+  })) assert.equal(declared(icon, property), value, `the leading cell does not declare ${property}: ${value}`);
+  assert.match(raw, /\.ekd-option-icon \{[^}]*inline-size:\s*calc\(28px \* var\(--scale\)\);[^}]*block-size:\s*calc\(24px \* var\(--scale\)\);/, 'the leading cell does not take the interface scale');
+  assert.deepEqual(setters(ICON, 'color'), ['.ekd-option-icon', `${SELECTED} .ekd-option-icon`, `${SELECTED} .ekd-option-icon @ ${FORCED}`], 'a rule other than the intended ones sets the leading cell\'s ink');
+  assert.equal(declared(ruleFor(`${SELECTED} .ekd-option-icon`), 'color'), 'var(--accent)');
+  assert.equal(declared(ruleFor(`${SELECTED} .ekd-option-icon`, everything.find((b) => b.prelude === FORCED && b.inner.some((r) => selectors(r.prelude).includes(`${SELECTED} .ekd-option-icon`))).inner), 'color'), 'HighlightText');
+  assert.ok(at('.ekd-option-icon') < at(`${SELECTED} .ekd-option-icon`), 'the chosen row\'s ink for the cell comes before the cell\'s own, which wins');
+  assert.deepEqual(setters(ICON, 'font-size', 'font-family', 'inline-size', 'block-size', 'margin-inline', 'margin'), ['.ekd-option-icon'], 'a rule other than the intended one sets the leading cell\'s size');
+  assert.ok(!rules.some((r) => ICON.test(r.selector) && (/!important/.test(r.body) || /#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(|color-mix\(/i.test(r.body))), 'the leading cell has an !important or a raw colour');
+  // The typed letters: a ground, --hl-mark, with the text's own ink, and underlined where the ground is forced away.
+  const match = ruleFor('.ekd-option-match');
+  assert.equal(declared(match, 'background'), 'var(--hl-mark)', 'the typed letters are not on the highlight a writer applies');
+  assert.equal(declared(match, 'color'), 'var(--fg-1)');
+  assert.deepEqual(setters(MATCH, 'background', 'background-color', 'color'), ['.ekd-option-match'], 'a rule other than the intended one sets the typed letters\' ground or ink');
+  assert.deepEqual(setters(MATCH, 'text-decoration'), [`.ekd-option-match @ ${FORCED}`]);
+  assert.deepEqual(setters(MATCH, 'font-weight', 'font-style', 'font-size', 'padding', 'margin', 'text-transform'), [], 'the typed letters change the width of the word, or its case');
+  assert.ok(!/--hl-(quote|citation|warn|danger|ai)/.test(rules.filter((r) => MATCH.test(r.selector)).map((r) => r.body).join(' ')), 'the typed letters borrow a highlight that carries a meaning');
+  // In jsdom, on the markup the component draws: a row with an icon, a label with typed letters, a detail.
+  const win = new JSDOM(`<style>${css}</style><div class="ekd-option-list"><div class="ekd-option-list-options"><div id="r" class="ekd-option" aria-selected="true"><span id="i" class="ekd-option-icon">§</span><span class="ekd-option-label"><span id="m" class="ekd-option-match">He</span>ading</span><span class="ekd-option-detail">/h1</span></div></div></div>`).window;
+  const style = (id) => win.getComputedStyle(win.document.getElementById(id));
+  assert.equal(style('i').getPropertyValue('color'), 'var(--accent)', 'the chosen row\'s cell is not in the accent');
+  assert.equal(style('i').getPropertyValue('font-family'), 'var(--font-serif)');
+  assert.equal(style('m').getPropertyValue('color'), 'var(--fg-1)', 'the typed letters are not in the text\'s own ink');
 });
 
 // The two entries with no component. What can be held here is the contract:

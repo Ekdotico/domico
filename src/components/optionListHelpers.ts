@@ -10,6 +10,7 @@
  * key and set no attribute on the element that does.
  */
 
+import type { ReactNode } from 'react';
 import { EDGE_MARGIN_PX } from './viewport.js';
 
 export interface OptionListItem {
@@ -24,6 +25,12 @@ export interface OptionListItem {
   label: string;
   /** A second, quieter text beside the label: the command that inserts it, "/h1". */
   detail?: string;
+  /**
+   * What stands before the label: an icon, set at 18px with its own `size`, or a character, which the list sets
+   * in the serif (a section sign, a pilcrow, a dagger). A picture of the option, hidden from a screen reader,
+   * which hears the label.
+   */
+  icon?: ReactNode;
 }
 
 /** A rectangle in viewport coordinates, in CSS pixels. A `DOMRect` is one. */
@@ -288,8 +295,9 @@ export interface OptionListPlacement {
 /**
  * Where a list of `size` goes for an `anchor`, inside a `viewport`.
  *
- * Under the anchor where the whole list fits there, and otherwise above it
- * where it fits there. Where it fits on neither side it takes the side with
+ * On the side `prefer` names where the whole list fits there (under the anchor
+ * unless given), and otherwise on the other side where it fits there. Where it
+ * fits on neither side it takes the side with
  * more room and `maxHeight` holds it to that room, so the line being typed in
  * is not covered and the list scrolls. Where that room is under `minHeight`
  * the list takes the height of the viewport and covers the anchor, since
@@ -308,10 +316,15 @@ export interface OptionListPlacement {
  * which are the layout viewport's, and so is what `position: fixed` takes.
  *
  * `gutter` is the least distance to the viewport's edge, 16 unless given,
- * and `gap` the distance to the anchor, 4 unless given: `--sp-4` and
- * `--sp-1`. The stylesheet holds the list's width to the viewport less two
- * gutters, so a `size` wider than that is not expected; given one, the start
- * edge wins.
+ * `gutterBlock` the same at the top and the foot, `gutter` unless given (a band
+ * between two bars keeps 4 from each: see `optionListBand`), and `gap` the
+ * distance to the anchor, 4 unless given: `--sp-4` and `--sp-1`. The stylesheet
+ * holds the list's width to the viewport less two gutters, so a `size` wider
+ * than that is not expected; given one, the start edge wins.
+ *
+ * `prefer` is the side the list takes where it fits on both: below unless
+ * given, and `'above'` for a list the line being written should not cover
+ * from under it, with a preview or the next line standing below.
  */
 export function placeOptionList({
   anchor,
@@ -319,6 +332,8 @@ export function placeOptionList({
   viewport,
   rtl = false,
   gutter = EDGE_MARGIN_PX,
+  gutterBlock = gutter,
+  prefer = 'below',
   gap = 4,
   minHeight = 64,
 }: {
@@ -334,6 +349,10 @@ export function placeOptionList({
   /** The list's line runs right to left, so it ends at the anchor and does not start there. */
   rtl?: boolean;
   gutter?: number;
+  /** The least distance to the viewport's top and foot, `gutter` unless given. */
+  gutterBlock?: number;
+  /** The side the list opens on where it fits on both. */
+  prefer?: 'below' | 'above';
   gap?: number;
   /** The least height worth showing beside the anchor, two rows unless given. */
   minHeight?: number;
@@ -342,15 +361,17 @@ export function placeOptionList({
   const left = viewport.x ?? 0;
   const top = viewport.y ?? 0;
 
-  const floor = top + gutter;
-  const ceiling = Math.max(floor, top + viewport.height - gutter);
+  const floor = top + gutterBlock;
+  const ceiling = Math.max(floor, top + viewport.height - gutterBlock);
   const anchorTop = clamp(anchor.y, floor, ceiling);
   const anchorBottom = clamp(anchor.y + anchor.height, floor, ceiling);
   const roomBelow = Math.max(0, ceiling - (anchorBottom + gap));
   const roomAbove = Math.max(0, anchorTop - gap - floor);
+  const other = prefer === 'below' ? 'above' : 'below';
+  const roomOn = (side: 'below' | 'above') => (side === 'below' ? roomBelow : roomAbove);
 
   const placement: 'below' | 'above' =
-    size.height <= roomBelow ? 'below' : size.height <= roomAbove ? 'above' : roomBelow >= roomAbove ? 'below' : 'above';
+    size.height <= roomOn(prefer) ? prefer : size.height <= roomOn(other) ? other : roomBelow >= roomAbove ? 'below' : 'above';
   const room = placement === 'below' ? roomBelow : roomAbove;
   // Less room than `minHeight` on the better side: a viewport a few lines
   // tall. A list too short to read is no list, so it takes what the viewport
@@ -364,4 +385,28 @@ export function placeOptionList({
   const x = clamp(start, left + gutter, Math.max(left + gutter, left + viewport.width - gutter - size.width));
 
   return { x, y, placement, maxHeight: height < size.height ? height : null };
+}
+
+/**
+ * The part of the viewport a list may use: the viewport less the bars docked at its top and at its foot. A bar
+ * is docked at the top where its top edge is the viewport's (or the foot of a bar that is), and at the foot where
+ * its bottom edge is: a sticky row that has not reached the edge, standing in the page, is no limit. The bars are
+ * rectangles in the viewport's coordinates. `top` and `bottom` are what is left, and a list placed in it with
+ * `gutterBlock: 4` stands 4px from each bar.
+ */
+export function optionListBand(
+  bars: readonly { top: number; bottom: number }[],
+  view: { y?: number; height: number },
+): { top: number; bottom: number } {
+  const start = view.y ?? 0;
+  let top = start;
+  let bottom = start + view.height;
+  for (const bar of [...bars].sort((a, b) => a.top - b.top)) {
+    if (bar.top <= top + 1 && bar.bottom > top) top = bar.bottom;
+  }
+  for (const bar of [...bars].sort((a, b) => b.bottom - a.bottom)) {
+    if (bar.bottom >= bottom - 1 && bar.top < bottom) bottom = bar.top;
+  }
+  // Bars that leave nothing between them leave the viewport whole: a list with no room is worse than one over a bar.
+  return bottom > top ? { top, bottom } : { top: start, bottom: start + view.height };
 }

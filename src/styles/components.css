@@ -4155,7 +4155,8 @@ button.ekd-sync-control:hover {
    and is a literal duration, which check:discipline refuses), so the marks do
    not jump outward at full strength before they fade. A change
    from one state to another keeps the new state's rule and changes the
-   distance at once, with the marks at full strength, as the prototype's does.
+   distance at once, with the marks at full strength, where the prototype
+   eases it (`v4-motion`, a: an instant change).
    The three states are equal in weight, so the order is the decision: focus,
    then an upload, then a selection, which wins over both (a selected image
    that has focus stands at 6px, as does a selected upload). */

@@ -2486,6 +2486,61 @@ textarea.ekd-field-input {
   .ekd-tooltip[data-open] > .ekd-tooltip-content { animation: none; }
 }
 
+/* --- Key hint ------------------------------------------------------------ */
+/* Kbd: a shortcut as a small ruled key, beside a control's name. The prototype's
+   chip: Fira Code at 11px in a box 20px high and at least as wide, a hairline,
+   and the control radius.
+
+   The ink is --fg-2 and the line --rule-control, on whichever surface the chip
+   stands on: the text is 4.5:1 and the line 3:1 against the canvas, the sheet,
+   the sunken step and the raised surface in all eight palettes, which
+   check:contrast holds. The prototype draws the chip in gilt with a line of
+   gilt mixed into the ground; there is no token for that mix, and the colour
+   map's row for a key is the muted ink and the control's own line, which the
+   prototype also uses for its muted key. Inside a tooltip the chip takes the
+   tooltip's ink for its text and its line, so it is the pair the tooltip
+   already holds, 12.33:1 at the least. The line is the ink at its full
+   strength and not a share of it: a share of the light ink over a dark ground,
+   as in a dark palette, falls under 3:1.
+
+   The glyphs of the mono face sit a hair low in their em, so the chip's text
+   is lifted by the one pixel of bottom padding. A touch screen with no hover
+   has no keys to show, and the chip is not drawn there; the tooltip it stood in
+   is not opened there either.
+
+   There is no rule for forced colours: the text and the line are forced to
+   the system's own pair, and the box is the same size. */
+.ekd-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-inline-size: calc(20px * var(--scale));
+  block-size: calc(20px * var(--scale));
+  padding-inline: calc(5px * var(--scale));
+  padding-block-end: 1px;
+  border: 1px solid var(--rule-control);
+  border-radius: var(--radius-md);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  letter-spacing: var(--tr-wide);
+  font-variant-numeric: lining-nums tabular-nums slashed-zero;
+  white-space: nowrap;
+}
+/* Inside a tooltip: the tooltip's own ink, and 8px from the name before it. */
+.ekd-tooltip-content .ekd-kbd {
+  margin-inline-start: var(--sp-2);
+  border-color: currentColor;
+  color: inherit;
+  vertical-align: middle;
+}
+@media (hover: none) and (pointer: coarse) {
+  .ekd-kbd { display: none; }
+}
+
 /* --- Toolbar ------------------------------------------------------------- */
 /* Toolbar, ToolbarSeparator and ToggleButton.
 

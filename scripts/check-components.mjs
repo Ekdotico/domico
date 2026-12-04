@@ -59,11 +59,11 @@ const { createRoot } = await import('react-dom/client');
 const act = React.act ?? (await import('react-dom/test-utils')).act;
 const h = React.createElement;
 
-const { inertOutside, useModalSurface, isShortcut, shortcutLabel, attachNavShortcuts, useNavShortcuts } = await import('../dist/src/a11y/index.js');
+const { inertOutside, useModalSurface, isShortcut, shortcutLabel, shortcutAria, attachNavShortcuts, useNavShortcuts } = await import('../dist/src/a11y/index.js');
 const {
   Callout, Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, Tabs, Tab, SkipLink, StickyTableHead,
   AccessGate, GateSubmitButton, NavDrawer, OnThisPage, InPageLinkDirection, OpeningSequence, DocMeta,
-  Button, ButtonLink, TextField, OneTimeCodeField, PasswordField, TextArea, RadioGroup, Checkbox, FormFault, Dialog, Tooltip,
+  Button, ButtonLink, TextField, OneTimeCodeField, PasswordField, TextArea, RadioGroup, Checkbox, FormFault, Dialog, Tooltip, Kbd,
   PageHeading, EditableTitle, Select, Toolbar, ToolbarSeparator, ToggleButton, MenuButton, SyncStatus, QrCode,
   Avatar, AvatarStack, avatarInitials, MarginNote, RequirementTable,
   OptionList, optionListAttributes, optionListKey, optionListNavigating, optionListOptionId, placeOptionList,
@@ -154,6 +154,90 @@ await it('isShortcut and shortcutLabel', () => {
   assert.ok(isShortcut(ev({ key: 'K', code: 'KeyK', ctrlKey: true }), 'k'));
   assert.ok(!isShortcut(ev({ key: 'k', code: 'KeyK', metaKey: true }), 'k'), 'Meta+K taken off Apple');
   assert.ok(isShortcut(ev({ key: '/', code: 'Slash', ctrlKey: true }), '/'), 'a non-letter key missed');
+});
+
+// --- key hints --------------------------------------------------------------
+await it('shortcutLabel and isShortcut know chords with Shift and Alt, and shortcutAria reads no platform', () => {
+  const ev = (init) => new window.KeyboardEvent('keydown', init);
+
+  setPlatform('MacIntel');
+  assert.deepEqual(shortcutLabel('s', { shift: true }), { label: '⌘⇧S', aria: 'Meta+Shift+S' });
+  assert.deepEqual(shortcutLabel('m', { alt: true }), { label: '⌘⌥M', aria: 'Meta+Alt+M' });
+  assert.deepEqual(shortcutLabel('k', { alt: true, shift: true }), { label: '⌘⌥⇧K', aria: 'Meta+Alt+Shift+K' });
+  assert.deepEqual(shortcutLabel('k'), { label: '⌘K', aria: 'Meta+K' }, 'a chord with no modifier changed');
+  assert.ok(isShortcut(ev({ key: 'S', code: 'KeyS', metaKey: true, shiftKey: true }), 's', { shift: true }));
+  assert.ok(!isShortcut(ev({ key: 's', code: 'KeyS', metaKey: true }), 's', { shift: true }), '⌘S was taken for ⌘⇧S');
+  assert.ok(!isShortcut(ev({ key: 'S', code: 'KeyS', metaKey: true, shiftKey: true }), 's'), '⌘⇧S was taken for ⌘S');
+  assert.ok(!isShortcut(ev({ key: 'S', code: 'KeyS', metaKey: true, shiftKey: true, altKey: true }), 's', { shift: true }), 'Alt was let through');
+  // Alt types another character on a Mac; the physical key still counts.
+  assert.ok(isShortcut(ev({ key: 'µ', code: 'KeyM', metaKey: true, altKey: true }), 'm', { alt: true }), '⌘⌥M missed on a Mac');
+
+  setPlatform('Win32');
+  assert.deepEqual(shortcutLabel('s', { shift: true }), { label: 'Ctrl+Shift+S', aria: 'Control+Shift+S' });
+  assert.deepEqual(shortcutLabel('m', { alt: true }), { label: 'Ctrl+Alt+M', aria: 'Control+Alt+M' });
+  assert.deepEqual(shortcutLabel('k', { alt: true, shift: true }), { label: 'Ctrl+Alt+Shift+K', aria: 'Control+Alt+Shift+K' });
+  assert.ok(isShortcut(ev({ key: 'M', code: 'KeyM', ctrlKey: true, altKey: true }), 'm', { alt: true }));
+
+  // Both platforms, one string, the same on a server and in a browser.
+  for (const platform of ['MacIntel', 'Win32']) {
+    setPlatform(platform);
+    assert.equal(shortcutAria('b'), 'Meta+B Control+B');
+    assert.equal(shortcutAria('s', { shift: true }), 'Meta+Shift+S Control+Shift+S');
+    assert.equal(shortcutAria('m', { alt: true }), 'Meta+Alt+M Control+Alt+M');
+  }
+});
+
+await it('Kbd draws a key in the browser and none on the server, hidden from a screen reader', async () => {
+  const server = await import('react-dom/server');
+  const { hydrateRoot } = await import('react-dom/client');
+  const renderToString = (element) => {
+    const said = [];
+    const error = console.error;
+    console.error = (...args) => said.push(args.join(' '));
+    let html;
+    try {
+      html = server.renderToString(element);
+    } finally {
+      console.error = error;
+    }
+    assert.deepEqual(said, []);
+    return html;
+  };
+  // A chord reads the platform, so the server draws nothing; a named key reads none and is drawn at once.
+  assert.equal(renderToString(h(Kbd, { shortcut: 'b' })), '');
+  assert.equal(renderToString(h(Kbd, { shortcut: 's', shift: true })), '');
+  assert.equal(renderToString(h(Kbd, null, 'Esc')), '<kbd class="ekd-kbd" aria-hidden="true">Esc</kbd>');
+  assert.equal(renderToString(h(Kbd, { className: 'x' }, 'Enter')), '<kbd class="ekd-kbd x" aria-hidden="true">Enter</kbd>');
+  // Nothing at all, with nothing to draw.
+  assert.equal(renderToString(h(Kbd, null)), '');
+
+  // Hydrating the server's empty markup: no mismatch, and the key arrives with the first browser render.
+  for (const [platform, text, props] of [
+    ['MacIntel', '⌘B', { shortcut: 'b' }],
+    ['MacIntel', '⌘⇧S', { shortcut: 's', shift: true }],
+    ['MacIntel', '⌘⌥M', { shortcut: 'm', alt: true }],
+    ['Win32', 'Ctrl+B', { shortcut: 'b' }],
+    ['Win32', 'Ctrl+Shift+S', { shortcut: 's', shift: true }],
+  ]) {
+    setPlatform(platform);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = renderToString(h('span', null, 'Bold', h(Kbd, props)));
+    assert.ok(!container.querySelector('kbd'), 'the server drew a key');
+    const errors = [];
+    const error = console.error;
+    console.error = (...args) => errors.push(args.join(' '));
+    let root;
+    await act(async () => { root = hydrateRoot(container, h('span', null, 'Bold', h(Kbd, props))); });
+    console.error = error;
+    assert.deepEqual(errors, [], `hydrating a key on ${platform} reported a mismatch`);
+    const chip = container.querySelector('kbd');
+    assert.equal(chip?.textContent, text, `the key is not ${text} on ${platform}`);
+    assert.equal(chip.getAttribute('aria-hidden'), 'true', 'the key is read out by a screen reader');
+    assert.equal(chip.className, 'ekd-kbd');
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });
 
 // --- navigation shortcuts ---------------------------------------------------
@@ -4558,9 +4642,11 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   const tip = ruleFor('.ekd-tooltip-content');
   for (const [property, value] of Object.entries({ background: 'var(--fg-1)', color: 'var(--bg-surface)', border: '1px solid var(--fg-1)', 'box-shadow': 'var(--shadow-2)' })) {
     assert.equal(val(tip, property), value, `the tooltip does not declare ${property}: ${value}`);
-    only(TIP, property, ['.ekd-tooltip-content'], `the tooltip's ${property}`);
+    // The key hint inside the tip takes the tip's ink: its own color, which is the tip's text colour inherited.
+    only(TIP, property, property === 'color' ? ['.ekd-tooltip-content', '.ekd-tooltip-content .ekd-kbd'] : ['.ekd-tooltip-content'], `the tooltip's ${property}`);
   }
-  none(TIP, ['background-color', 'border-color', 'filter', 'mix-blend-mode'], 'the tooltip');
+  none(TIP, ['background-color', 'filter', 'mix-blend-mode'], 'the tooltip');
+  only(TIP, 'border-color', ['.ekd-tooltip-content .ekd-kbd'], 'the tooltip');
   assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(|color-mix\(/i.test(tip.body), 'the tooltip names a raw colour');
   const open = styleOf('<span class="ekd-tooltip" data-open data-placement="bottom"><button class="ekd-button">x</button><span id="t" class="ekd-tooltip-content">Bold</span></span>', 't');
   assert.equal(open.getPropertyValue('color'), 'var(--bg-surface)', 'the open tooltip\'s text is not the surface colour');
@@ -4614,6 +4700,67 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(`var(--sp-${sum[1]})`, val(row, 'min-block-size'), 'the component counts rows of a height the stylesheet does not give them');
   assert.equal(`var(--sp-${sum[2]})`, val(row, 'padding').split(' ')[0], 'the component counts a row\'s padding as one the stylesheet does not give it');
   assert.equal(Number(sum[3]), 2 * Number(val(row, 'border').match(/^(\d+)px/)[1]), 'the component counts a row\'s borders as other than its two');
+});
+
+// The key hint (slice D6): the prototype's chip, in Domico's tokens. Held the same three ways as the D5 case: the
+// browser's own order (`cssRules`), who sets what across the aggregate, and the cascade in jsdom. jsdom runs no media
+// query, so the rule that hides the chip on a touch screen is held by its text and its place.
+await it('The key hint is the prototype\'s chip, in tokens, hidden where there are no keys, and inside a tooltip takes its ink', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const agg = cssRules(raw);
+  const { css, selectors, everything, ruleFor, at, placeOf, declared } = agg;
+  const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = [];
+  const walk = (list, context) => list.forEach((b) => {
+    if (b.inner) walk(b.inner, b.prelude);
+    else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
+  });
+  walk(everything, '');
+  const KBD = /\.ekd-kbd(?![\w-])/;
+  const setters = (...properties) => rules
+    .filter((r) => KBD.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
+  const IN_TIP = '.ekd-tooltip-content .ekd-kbd';
+  const NO_KEYS = '@media (hover: none) and (pointer: coarse)';
+
+  const chip = ruleFor('.ekd-kbd');
+  for (const [property, value] of Object.entries({
+    'min-inline-size': '20px', 'block-size': '20px', 'padding-inline': '5px', 'padding-block-end': '1px',
+    border: '1px solid var(--rule-control)', 'border-radius': 'var(--radius-md)', color: 'var(--fg-2)',
+    'font-family': 'var(--font-mono)', 'font-size': 'var(--fs-2xs)', 'font-weight': 'var(--fw-medium)',
+    'line-height': '1', 'letter-spacing': 'var(--tr-wide)', 'white-space': 'nowrap',
+  })) assert.equal(declared(chip, property), value, `the key hint does not declare ${property}: ${value}`);
+  assert.equal(declared(chip, 'display'), 'inline-flex');
+  // The two lengths of the box and its padding take the interface scale; the pixel under the text does not.
+  assert.match(raw, /\.ekd-kbd \{[^}]*min-inline-size:\s*calc\(20px \* var\(--scale\)\);[^}]*block-size:\s*calc\(20px \* var\(--scale\)\);[^}]*padding-inline:\s*calc\(5px \* var\(--scale\)\);/, 'the key hint\'s box does not take the interface scale');
+  // Who sets what: the chip's ink and line are the base rule's, and inside a tooltip the tooltip's own.
+  assert.deepEqual(setters('color'), ['.ekd-kbd', IN_TIP], 'a rule other than the intended ones sets the key hint\'s colour');
+  assert.deepEqual(setters('border-color', 'border-top-color', 'border-bottom-color', 'border-left-color', 'border-right-color', 'border-block-color', 'border-inline-color'), [IN_TIP], 'a rule other than the intended ones sets the key hint\'s line');
+  assert.deepEqual(setters('border', 'border-width', 'border-style', 'outline', 'box-shadow'), ['.ekd-kbd'], 'a rule other than the base sets the key hint\'s line');
+  assert.deepEqual(setters('display'), ['.ekd-kbd', `.ekd-kbd @ ${NO_KEYS}`], 'a rule other than the intended ones sets the key hint\'s display');
+  assert.deepEqual(setters('font-size', 'font-family', 'font-weight', 'line-height', 'block-size', 'min-inline-size', 'height', 'width', 'padding', 'padding-inline', 'letter-spacing'), ['.ekd-kbd'], 'a rule other than the base sets the key hint\'s type or box');
+  assert.deepEqual(setters('background', 'background-color', 'text-transform', 'font-variant-caps', 'animation', 'transition', 'transform'), [], 'the key hint has a ground, a case or a motion');
+  assert.ok(!rules.some((r) => KBD.test(r.selector) && /!important/.test(r.body)), 'the key hint has an !important');
+  assert.ok(!rules.some((r) => KBD.test(r.selector) && /#[0-9a-f]{3,8}\b|rgb\(|hsl\(|oklch\(|color-mix\(|gilt/i.test(r.body)), 'the key hint names a raw colour, a mix, or gilt');
+  assert.equal(declared(ruleFor(IN_TIP), 'color'), 'inherit', 'inside a tooltip the key hint does not take the tooltip\'s ink');
+  assert.equal(declared(ruleFor(IN_TIP), 'border-color'), 'currentColor', 'inside a tooltip the key hint\'s line is not the ink at full strength');
+  assert.equal(declared(ruleFor(IN_TIP), 'margin-inline-start'), 'var(--sp-2)');
+  // Order: the tooltip's rule is heavier by a class, and after the base; the no-keys block is one, and after the base.
+  assert.ok(at('.ekd-kbd') < at(IN_TIP), 'the tooltip\'s rule for the key hint comes before the base');
+  const holders = everything.filter((b) => b.inner && b.prelude === NO_KEYS && b.inner.some((r) => selectors(r.prelude).includes('.ekd-kbd')));
+  assert.equal(holders.length, 1, `the key hint is in ${holders.length} blocks of ${NO_KEYS}, not one`);
+  assert.equal(declared(ruleFor('.ekd-kbd', holders[0].inner), 'display'), 'none', 'a touch screen with no hover is shown the key hint');
+  assert.ok(at('.ekd-kbd') < placeOf(NO_KEYS, '.ekd-kbd'), 'the no-keys block comes before the base, which wins');
+  assert.ok(!everything.some((b) => b.inner && b.prelude !== NO_KEYS && b.inner.some((r) => selectors(r.prelude).some((s) => KBD.test(s)))), 'another at-rule styles the key hint');
+  // The entry ships on its own, and the aggregate and the tooltip's stylesheet do not need it.
+  assert.ok(readFileSync(new URL('../dist/styles/kbd.css', import.meta.url), 'utf8').includes('.ekd-kbd {'), 'kbd.css does not carry the key hint');
+  assert.ok(!readFileSync(new URL('../dist/styles/tooltip.css', import.meta.url), 'utf8').includes('.ekd-kbd {'), 'the tooltip\'s stylesheet draws the base key hint');
+  // In jsdom, on the markup the package draws: the chip is a flex box; in a tooltip it is the same box.
+  const win = new JSDOM(`<style>${css}</style><kbd id="k" class="ekd-kbd">⌘B</kbd><span class="ekd-tooltip" data-open><button>B</button><span class="ekd-tooltip-content">Bold<kbd id="t" class="ekd-kbd">⌘B</kbd></span></span>`).window;
+  assert.equal(win.getComputedStyle(win.document.getElementById('k')).getPropertyValue('color'), 'var(--fg-2)');
+  assert.equal(win.getComputedStyle(win.document.getElementById('t')).getPropertyValue('color'), 'var(--bg-surface)', 'inside a tooltip the key hint is not in the tooltip\'s text colour');
 });
 
 // The two entries with no component. What can be held here is the contract:

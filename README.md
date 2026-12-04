@@ -85,11 +85,11 @@ packages are being installed, and fatal when this one is.
 | `@ekdotico/domico/styles/appearance.css` | The appearance controls alone: the two switchers, the header row, and the menu |
 | `@ekdotico/domico/styles/primitives.css` | The layout primitives alone — Container, Stack, and Cluster |
 | `@ekdotico/domico/styles/frame.css` | The wide-screen frame: above 1920px the body is capped and centred on a slightly darker ground. Not in `styles.css`; taken by importing it |
-| `@ekdotico/domico/styles/badge.css` | One entry per component. The rest are `callout.css`, `figure.css`, `keyvalue.css`, `logo.css`, `section-rule.css`, `stat.css`, `table.css`, `margin-note.css`, `tabs.css`, `access-gate.css`, `nav-drawer.css`, `nav-shortcuts.css`, `on-this-page.css`, `doc-meta.css`, `opening-sequence.css`, `button.css`, `form.css`, `dialog.css`, `tooltip.css`, `page-heading.css`, `toolbar.css`, `menu.css`, `option-list.css`, `sync-status.css`, `avatar.css`, `editor.css`, and `code.css` |
+| `@ekdotico/domico/styles/badge.css` | One entry per component. The rest are `callout.css`, `figure.css`, `keyvalue.css`, `logo.css`, `section-rule.css`, `stat.css`, `table.css`, `margin-note.css`, `tabs.css`, `access-gate.css`, `nav-drawer.css`, `nav-shortcuts.css`, `on-this-page.css`, `doc-meta.css`, `opening-sequence.css`, `button.css`, `form.css`, `dialog.css`, `tooltip.css`, `kbd.css`, `page-heading.css`, `toolbar.css`, `menu.css`, `option-list.css`, `sync-status.css`, `avatar.css`, `editor.css`, and `code.css` |
 | `@ekdotico/domico/components` | The shared React components |
 | `@ekdotico/domico/icons` | The icon set: domico's own, built on Tabler, vendored, at the house stroke weight |
 | `@ekdotico/domico/theme` | Theme and mode switching, and the first-paint init script |
-| `@ekdotico/domico/a11y` | `useModalSurface` and `inertOutside` for a modal surface, `isShortcut` and `shortcutLabel` for a ⌘/Ctrl chord, `useNavShortcuts` and `attachNavShortcuts` for numbered navigation shortcuts, and `attachImageResize` for the handle on an image block |
+| `@ekdotico/domico/a11y` | `useModalSurface` and `inertOutside` for a modal surface, `isShortcut`, `shortcutLabel` and `shortcutAria` for a ⌘/Ctrl chord, with Shift and Alt where it has them, `useNavShortcuts` and `attachNavShortcuts` for numbered navigation shortcuts, and `attachImageResize` for the handle on an image block |
 | `@ekdotico/domico/fonts` | Font loading configuration for the three locked families |
 | `@ekdotico/domico/color` | `oklchToHex` and the rest of the package's OKLCH and sRGB maths, for a surface that cannot paint `oklch()`, such as an Open Graph image |
 | `@ekdotico/domico/mermaid` | Mermaid `themeVariables` for all eight palettes |
@@ -327,8 +327,17 @@ else.
 rest itself. `isShortcut(event, 'k')` answers to ⌘K on Apple platforms and
 Ctrl+K elsewhere — never both, so Ctrl+K is left to a macOS text field — and
 `shortcutLabel('k')` gives the same chord for the screen and for
-`aria-keyshortcuts`. All four read the document or the platform, so call them
-from an effect or an event handler, not during render.
+`aria-keyshortcuts`. A chord with Shift or Alt takes them as a third
+argument, `isShortcut(event, 's', { shift: true })` and
+`shortcutLabel('s', { shift: true })`: ⌘⇧S and Ctrl+Shift+S, and ⌘⌥M and
+Ctrl+Alt+M for `{ alt: true }`. A chord is exactly the modifiers it names, so
+⌘S is not taken for ⌘⇧S, and the other way round. `shortcutAria('s', { shift:
+true })` is the value of `aria-keyshortcuts` for both platforms at once,
+"Meta+Shift+S Control+Shift+S", read from no platform: so it is the one to
+write on a control during render, where `shortcutLabel(...).aria` would say
+one thing on a server and another on a Mac. The first four read the document
+or the platform, so call them from an effect or an event handler, not during
+render.
 
 ### Navigation shortcuts
 
@@ -403,6 +412,7 @@ the platform's, and every attribute the native element takes passes through.
 | `FormFault` | The statement of a fault, at the head of a form or anywhere else on a page | `styles/form.css` |
 | `Dialog` | A modal dialog, on the native element | `styles/dialog.css` |
 | `Tooltip` | An explanation shown on hover and on focus | `styles/tooltip.css` |
+| `Kbd` | A key hint: a shortcut as a small ruled key, for a tooltip or beside a name | `styles/kbd.css` |
 | `PageHeading` | The heading of an application page, an `h1` unless told otherwise | `styles/page-heading.css` |
 | `EditableTitle` | The page heading, edited where it stands, for the name of a document | `styles/page-heading.css` |
 | `QrCode` | A QR code as an inline SVG, dark on light in every theme | None. It needs `tokens.css` alone |
@@ -853,6 +863,40 @@ asks for reduced motion). It is drawn as ink: `--fg-1` for the ground and
 dark. The two are measured at 4.5:1 or more in all eight (12.33:1 in sepia
 dark, the least), and the box keeps its shadow.
 
+### The key hint
+
+```tsx
+import { Kbd, Tooltip, ToggleButton } from '@ekdotico/domico/components';
+import { shortcutAria } from '@ekdotico/domico/a11y';
+import '@ekdotico/domico/styles/kbd.css';
+
+<Tooltip content={<>Bold<Kbd shortcut="b" /></>}>
+  <ToggleButton label="Bold" pressed={marks.bold} aria-keyshortcuts={shortcutAria('b')} onClick={toggleBold}>
+    <BoldIcon />
+  </ToggleButton>
+</Tooltip>
+<Tooltip content={<>Strikethrough<Kbd shortcut="s" shift /></>}>…</Tooltip>
+<Kbd>Esc</Kbd>
+```
+
+`Kbd` is the `<kbd>` chip: a shortcut as a small ruled key, in the mono face at
+11px, in a box 20px high and at least as wide, with a hairline. It is the
+prototype's chip, in Domico's inks: the letters are `--fg-2` and the line
+`--rule-control`, which measure 4.5:1 and 3:1 against every surface it stands on
+in all eight palettes. Inside a tooltip it takes the tooltip's own ink for its
+letters and its line, so it is the pair the tooltip already holds. Leave out the
+space between the name and the chip in a tooltip: the chip is 8px from it.
+
+`shortcut` is the key of a ⌘ or Ctrl chord and `shift` and `alt` add the
+modifiers; the platform's names are drawn (⌘⇧S or Ctrl+Shift+S). The platform
+is read in the browser, so the server draws no key and the markup agrees on
+hydration; the chip appears with the first browser render. A chip with
+children (`<Kbd>Esc</Kbd>`) reads no platform and is drawn at once. It is
+`aria-hidden`: it is a picture of the keys, and a screen reader hears the
+shortcut from `aria-keyshortcuts` on the control it belongs to, which is why
+`shortcutAria` is written for it. A touch screen with no hover has no keys,
+and the chip is not drawn there.
+
 ### Which ink on which surface
 
 A dialog sits on `--bg-raised`, and three inks used as text
@@ -1300,13 +1344,13 @@ All of them are in `styles.css` and `styles/components.css` already.
 
 ```tsx
 <Toolbar label="Formatting" floating>
-  <Tooltip content={`Bold, ${shortcutLabel('b').label}`}>
-    <ToggleButton label="Bold" pressed={marks.bold} onClick={toggleBold}>
+  <Tooltip content={<>Bold<Kbd shortcut="b" /></>}>
+    <ToggleButton label="Bold" pressed={marks.bold} aria-keyshortcuts={shortcutAria('b')} onClick={toggleBold}>
       <BoldIcon />
     </ToggleButton>
   </Tooltip>
-  <Tooltip content={`Link, ${shortcutLabel('k').label}`}>
-    <ToggleButton label="Link" pressed={marks.link} onClick={editLink}>
+  <Tooltip content={<>Link<Kbd shortcut="k" /></>}>
+    <ToggleButton label="Link" pressed={marks.link} aria-keyshortcuts={shortcutAria('k')} onClick={editLink}>
       <LinkIcon />
     </ToggleButton>
   </Tooltip>

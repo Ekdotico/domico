@@ -24,8 +24,8 @@ import { useBeforePaint } from './viewport.js';
  *     <Button variant="quiet">History</Button>
  *   </Tooltip>
  *
- *   <Tooltip content={<>Bold <Kbd keys={['mod', 'B']} /></>} avoid={['[data-topbar]']}>
- *     <ToggleButton label="Bold" aria-keyshortcuts={shortcutKeys(['mod', 'B'])} … />
+ *   <Tooltip content={<>Bold<Kbd shortcut="b" /></>} avoid={['[data-topbar]']}>
+ *     <ToggleButton label="Bold" aria-keyshortcuts={shortcutAria('b')} … />
  *   </Tooltip>
  *
  * WCAG 2.2 SC 1.4.13 asks three things of content that appears on hover or

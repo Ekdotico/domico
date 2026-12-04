@@ -14,13 +14,13 @@ import {
  * stop, and the control that row is mostly made of.
  *
  *   <Toolbar label="Formatting" floating>
- *     <Tooltip content={`Bold, ${shortcutLabel('b').label}`}>
- *       <ToggleButton label="Bold" pressed={marks.bold} onClick={toggleBold}>
+ *     <Tooltip content={<>Bold<Kbd shortcut="b" /></>}>
+ *       <ToggleButton label="Bold" pressed={marks.bold} aria-keyshortcuts={shortcutAria('b')} onClick={toggleBold}>
  *         <BoldIcon />
  *       </ToggleButton>
  *     </Tooltip>
- *     <Tooltip content={`Italic, ${shortcutLabel('i').label}`}>
- *       <ToggleButton label="Italic" pressed={marks.italic} onClick={toggleItalic}>
+ *     <Tooltip content={<>Italic<Kbd shortcut="i" /></>}>
+ *       <ToggleButton label="Italic" pressed={marks.italic} aria-keyshortcuts={shortcutAria('i')} onClick={toggleItalic}>
  *         <ItalicIcon />
  *       </ToggleButton>
  *     </Tooltip>

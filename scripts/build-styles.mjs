@@ -34,6 +34,7 @@
  *   styles/form.css           the fields, the select, the choices and the form fault together
  *   styles/dialog.css
  *   styles/tooltip.css
+ *   styles/kbd.css            the key hint
  *   styles/page-heading.css
  *   styles/toolbar.css        the toolbar and the toggle button
  *   styles/menu.css           the list a menu button opens
@@ -221,6 +222,7 @@ const COMPONENTS = [
   ['form', ['Form fields', 'Choices', 'Form fault'], 'the form controls and the form fault'],
   ['dialog', ['Dialog'], 'the dialog'],
   ['tooltip', ['Tooltip'], 'the tooltip'],
+  ['kbd', ['Key hint'], 'the key hint'],
   ['page-heading', ['Page heading'], 'the page heading'],
   ['toolbar', ['Toolbar'], 'the toolbar and the toggle button'],
   ['menu', ['Menu button'], 'the menu of a menu button'],

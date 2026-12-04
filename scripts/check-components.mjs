@@ -6280,7 +6280,8 @@ await it('check:discipline refuses an application that overrides a class the pac
       [':global(.ekd-editor) td { padding: 0; }\n', 'declares on .ekd-editor'],
       ['.page :global(.ekd-table-caption) { margin: 0; }\n', 'declares on .ekd-table-caption'],
       ['@media (min-width: 1px) { .waitlist .ekd-button { margin: 0; } }\n', 'declares on .ekd-button inside a media query'],
-      ['.a, .ekd-button { margin: 0; }\n', 'declares on .ekd-button in a list'],
+      ['.a, .ekd-button { margin: 0; }\n', 'declares on .ekd-button last in a list'],
+      ['.ekd-button, .a { margin: 0; }\n', 'declares on .ekd-button first in a list'],
     ]) {
       sheet('breach.module.css', css);
       result = run('check-discipline.mjs');

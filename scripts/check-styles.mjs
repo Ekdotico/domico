@@ -306,7 +306,9 @@ const SHEETS = CONSUMER
     // it), and as nothing else: a second one in the package is a finding as an
     // application's is, and an application's own `.smallcaps` is one too.
     const caps = 'small-caps|all-small-caps|petite-caps|all-petite-caps|unicase|titling-caps';
-    for (const m of decl.matchAll(new RegExp(`font-variant(?:-caps)?:\\s*[^;}]*\\b(${caps})\\b`, 'g'))) {
+    // Each value is read whole (`all-small-caps` is its own value and not `small-caps` after a hyphen), so that the
+    // list above is what is refused and dropping a value from it is a gap that a guard sees.
+    for (const m of decl.matchAll(new RegExp(`font-variant(?:-caps)?:\\s*[^;}]*(?<![\\w-])(${caps})(?![\\w-])`, 'g'))) {
       const line = decl.slice(0, m.index).split('\n').length;
       const rule = decl.slice(0, m.index).split(/[{}]/).slice(-2)[0].trim();
       if (parse && rule === '.smallcaps') continue;

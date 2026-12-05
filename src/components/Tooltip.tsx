@@ -165,6 +165,18 @@ export function placeTooltip({
   return { x, y, placement: side };
 }
 
+/**
+ * The nearest ancestor that is drawn in the top layer, an open popover or a modal dialog, or null. An engine that
+ * does not know one of the two pseudo-classes throws on the selector, and has no top layer to speak of.
+ */
+function topLayerOf(element: Element): Element | null {
+  try {
+    return element.closest(':popover-open, dialog:modal');
+  } catch {
+    return null;
+  }
+}
+
 export function Tooltip({
   content,
   children,
@@ -272,24 +284,35 @@ export function Tooltip({
     // frame; it ends only once the trigger has left the window, or the container that scrolled, where it can no
     // longer be pointed at (SC 1.4.13, persistent).
     let frame = 0;
+    // Everything that scrolled since the last frame, not only the last: a container and the window can scroll
+    // together, and the trigger may be clipped by the one whose event came first.
+    const scrolled = new Set<EventTarget | null>();
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && contentRef.current?.contains(event.target)) return;
       if (held.current.hover && !held.current.focus && !held.current.pinned) {
         close();
         return;
       }
-      const scrolled = event.target;
+      scrolled.add(event.target);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const wrapper = wrapperRef.current;
+        const targets = [...scrolled];
+        scrolled.clear();
         if (!wrapper) return;
         const r = wrapper.getBoundingClientRect();
         const root = wrapper.ownerDocument.documentElement;
         const view = wrapper.ownerDocument.defaultView;
         let gone = r.bottom < 0 || r.top > (view?.innerHeight ?? root.clientHeight) || r.right < 0 || r.left > root.clientWidth;
+        // A trigger in a popover or a modal dialog is drawn in the top layer, which no scroller clips: a scroller
+        // that holds the popover in the page, and not the trigger inside it, is not one that hides it.
+        const layer = topLayerOf(wrapper);
         // A container the trigger is in has scrolled it out of its own box: it is clipped there and cannot be pointed at.
-        if (!gone && scrolled instanceof Element && scrolled !== root && scrolled.contains(wrapper)) {
-          const s = scrolled.getBoundingClientRect();
+        for (const target of targets) {
+          if (gone) break;
+          if (!(target instanceof Element) || target === root || !target.contains(wrapper)) continue;
+          if (layer && target !== layer && target.contains(layer)) continue;
+          const s = target.getBoundingClientRect();
           gone = r.bottom <= s.top || r.top >= s.bottom || r.right <= s.left || r.left >= s.right;
         }
         if (gone) close();

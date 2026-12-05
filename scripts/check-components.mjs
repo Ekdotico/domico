@@ -59,7 +59,7 @@ const { createRoot } = await import('react-dom/client');
 const act = React.act ?? (await import('react-dom/test-utils')).act;
 const h = React.createElement;
 
-const { inertOutside, useModalSurface, isShortcut, shortcutLabel, shortcutAria, attachNavShortcuts, useNavShortcuts } = await import('../dist/src/a11y/index.js');
+const { inertOutside, useModalSurface, isShortcut, shortcutLabel, shortcutAria, useShortcutAria, attachNavShortcuts, useNavShortcuts } = await import('../dist/src/a11y/index.js');
 const {
   Callout, Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, Tabs, Tab, SkipLink, StickyTableHead,
   AccessGate, GateSubmitButton, NavDrawer, OnThisPage, InPageLinkDirection, OpeningSequence, DocMeta,
@@ -245,6 +245,35 @@ await it('Kbd draws a key in the browser and none on the server, hidden from a s
     assert.equal(chip?.textContent, text, `the key is not ${text} on ${platform}`);
     assert.equal(chip.getAttribute('aria-hidden'), 'true', 'the key is read out by a screen reader');
     assert.equal(chip.className, 'ekd-kbd');
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+await it('useShortcutAria writes both platforms on the server and the platform\'s own once in the browser, with no mismatch', async () => {
+  const server = await import('react-dom/server');
+  const { hydrateRoot } = await import('react-dom/client');
+  const Control = (props) => h('button', { 'aria-keyshortcuts': useShortcutAria(props.key_, props.mods) }, 'Bold');
+  const serverHtml = server.renderToString(h(Control, { key_: 'b' }));
+  assert.match(serverHtml, /aria-keyshortcuts="Meta\+B Control\+B"/, 'the server did not write both platforms');
+  for (const [platform, expected, key_, mods] of [
+    ['MacIntel', 'Meta+B', 'b'],
+    ['Win32', 'Control+B', 'b'],
+    ['Linux x86_64', 'Control+Shift+S', 's', { shift: true }],
+    ['MacIntel', 'Meta+Alt+M', 'm', { alt: true }],
+  ]) {
+    setPlatform(platform);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = server.renderToString(h(Control, { key_, mods }));
+    const errors = [];
+    const error = console.error;
+    console.error = (...args) => errors.push(args.join(' '));
+    let root;
+    await act(async () => { root = hydrateRoot(container, h(Control, { key_, mods })); });
+    console.error = error;
+    assert.deepEqual(errors, [], `hydrating the shortcut on ${platform} reported a mismatch`);
+    assert.equal(container.querySelector('button').getAttribute('aria-keyshortcuts'), expected, `the shortcut is not ${expected} on ${platform}`);
     await act(async () => root.unmount());
     container.remove();
   }
@@ -2258,8 +2287,19 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     return h(Tooltip, { id: 'tip-plain', content: 'Bold' },
       h('button', { id: 'plain', 'aria-pressed': pressed, onClick: () => setPressed(!pressed) }, 'B'));
   }
+  // The scroller is 250 to 450 across and 60 to 360 down. A top layer stands between it and the second trigger (`layer`),
+  // which jsdom cannot draw: `closest` is told where it is while `layered` says so. The text trigger is the one a press pins.
+  let innerX = 0;
+  let textOffset = 0;
+  let layered = false;
+  const closest = window.Element.prototype.closest;
+  window.Element.prototype.closest = function patchedClosest(selector) {
+    if (layered && /:popover-open/.test(selector) && this.querySelector?.('#inner-btn')) return document.getElementById('layer');
+    return closest.call(this, selector);
+  };
   const view = await mount(h('div', null, h(Tooltip, { id: 'tip', content: 'Bold' }, h('button', { id: 'bold' }, 'B')), h(Disclosure), h(Plain),
-    h('div', { id: 'inner' }, h(Tooltip, { id: 'tip-inner', content: 'Inner' }, h('button', { id: 'inner-btn' }, 'I')))));
+    h(Tooltip, { id: 'tip-text', content: 'Why' }, 'Not recorded'),
+    h('div', { id: 'inner' }, h('div', { id: 'layer' }, h(Tooltip, { id: 'tip-inner', content: 'Inner' }, h('button', { id: 'inner-btn' }, 'I'))))));
   const scroller = document.createElement('div');
   document.body.appendChild(scroller);
   try {
@@ -2267,7 +2307,11 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     const wrapperOf = (id) => $(id).closest('.ekd-tooltip');
     window.Element.prototype.getBoundingClientRect = function fake() {
       if (this.id === 'inner') return rect(250, 60, 200, 300);
-      if (this.classList?.contains('ekd-tooltip')) return this.querySelector('#inner-btn') ? rect(300, 100 + innerOffset, 40, 40) : rect(300, 80 + offset, 40, 40);
+      if (this.classList?.contains('ekd-tooltip')) {
+        if (this.querySelector('#inner-btn')) return rect(300 + innerX, 100 + innerOffset, 40, 40);
+        if (this.querySelector('.ekd-tooltip-trigger')) return rect(300, 500 + textOffset, 80, 20);
+        return rect(300, 80 + offset, 40, 40);
+      }
       if (this.classList?.contains('ekd-tooltip-content')) return rect(0, 0, 60, 30);
       return rect(0, 0, 0, 0);
     };
@@ -2357,6 +2401,82 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     innerOffset = 0;
     await act(async () => $('inner-btn').blur());
 
+    // A trigger that is half out of its container is still half there to be pointed at, and keeps its tip (T6): down
+    // the block axis, and across the inline one (T5, the sideways scroller of a toolbar on a narrow window). Wholly
+    // out, on either axis, it goes.
+    await act(async () => $('inner-btn').focus());
+    innerOffset = -60; // 40 to 80 down, against a scroller that starts at 60
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(isOpen('inner-btn'), 'a trigger half out of its container at the top lost its tooltip');
+    innerOffset = 0;
+    innerX = 130; // 430 to 470 across, against a scroller that ends at 450
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(isOpen('inner-btn'), 'a trigger half out of its container at the end lost its tooltip');
+    innerX = 200; // 500 to 540: wholly out across, and wholly in down
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(!isOpen('inner-btn'), 'a trigger a container had scrolled out sideways kept its tooltip');
+    innerX = -200; // 100 to 140: wholly out at the start
+    await act(async () => $('inner-btn').blur());
+    await act(async () => $('inner-btn').focus());
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(!isOpen('inner-btn'), 'a trigger a container had scrolled out at the start kept its tooltip');
+    innerX = 0;
+    await act(async () => $('inner-btn').blur());
+
+    // A scroller and the window scroll in one frame: the trigger is clipped by the scroller, and the window's scroll,
+    // which came last, does not hide that.
+    await act(async () => $('inner-btn').focus());
+    innerOffset = 300;
+    await act(async () => {
+      $('inner').dispatchEvent(new window.Event('scroll'));
+      window.dispatchEvent(new window.Event('scroll'));
+    });
+    await frame();
+    assert.ok(!isOpen('inner-btn'), 'the last scroll of a frame hid the one before it, and a clipped trigger kept its tooltip');
+    innerOffset = 0;
+    await act(async () => $('inner-btn').blur());
+
+    // A trigger in a popover or a modal dialog is in the top layer, which a scroller that holds the popover in the page
+    // does not clip: out of the scroller's box it is still in view, and keeps its tip. A scroller inside the layer
+    // does clip it.
+    layered = true;
+    await act(async () => $('inner-btn').focus());
+    innerOffset = 300;
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(isOpen('inner-btn'), 'a trigger in the top layer lost its tip to a scroller that does not clip it');
+    await act(async () => $('layer').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(!isOpen('inner-btn'), 'the layer\'s own scroll, which clips what is inside it, did not hide a trigger out of its box');
+    // (The layer's box is jsdom's empty one, so the trigger is out of it: the case is the scroller inside the layer.)
+    layered = false;
+    innerOffset = 0;
+    await act(async () => $('inner-btn').blur());
+
+    // A text trigger pinned by a press, with the pointer on it: a scroll does not end what the reader asked to keep (T2),
+    // and the tip is placed again beside the trigger.
+    const text = view.container.querySelector('.ekd-tooltip-trigger');
+    const textWrapper = text.closest('.ekd-tooltip');
+    await act(async () => text.click());
+    assert.ok(textWrapper.hasAttribute('data-open'), 'a press did not pin the text trigger\'s tooltip');
+    await pointerOn(textWrapper, 'pointerover');
+    await clock.tick(350);
+    textOffset = 40;
+    await act(async () => window.dispatchEvent(new window.Event('scroll')));
+    assert.ok(textWrapper.hasAttribute('data-open'), 'a scroll closed a pinned tooltip with the pointer on it');
+    await frame();
+    assert.ok(textWrapper.hasAttribute('data-open'));
+    assert.equal(textWrapper.querySelector('.ekd-tooltip-content').style.top, '566px', 'a pinned tooltip was not placed again after a scroll');
+    await pointerOn(textWrapper, 'pointerout');
+    await clock.tick(120);
+    await act(async () => text.click());
+    assert.ok(!textWrapper.hasAttribute('data-open'));
+    textOffset = 0;
+
     // A trigger that opens something (aria-expanded becomes true) puts its tip away, so it does not stand over it.
     await act(async () => $('menu').focus());
     assert.ok(isOpen('menu'), 'keyboard focus did not show the second tooltip');
@@ -2385,6 +2505,7 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     globalThis.cancelAnimationFrame = caf;
     window.Element.prototype.getBoundingClientRect = getRect;
     window.Element.prototype.matches = matches;
+    window.Element.prototype.closest = closest;
     clock.restore();
     await view.unmount();
   }
@@ -4130,11 +4251,16 @@ await it('OptionList announces its count once it has settled, and not at every k
 });
 
 await it('OptionList announces that it has closed, in the region that outlives it, and only where its opening was announced', async () => {
-  const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  // The waits are the case's own clock and not the wall's, so a loaded machine cannot miss one (this case once failed
+  // one run in ten on windows of 20 and 40ms). The count settles after 500ms and the closing after 150, both timers the
+  // clock holds, and a wait stands for the stretch of that sequence it stood for at 60: 120 is "the count has settled"
+  // and 250 is "everything that is due has been said". The short ones, 20 and 40, are inside every timer.
+  const clock = fakeClock();
+  const wait = (ms) => clock.tick(ms === 120 ? 520 : ms === 250 ? 700 : ms);
   const list = (extra) => h(OptionList, {
     id: 'slash', label: 'Blocks', open: true, options: COMMANDS.slice(0, 3), activeId: 'text',
     onActiveChange() {}, onSelect() {}, onDismiss() {}, anchor: { x: 0, y: 0, width: 1, height: 20 },
-    empty: 'No block matches.', status: '3 blocks. Text first.', announceAfterMs: 60, ...extra,
+    empty: 'No block matches.', status: '3 blocks. Text first.', announceAfterMs: 500, ...extra,
   });
   // Mounted closed: there is a region, and it is told nothing.
   const view = await mount(list({ open: false }));
@@ -4266,6 +4392,7 @@ await it('OptionList announces that it has closed, in the region that outlives i
   assert.deepEqual(said, [], 'a closing was announced that the application gave no words for');
   assert.equal(live.textContent, '', 'the count of a closed list stayed in the region');
   observer.disconnect();
+  clock.restore();
   await view.unmount();
 });
 

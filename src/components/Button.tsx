@@ -66,7 +66,14 @@ const useFormStatus: () => FormStatus =
   (ReactDOM as unknown as { useFormStatus?: () => FormStatus }).useFormStatus ??
   (() => ({ pending: false }));
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'destructive';
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'destructive' | 'destructive-filled';
+
+/**
+ * `small` is the 32px button (44px where the pointer is coarse or the window is under 760px wide): 13px type, 12px
+ * inline padding and a 16px icon, for a row of controls that stands beside text, such as a code block's header.
+ * `medium`, the default, is the 40px button with a 18px icon.
+ */
+export type ButtonSize = 'medium' | 'small';
 
 /**
  * The edge of a row a quiet button leads or ends: its text then stands on the
@@ -86,6 +93,14 @@ type PendingButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-di
   pending?: boolean;
 };
 
+/** What `Button` adds to the behaviour: the icon drawn before each label, and the width kept while pending. */
+type HeldWidth = {
+  /** The icon, drawn before the label and before the pending label, so the pair stays whole. */
+  lead?: ReactNode;
+  /** Both labels share one cell, so the button is as wide as the longer and does not move when it changes. */
+  holdWidth?: boolean;
+};
+
 /**
  * The behaviour without the skin. Internal: `Button` and `GateSubmitButton`
  * are this with a class each, so the pending state is written once.
@@ -96,10 +111,35 @@ export function PendingButton({
   pending: pendingOverride,
   onClick,
   children,
+  lead,
+  holdWidth,
   ...button
-}: PendingButtonProps) {
+}: PendingButtonProps & HeldWidth) {
   const status = useFormStatus();
   const pending = pendingOverride ?? (type === 'submit' && status.pending);
+  // Both labels are drawn, one cell on top of the other. The one not shown is `visibility: hidden`, which takes it
+  // out of the accessibility tree as well as out of sight, so the name is read once and the live region says the
+  // change once.
+  const body =
+    holdWidth && pendingLabel != null ? (
+      <span className="ekd-button-labels">
+        <span className="ekd-button-label" data-hidden={pending ? '' : undefined}>
+          {lead}
+          {children}
+        </span>
+        <span className="ekd-button-label" data-pending-label="" data-hidden={pending ? undefined : ''}>
+          {lead}
+          {pendingLabel}
+        </span>
+      </span>
+    ) : pending && pendingLabel != null ? (
+      pendingLabel
+    ) : (
+      <>
+        {lead}
+        {children}
+      </>
+    );
   return (
     <button
       // Before the spread, so an `aria-live` the application sets is kept.
@@ -116,7 +156,7 @@ export function PendingButton({
         onClick?.(event);
       }}
     >
-      {pending && pendingLabel != null ? pendingLabel : children}
+      {body}
     </button>
   );
 }
@@ -125,18 +165,11 @@ export function PendingButton({
 export type ButtonIcon = ComponentType<IconProps>;
 
 /**
- * The icon drawn before a label: 16px, decorative (the label names the
- * control), with the button's own gap between them.
+ * The icon drawn before a label: 18px on the medium button and 16px on the small one (the prototype's), decorative
+ * (the label names the control), with the button's own gap between them.
  */
-function withIcon(Icon: ButtonIcon | undefined, children: ReactNode): ReactNode {
-  return Icon ? (
-    <>
-      <Icon />
-      {children}
-    </>
-  ) : (
-    children
-  );
+function iconFor(Icon: ButtonIcon | undefined, size: ButtonSize): ReactNode {
+  return Icon ? <Icon size={size === 'small' ? 16 : 18} /> : null;
 }
 
 /**
@@ -183,13 +216,14 @@ function named(iconOnly: boolean, label: string | undefined, control: ReactEleme
 
 export function Button({
   variant = 'secondary',
+  size = 'medium',
   edge,
   className,
   icon,
   label,
   children,
   ...button
-}: Omit<PendingButtonProps, 'children'> & ButtonShape & ButtonContent) {
+}: Omit<PendingButtonProps, 'children'> & ButtonShape & ButtonContent & { size?: ButtonSize }) {
   const iconOnly = icon != null && children == null;
   return named(
     iconOnly,
@@ -199,10 +233,15 @@ export function Button({
       aria-label={iconOnly ? label : button['aria-label']}
       className={['ekd-button', className].filter(Boolean).join(' ')}
       data-variant={variant}
+      data-size={size === 'small' ? 'small' : undefined}
       data-edge={variant === 'quiet' ? edge : undefined}
       data-icon-only={iconOnly ? '' : undefined}
+      // A quiet button whose icon and pending label stand as one centred pair has the same padding on both sides.
+      data-leading-icon={icon != null && !iconOnly && !(variant === 'quiet' && button.pendingLabel != null) ? '' : undefined}
+      lead={iconFor(icon, size)}
+      holdWidth
     >
-      {withIcon(icon, children)}
+      {children}
     </PendingButton>,
   );
 }
@@ -235,6 +274,7 @@ export function Button({
  */
 export function ButtonLink({
   variant = 'secondary',
+  size = 'medium',
   edge,
   className,
   icon,
@@ -243,6 +283,7 @@ export function ButtonLink({
   ...link
 }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children'> & {
   href: string;
+  size?: ButtonSize;
 } & ButtonShape &
   ButtonContent) {
   const iconOnly = icon != null && children == null;
@@ -254,10 +295,13 @@ export function ButtonLink({
       aria-label={iconOnly ? label : link['aria-label']}
       className={['ekd-button', className].filter(Boolean).join(' ')}
       data-variant={variant}
+      data-size={size === 'small' ? 'small' : undefined}
       data-edge={variant === 'quiet' ? edge : undefined}
       data-icon-only={iconOnly ? '' : undefined}
+      data-leading-icon={icon != null && !iconOnly ? '' : undefined}
     >
-      {withIcon(icon, children)}
+      {iconFor(icon, size)}
+      {children}
     </a>,
   );
 }

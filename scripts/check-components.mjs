@@ -1085,16 +1085,62 @@ await it('Button', async () => {
   assert.equal(button.getAttribute('aria-disabled'), 'true');
   assert.equal(button.getAttribute('aria-busy'), 'true');
   assert.equal(button.getAttribute('aria-live'), 'polite');
-  assert.equal(button.textContent, 'Signing in…');
+  // Both labels are in the button, one cell on top of the other, so its width does not change; the one not shown is
+  // marked `data-hidden`, which the stylesheet makes `visibility: hidden` and so out of the accessibility tree.
+  const shown = () => [...button.querySelectorAll('.ekd-button-label:not([data-hidden])')].map((node) => node.textContent);
+  const hidden = () => [...button.querySelectorAll('.ekd-button-label[data-hidden]')].map((node) => node.textContent);
+  assert.deepEqual(shown(), ['Signing in…'], 'the pending label is not the one shown while in flight');
+  assert.deepEqual(hidden(), ['Sign in'], 'the label at rest is not held, hidden, while in flight');
+  assert.equal(button.querySelectorAll('.ekd-button-labels').length, 1, 'the two labels do not share one cell');
   const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
   await act(async () => button.dispatchEvent(click));
   assert.ok(click.defaultPrevented, 'a press in flight was not refused');
   assert.equal(pressed, 1, 'a press in flight reached the handler');
+  // Back at rest the two swap, and the button keeps its own width by keeping both in the DOM.
+  await view.rerender(h(Button, { variant: 'primary', type: 'submit', pending: false, pendingLabel: 'Signing in…' }, 'Sign in'));
+  assert.deepEqual(shown(), ['Sign in']);
+  assert.deepEqual(hidden(), ['Signing in…']);
+  assert.ok(!button.hasAttribute('aria-busy') && !button.hasAttribute('aria-disabled'));
+
+  // With an icon, the icon stands in both labels, so the pair stays whole whichever shows; a quiet button whose icon
+  // and pending label stand as one pair takes the same padding on both sides, as the prototype's does.
+  await view.rerender(h(Button, { variant: 'quiet', icon: icons.SearchIcon, pending: true, pendingLabel: 'Searching…' }, 'Search'));
+  assert.equal(button.querySelectorAll('.ekd-button-label > svg').length, 2, 'the icon is not in both labels');
+  assert.ok(!button.hasAttribute('data-leading-icon'), 'a quiet icon-and-pending pair takes the leading-icon nudge');
+  await view.rerender(h(Button, { variant: 'secondary', icon: icons.SearchIcon, pending: true, pendingLabel: 'Searching…' }, 'Search'));
+  assert.ok(button.hasAttribute('data-leading-icon'));
 
   // In flight with no label of its own: the label stays.
   await view.rerender(h(Button, { pending: true }, 'Save'));
   assert.equal(button.textContent, 'Save');
+  assert.equal(button.querySelectorAll('.ekd-button-labels').length, 0, 'a button with no pending label stacks two');
   await view.unmount();
+});
+
+await it('Button: size, the icon at its size, and the filled danger variant', async () => {
+  const view = await mount(h(Button, { size: 'small', icon: icons.SearchIcon, variant: 'quiet', edge: 'start' }, 'Find'));
+  const button = view.container.querySelector('button');
+  assert.equal(button.getAttribute('data-size'), 'small');
+  assert.equal(button.getAttribute('data-leading-icon'), '');
+  assert.equal(button.querySelector('svg').getAttribute('width'), '16', 'the small button\'s icon is not 16px');
+  await view.rerender(h(Button, { icon: icons.SearchIcon }, 'Find'));
+  assert.ok(!button.hasAttribute('data-size'), 'the medium button writes a size');
+  assert.equal(button.querySelector('svg').getAttribute('width'), '18', 'the medium button\'s icon is not 18px');
+  await view.rerender(h(Button, { icon: icons.SearchIcon, label: 'Find', size: 'small' }));
+  // The tooltip wraps an icon-only button, so the button is a new element.
+  const only = view.container.querySelector('button');
+  assert.equal(only.getAttribute('data-icon-only'), '');
+  assert.ok(!only.hasAttribute('data-leading-icon'), 'an icon-only button takes the nudge of a leading icon');
+  assert.equal(only.querySelector('svg').getAttribute('width'), '16');
+  await view.rerender(h(Button, { variant: 'destructive-filled' }, 'Delete account'));
+  assert.equal(view.container.querySelector('button').getAttribute('data-variant'), 'destructive-filled');
+  await view.unmount();
+  const link = await mount(h(ButtonLink, { href: '/x', size: 'small', variant: 'destructive-filled', icon: icons.SearchIcon }, 'Go'));
+  const a = link.container.querySelector('a');
+  assert.equal(a.getAttribute('data-size'), 'small');
+  assert.equal(a.getAttribute('data-variant'), 'destructive-filled');
+  assert.equal(a.querySelector('svg').getAttribute('width'), '16');
+  await link.unmount();
 });
 
 await it('ButtonLink', async () => {
@@ -1131,15 +1177,15 @@ await it('the icon set exports its 83 names', () => {
   }
 });
 
-await it('Button and ButtonLink draw a leading icon, decorative, at 16px', async () => {
+await it('Button and ButtonLink draw a leading icon, decorative, at 18px', async () => {
   const view = await mount(
     h('div', null, h(Button, { icon: SearchIcon }, 'Search'), h(ButtonLink, { href: '/x', icon: SearchIcon }, 'Open')),
   );
   for (const control of view.container.querySelectorAll('.ekd-button')) {
     const svg = control.firstElementChild;
     assert.equal(svg.tagName.toLowerCase(), 'svg');
-    assert.equal(svg.getAttribute('width'), '16');
-    assert.equal(svg.getAttribute('height'), '16');
+    assert.equal(svg.getAttribute('width'), '18');
+    assert.equal(svg.getAttribute('height'), '18');
     assert.equal(svg.getAttribute('aria-hidden'), 'true');
   }
   await view.unmount();
@@ -4976,16 +5022,39 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(val(base, 'line-height'), 'var(--lh-normal)');
   assert.equal(val(base, 'min-block-size'), 'var(--sp-8)', 'the button is not 40px high');
   assert.equal(val(base, 'gap'), '6px', 'the button has not a 6px gap');
-  for (const property of ['font-size', 'font-weight', 'letter-spacing', 'line-height', 'gap']) only(BUTTON, property, ['.ekd-button'], `the button's ${property}`);
+  for (const property of ['weight', 'letter-spacing', 'line-height', 'gap']) only(BUTTON, property === 'weight' ? 'font-weight' : property, ['.ekd-button'], `the button's ${property}`);
+  // The small button is the one other size of type, and says so in a rule of its own: 13px, `--fs-sm`.
+  const SMALL = '.ekd-button[data-size="small"]';
+  const SMALL_ICON = '.ekd-button[data-size="small"][data-icon-only]';
+  only(BUTTON, 'font-size', ['.ekd-button', SMALL], 'the button\'s font-size');
+  assert.equal(val(ruleFor(SMALL), 'font-size'), 'var(--fs-sm)', 'the small button is not 13px');
+  assert.equal(val(ruleFor(SMALL), 'min-block-size'), 'var(--sp-7)', 'the small button is not 32px high');
+  assert.equal(val(ruleFor(SMALL), 'padding-inline'), 'var(--sp-3)', 'the small button\'s padding is not 12px');
+  assert.equal(val(ruleFor(SMALL_ICON), 'inline-size'), 'var(--sp-7)', 'the small icon-only square is not 32px');
+  assert.equal(val(ruleFor(SMALL_ICON), 'block-size'), 'var(--sp-7)', 'the small icon-only square is not 32px');
   // The target is a height, and only the icon-only square has a width of its own; a least width, a fixed height
   // or `nowrap` on the labelled button would take away the floor a flex item has, or the room a wrapped label needs.
   const both = (selector) => [selector, `${selector} @ ${COARSE}`];
-  only(BUTTON, 'min-block-size', both('.ekd-button'), 'the button\'s target');
-  for (const property of ['block-size', 'height', 'max-block-size', 'max-height']) only(BUTTON, property, property === 'block-size' ? both(ICON) : [], `a button's ${property}`);
-  only(BUTTON, 'inline-size', both(ICON), 'the icon-only square\'s width');
+  // File order: the rule, the small one, and then the same two on touch, which come last so they win.
+  const sizes = (a, b) => [a, b, `${a} @ ${COARSE}`, `${b} @ ${COARSE}`];
+  only(BUTTON, 'min-block-size', sizes('.ekd-button', SMALL), 'the button\'s target');
+  for (const property of ['block-size', 'height', 'max-block-size', 'max-height']) only(BUTTON, property, property === 'block-size' ? sizes(ICON, SMALL_ICON) : [], `a button's ${property}`);
+  only(BUTTON, 'inline-size', sizes(ICON, SMALL_ICON), 'the icon-only square\'s width');
   none(BUTTON, ['width', 'min-inline-size', 'min-width', 'max-inline-size', 'max-width', 'white-space', 'text-wrap'], 'the button');
   only(BUTTON, 'padding', ['.ekd-button', ICON], 'the button\'s padding');
-  none(BUTTON, ['padding-block', 'padding-inline', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'], 'the button');
+  none(BUTTON, ['padding-block', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right', 'padding-block-start', 'padding-block-end', 'padding-inline-end'], 'the button');
+  // The inline padding is three things and no others: the small button's and the quiet button's 12px, and the nudge
+  // an icon before the label takes from whichever padding the button has. Written in that order, so the later wins.
+  const QUIET = '.ekd-button[data-variant="quiet"]';
+  const LEAD = '.ekd-button[data-leading-icon]';
+  const QUIET_LEAD = '.ekd-button[data-variant="quiet"][data-leading-icon]';
+  only(BUTTON, 'padding-inline', [SMALL, QUIET], 'the button\'s inline padding');
+  only(BUTTON, 'padding-inline-start', [LEAD, QUIET_LEAD], 'the button\'s start padding, the icon\'s nudge');
+  assert.equal(val(ruleFor(QUIET), 'padding-inline'), 'var(--sp-3)', 'the quiet button\'s padding is not 12px');
+  assert.equal(val(ruleFor(LEAD), 'padding-inline-start'), 'calc(var(--sp-4) - 2px * var(--scale))', 'a bordered button\'s icon is not nudged 2px in from 16px');
+  assert.equal(val(ruleFor(QUIET_LEAD), 'padding-inline-start'), 'calc(var(--sp-3) - 2px * var(--scale))', 'a quiet button\'s icon is not nudged 2px in from 12px');
+  assert.ok(at(SMALL) < at(LEAD) && at(QUIET) < at(QUIET_LEAD) && at(LEAD) < at(QUIET_LEAD), 'the padding rules are not in the order that lets the nudge win');
+  assert.ok(at(QUIET) < at(ICON) && at(SMALL) < at(ICON), 'the icon-only square\'s padding of 0 comes before a padding that would win over it');
   only(BUTTON, 'flex', ['.ekd-button > svg', ICON], 'the button\'s flex');
   none(BUTTON, ['flex-shrink', 'flex-basis', 'flex-grow'], 'the button');
   assert.equal(val(ruleFor(ICON), 'flex'), 'none', 'an icon-only button can shrink below its square in a squeezed row');
@@ -5033,15 +5102,23 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(coarseBody(ICON), 'inline-size: calc(44px * var(--scale)); block-size: calc(44px * var(--scale));', 'it does not give the icon-only square 44px');
   assert.equal(coarseBody('.ekd-option'), 'min-block-size: calc(44px * var(--scale));', 'it does not give a row 44px');
   assert.ok(!everything.some((b) => b.inner && /pointer|max-width: 759px/.test(b.prelude) && b.prelude !== COARSE && b.inner.some((r) => selectors(r.prelude).some((s) => BUTTON.test(s) || ROW.test(s)))), 'another media query sets a size of the button or a row');
-  // The edge margins are the inline padding and the border, on every variant: no variant sets its own padding.
+  // The edge margins are the inline padding and the border: the quiet button's 12px, and where an icon leads the
+  // start edge, the 2px less its padding has there. Only the quiet button has an edge.
   assert.equal(padInline, 'var(--sp-4)');
+  const quietPad = val(ruleFor(QUIET), 'padding-inline');
   for (const edge of ['start', 'end']) {
     assert.equal(
       val(ruleFor(`.ekd-button[data-variant="quiet"][data-edge="${edge}"]:not([data-icon-only])`), `margin-inline-${edge}`),
-      `calc(-1 * (${padInline} + 1px))`,
-      `the ${edge} margin is not the inline padding and the border`,
+      `calc(-1 * (${quietPad} + 1px))`,
+      `the ${edge} margin is not the quiet button's inline padding and the border`,
     );
   }
+  assert.equal(
+    val(ruleFor('.ekd-button[data-variant="quiet"][data-edge="start"][data-leading-icon]'), 'margin-inline-start'),
+    `calc(-1 * (${quietPad} - 2px * var(--scale) + 1px))`,
+    'the start margin of a button with a leading icon is not the padding it has there and the border',
+  );
+  assert.ok(at('.ekd-button[data-variant="quiet"][data-edge="start"]:not([data-icon-only])') < at('.ekd-button[data-variant="quiet"][data-edge="start"][data-leading-icon]'), 'the icon\'s margin comes before the margin it must win over');
 
   // ---- The pressed toggle ---------------------------------------------------
   const BAR = '.ekd-toggle[aria-pressed="true"]::after';
@@ -5180,7 +5257,7 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   // An icon-only button is a 40px square that neither grows nor shrinks, whatever attribute it is selected by.
   const ICONONLY = /data-icon-only/;
   assert.deepEqual(setters(ICONONLY, 'flex', 'flex-grow', 'flex-shrink', 'flex-basis'), [ICON], 'a rule that names data-icon-only sets how the icon-only button grows or shrinks');
-  for (const property of ['inline-size', 'block-size']) assert.deepEqual(setters(ICONONLY, property), both(ICON), `a rule that names data-icon-only sets the icon-only button's ${property} beside the two intended ones`);
+  for (const property of ['inline-size', 'block-size']) assert.deepEqual(setters(ICONONLY, property), sizes(ICON, SMALL_ICON), `a rule that names data-icon-only sets the icon-only button's ${property} beside the four intended ones`);
   for (const property of ['width', 'height', 'min-inline-size', 'min-block-size', 'min-width', 'min-height', 'max-inline-size', 'max-block-size', 'max-width', 'max-height', 'aspect-ratio']) assert.deepEqual(setters(ICONONLY, property), [], `a rule that names data-icon-only sets the icon-only button's ${property}`);
   assert.equal(iconStyle.getPropertyValue('flex'), '0 0 auto', 'a rule undoes `flex: none` on the icon-only button, and it grows in a row');
   // No rule redefines a colour token in the scope of a control: a ground, an ink or a line turned back to another

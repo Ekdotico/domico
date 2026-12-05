@@ -1820,35 +1820,41 @@
     border-color var(--dur-fast) var(--ease-soft);
 }
 .ekd-button:hover { background: var(--bg-surface-2); }
-/* A leading icon keeps its 16px however narrow the label's line is. */
-.ekd-button > svg { flex: none; }
-/* A Button or ButtonLink with an icon and no children: a square the size of
-   the target, 40px, holding a 16×16 glyph (the icon's own default, whatever
-   the font size). The variants, states and reduced-motion rule apply
-   unchanged, and the focus ring is the global one. The box is the target
-   (WCAG 2.5.8 asks 24px), so there is no transparent ::after reaching past
-   it, as there was while the box was 20px. */
-.ekd-button[data-icon-only] {
-  flex: none;
-  inline-size: var(--sp-8);
-  block-size: var(--sp-8);
-  padding: 0;
+/* A leading icon keeps its size however narrow the label's line is. */
+.ekd-button > svg,
+.ekd-button-label > svg { flex: none; }
+/* A button's pending label: the two labels stand in one cell of a grid, so the
+   button is as wide as the longer and does not move when it changes. The label
+   not shown is `visibility: hidden`, which keeps it out of the accessibility
+   tree as well as out of sight: the name is read once. The pending label is
+   regular weight and italic, as the prototype's is, the one place a button's
+   label is set in italic; the icon, where there is one, stands in both labels,
+   so the pair stays whole and centred. */
+.ekd-button-labels {
+  display: inline-grid;
+  justify-items: center;
 }
-/* Where the pointer is coarse, or the window is under 760px wide, the target
-   is 44px, for the button and for the icon-only square: the prototype's own
-   query for its targets, and a breakpoint this file already writes. A length of
-   44px takes the interface scale, so it is written with it: no step of the
-   spacing scale is 44. `flex: none` above keeps the square a square in a
-   squeezed row, where an icon-only button with no tooltip round it is a flex
-   item and would shrink to its glyph. */
-@media (pointer: coarse), (max-width: 759px) {
-  .ekd-button {
-    min-block-size: calc(44px * var(--scale));
-  }
-  .ekd-button[data-icon-only] {
-    inline-size: calc(44px * var(--scale));
-    block-size: calc(44px * var(--scale));
-  }
+.ekd-button-label {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6px * var(--scale));
+}
+.ekd-button-label[data-hidden] { visibility: hidden; }
+.ekd-button-label[data-pending-label] {
+  font-style: italic;
+  font-weight: var(--fw-regular);
+}
+/* The small button, by `size="small"`: 32px high, 13px type and 12px inline
+   padding (the prototype's), for a row of controls that stands beside text, a
+   code block's header or a top bar that has narrowed. Its icon is 16px, which
+   the component draws. Before the quiet and the leading-icon rules, which
+   name the padding of one variant and of an icon and so must come after it. */
+.ekd-button[data-size="small"] {
+  min-block-size: var(--sp-7);
+  padding-inline: var(--sp-3);
+  font-size: var(--fs-sm);
 }
 .ekd-button[data-variant="primary"] {
   background: var(--accent);
@@ -1861,8 +1867,61 @@
   border-color: var(--accent-hover);
 }
 /* No boundary at rest. The transparent border keeps it the height of its
-   neighbours in a row. */
-.ekd-button[data-variant="quiet"] { border-color: transparent; }
+   neighbours in a row. The padding is the prototype's quiet button's, 12px a
+   side: narrower than a bordered button's 16px, because it has no line to keep
+   its text from. */
+.ekd-button[data-variant="quiet"] {
+  border-color: transparent;
+  padding-inline: var(--sp-3);
+}
+/* An icon before the label is drawn with its glyph 2px in from where its
+   padding ends: the glyph's own empty margin in its 24-unit box makes the
+   icon look that much further in, and the nudge takes it back (the prototype
+   gives every variant this, the small button included, and a bordered small
+   button keeps the nudge of the medium one: 14px at the start and 12px at the
+   end, as drawn). The nudge is of the button's own padding, so the quiet
+   button's is 10px. Written after the small and the quiet padding, and the
+   quiet button's own rule has one more attribute, so it wins over the first. */
+.ekd-button[data-leading-icon] {
+  padding-inline-start: calc(var(--sp-4) - 2px * var(--scale));
+}
+.ekd-button[data-variant="quiet"][data-leading-icon] {
+  padding-inline-start: calc(var(--sp-3) - 2px * var(--scale));
+}
+/* A Button or ButtonLink with an icon and no children: a square the size of
+   the target, 40px, holding an 18×18 glyph (16×16 on the small one, which is
+   32px). The variants, states and reduced-motion rule apply unchanged, and the
+   focus ring is the global one. The box is the target (WCAG 2.5.8 asks 24px),
+   so there is no transparent ::after reaching past it, as there was while the
+   box was 20px. After the padding above, so its 0 wins. */
+.ekd-button[data-icon-only] {
+  flex: none;
+  inline-size: var(--sp-8);
+  block-size: var(--sp-8);
+  padding: 0;
+}
+.ekd-button[data-size="small"][data-icon-only] {
+  inline-size: var(--sp-7);
+  block-size: var(--sp-7);
+}
+/* Where the pointer is coarse, or the window is under 760px wide, the target
+   is 44px, for the button, for the small one and for the icon-only square: the
+   prototype's own query for its targets, and a breakpoint this file already
+   writes. A length of 44px takes the interface scale, so it is written with
+   it: no step of the spacing scale is 44. `flex: none` above keeps the square
+   a square in a squeezed row, where an icon-only button with no tooltip round
+   it is a flex item and would shrink to its glyph. */
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-button,
+  .ekd-button[data-size="small"] {
+    min-block-size: calc(44px * var(--scale));
+  }
+  .ekd-button[data-icon-only],
+  .ekd-button[data-size="small"][data-icon-only] {
+    inline-size: calc(44px * var(--scale));
+    block-size: calc(44px * var(--scale));
+  }
+}
 /* A quiet button that leads or ends a row: its text, not its box, stands on the
    edge of the column. The margin is what lies between the box and the text (the
    padding and the 1px border), taken on the side of the edge, so the box, the
@@ -1871,20 +1930,54 @@
    button, whose glyph is centred in its box.
 
    The margin is the inline padding and the border, and nothing else: the
-   target's height, the type size and the gap beside an icon are not in it,
-   so the values of the 40px target leave it as it was. The inline padding is
-   --sp-4 on every variant, quiet included, and a change to it is a change
-   to these two margins in the same commit. */
+   target's height, the type size and the gap beside an icon are not in it.
+   The inline padding of a quiet button is --sp-3, and a change to it is a
+   change to these margins in the same commit. Where an icon leads, the
+   start edge is the icon's: the padding there is 2px less, and the margin
+   follows it. */
 .ekd-button[data-variant="quiet"][data-edge="start"]:not([data-icon-only]) {
-  margin-inline-start: calc(-1 * (var(--sp-4) + 1px));
+  margin-inline-start: calc(-1 * (var(--sp-3) + 1px));
+}
+.ekd-button[data-variant="quiet"][data-edge="start"][data-leading-icon] {
+  margin-inline-start: calc(-1 * (var(--sp-3) - 2px * var(--scale) + 1px));
 }
 .ekd-button[data-variant="quiet"][data-edge="end"]:not([data-icon-only]) {
-  margin-inline-end: calc(-1 * (var(--sp-4) + 1px));
+  margin-inline-end: calc(-1 * (var(--sp-3) + 1px));
 }
-/* The danger hairline, and its wash on hover. Not a filled button: there is no
-   ink token for a --danger ground, and white on it fails in the dark palettes. */
+/* The danger hairline, and its wash on hover: by the owner's decision of 3
+   December 2026 (v4-colour-alpha-wins), where the prototype fills it with
+   --danger on hover and on focus, α's own stays an outline with a wash. Pressed,
+   it takes the filled look, in --danger-hover with --danger-ink on it, which
+   the catalogue names for it. The ink is held at 4.5:1 on both fills in all
+   eight palettes by `check:contrast`. */
 .ekd-button[data-variant="destructive"] { border-color: var(--danger); }
 .ekd-button[data-variant="destructive"]:hover { background: var(--danger-soft); }
+.ekd-button[data-variant="destructive"]:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+  background: var(--danger-hover);
+  color: var(--danger-ink);
+  border-color: var(--danger-hover);
+}
+/* The filled danger button, for the gravest act ("Delete account"): the
+   prototype's `dangerFill`, on --danger with --danger-ink, and --danger-hover
+   under the pointer. One per view at most, and not for an act that can be
+   undone. */
+.ekd-button[data-variant="destructive-filled"] {
+  background: var(--danger);
+  color: var(--danger-ink);
+  border-color: var(--danger);
+}
+.ekd-button[data-variant="destructive-filled"]:hover {
+  background: var(--danger-hover);
+  color: var(--danger-ink);
+  border-color: var(--danger-hover);
+}
+/* Pressed: the inset shadow of the shadow tokens, in every variant, as the
+   prototype draws the primary's. Its secondary and quiet buttons also draw a
+   2px accent line along the foot, which is not carried: a coloured line along
+   one edge of a control is the pattern the edge-stripe rule refuses. */
+.ekd-button:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+  box-shadow: var(--shadow-inset);
+}
 /* In flight or unavailable, as the gate's button: the sunken surface step, not
    --bg-inset, which would read as an empty field. After the variants and at
    their specificity, so it holds over each one's hover. */
@@ -1937,6 +2030,15 @@ a.ekd-button[data-variant="destructive"]:is(:any-link, :focus-visible) {
 }
 a.ekd-button[data-variant="destructive"]:is(:hover, :active) {
   background: var(--danger-soft); color: var(--fg-1); border-color: var(--danger);
+}
+a.ekd-button[data-variant="destructive"]:active {
+  background: var(--danger-hover); color: var(--danger-ink); border-color: var(--danger-hover);
+}
+a.ekd-button[data-variant="destructive-filled"]:is(:any-link, :focus-visible) {
+  background: var(--danger); color: var(--danger-ink); border-color: var(--danger);
+}
+a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active) {
+  background: var(--danger-hover); color: var(--danger-ink); border-color: var(--danger-hover);
 }
 @media (forced-colors: active) {
   .ekd-button[data-variant][aria-disabled="true"],

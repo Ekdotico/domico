@@ -2126,9 +2126,8 @@ ground and no colour. The prototype colours them burgundy; the catalogue keeps
 burgundy off anything a person can press and `--hl-mark` for a writer's own
 highlight, so the mark is a weight, which needs no token and reads the same in
 all eight palettes and on the chosen row. Commissioner is a variable face with
-a real 600, not a synthesised bold. Each letter marked widens the label by a
-fraction of a pixel and the detail stays at the end of the row. Forced
-colours, which may take the weight away, underline the letters. The letters
+a real 600, not a synthesised bold, with the same advance width at 400 and
+600, so the label does not move as letters are typed. Forced colours, which may take the weight away, underline the letters. The letters
 are read with the rest of the label: the option is named by its whole text.
 Text elsewhere in a label is not marked.
 

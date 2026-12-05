@@ -2387,8 +2387,10 @@ textarea.ekd-field-input {
 /* --- Tooltip ------------------------------------------------------------- */
 /* Tooltip. Shown from `data-open`, which the component sets after 350ms of a
    mouse, at once on keyboard focus and on a press of its own trigger, and
-   clears on Escape, a scroll, a press on the control, a blur and 120ms after
-   the pointer has left.
+   clears on Escape, a press on the control, the trigger opening something, a
+   blur, 120ms after the pointer has left, and a scroll where the pointer holds
+   it. A tip that keyboard focus holds stays through a scroll and is placed
+   again beside its trigger by the component.
 
    Closed, the content is `display: none`, and that is the point of it: a box
    that is only laid out invisibly at the end of a line widens the page it is
@@ -2995,10 +2997,10 @@ textarea.ekd-field-input {
    system shows, so the mark is a weight, which needs no colour and reads the
    same in all eight palettes and on the chosen row. Every row in the list is
    a match and the typed letters are on the page at the caret, so the weight
-   repeats what is already true and nothing rests on it. Each letter marked
-   widens the label by a fraction of a pixel, within the row, and the detail
-   stays at its end. Commissioner is a variable face with a real 600, which
-   Domico loads, and not a synthesised bold. Where forced colours or a system
+   repeats what is already true and nothing rests on it. Commissioner is a
+   variable face with a real 600, which Domico loads, and not a synthesised
+   bold, and it has the same advance width at 400 and at 600, so the label does
+   not move as letters are typed. Where forced colours or a system
    face loses the weight, the letters are underlined (below). */
 .ekd-option-match {
   font-weight: var(--fw-semi);

@@ -104,7 +104,6 @@ export const TOOLTIP_OPEN_MS = 350;
 /** How long after the pointer leaves the trigger and the tip the tooltip closes. */
 export const TOOLTIP_CLOSE_MS = 120;
 
-
 // Lengths, in CSS pixels at an interface scale of 1: the gap between the trigger and the tip, and the least distance
 // the tip keeps from the viewport's edge and from a bar. The stylesheet's bridge is the gap, and a guard holds the two.
 const GAP = 6;

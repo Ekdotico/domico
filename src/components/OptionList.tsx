@@ -314,7 +314,6 @@ export function OptionList({
   announceActive,
   detailInName = true,
   prefer = 'below',
-
   query,
   className,
 }: OptionListProps) {

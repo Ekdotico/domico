@@ -809,9 +809,12 @@ passes through for a sentence that should be read with the dialog's name.
   Not recorded
 </Tooltip>
 
-<Tooltip content="Bold" avoid={['[data-topbar]', '[data-sticky]', '[data-statusline]']}>
-  <ToggleButton label="Bold" pressed={marks.bold} onClick={toggleBold}><BoldIcon /></ToggleButton>
+<Tooltip content={<>Bold<Kbd shortcut="b" /></>}>
+  <ToggleButton label="Bold" pressed={marks.bold} aria-keyshortcuts={shortcutAria('b')} onClick={toggleBold}><BoldIcon /></ToggleButton>
 </Tooltip>
+
+{/* Once, where each bar is drawn: every tooltip and list reads it. */}
+<header data-page-bar>…</header>
 ```
 
 Shown on hover and on keyboard focus, and tied to its trigger by
@@ -827,9 +830,21 @@ ring, so a control pressed with a mouse does not keep its tooltip up after the
 pointer has gone. A touch opens nothing by hover. It closes 120ms after the
 pointer has left both the trigger and the tip, which is what lets the pointer
 cross the gap onto the tip, and at once on a blur, on a press on the control,
-on a scroll and on Escape. These are the prototype's figures, and every site
-takes them: a tooltip that came up as the pointer arrived now comes up 350ms
-later.
+on the trigger opening something and on Escape. These are the prototype's
+figures, and every site takes them: a tooltip that came up as the pointer
+arrived now comes up 350ms later.
+
+A trigger that discloses something says so with `aria-expanded`, and when that
+becomes true its tooltip goes, so it does not stand over the panel it opened;
+a plain toggle (`aria-pressed`) keeps its tooltip when it is pressed, as the
+prototype's does. A scroll closes a tooltip the pointer holds, as the trigger
+has moved from under the pointer. A tooltip that keyboard focus holds survives a
+scroll, however it came (the page scrolling a focused control into view among
+them), and is placed again beside its trigger in the next frame; it closes only
+once its trigger has left the window (WCAG 1.4.13, persistent). Escape is the
+tooltip's while it is showing and is kept from a toolbar or a dialog behind it,
+so from a toolbar a keyboard reader presses it twice where the prototype takes
+one: dismissing a tip without moving focus is what 1.4.13 asks of it.
 
 Pass one focusable element and it is described in place. Pass text and the
 package renders a button for it, so the tooltip exists for a keyboard and for a
@@ -851,14 +866,21 @@ adds no horizontal scroll at 320 CSS pixels (SC 1.4.10) and its text wraps.
 **Which side.** `placement="bottom"` (the default) or `"top"` is the side it
 asks for. It opens on the other side where it does not fit: where it would
 leave the window, or come within 8px of a bar the page keeps over its content.
-`avoid` names those bars as a list of CSS selectors, measured at every opening
-(a top bar, a sticky row, a status line); where it fits on neither side it
-opens below. The side it took is `data-placement` on the wrapper. A page that
-names no bar still flips at the window's edges.
+A bar is any element that carries `data-page-bar`, which the application writes
+once on each (a top bar, a sticky row, a status line) and which every
+`Tooltip` and `OptionList` then reads, measured at every opening: no call
+names a bar. A page with no such element still flips at the window's edges.
+Where it fits on neither side the tooltip takes the side with more room and is
+held 8px inside the window, so none of it is out of reach; a tip taller than the
+window is not handled, and a tooltip is one short line. The side it took is
+`data-placement` on the wrapper.
 
 The box is the prototype's: a 10px radius, 6px of padding above the text and 7px
-below, 10px each side, 13px type, and a 220ms fade in (none for a reader who
-asks for reduced motion). It is drawn as ink: `--fg-1` for the ground and
+below, 10px each side, 13px type on a line of 1.28 (the step nearest its 1.35),
+no border, and a 220ms fade in (none for a reader who asks for reduced motion).
+Its edge in forced colours is a transparent outline drawn inside the box, which
+takes no room. At interface scale 1.5 the gap and the margin are 9px and 12px,
+as every length of the package is. It is drawn as ink: `--fg-1` for the ground and
 `--bg-surface`, the page's own colour, for the text, in every palette, light and
 dark. The two are measured at 4.5:1 or more in all eight (12.33:1 in sepia
 dark, the least), and the box keeps its shadow.
@@ -880,12 +902,18 @@ import '@ekdotico/domico/styles/kbd.css';
 ```
 
 `Kbd` is the `<kbd>` chip: a shortcut as a small ruled key, in the mono face at
-11px, in a box 20px high and at least as wide, with a hairline. It is the
+11px, in a box 20px high at least (a least height, so text a reader has enlarged
+does not spill out of it) and at least as wide, with a hairline. It is the
 prototype's chip, in Domico's inks: the letters are `--fg-2` and the line
 `--rule-control`, which measure 4.5:1 and 3:1 against every surface it stands on
-in all eight palettes. Inside a tooltip it takes the tooltip's own ink for its
-letters and its line, so it is the pair the tooltip already holds. Leave out the
-space between the name and the chip in a tooltip: the chip is 8px from it.
+in all eight palettes. The prototype's own muted key is the same pair; its gilt
+key needs a mixed line that has no token, and gilt is not for an interactive
+affordance. Inside a tooltip it takes the tooltip's own ink for its letters, and
+draws its line at 45% of that ink, as the prototype does: the chip is decoration
+beside a name that carries the meaning, and is hidden from a screen reader, so
+its line owes no ratio, and in forced colours it is the system's ink. Leave out
+the space between the name and the chip in a tooltip: the chip is 8px from it,
+and sits on the line by a tenth of an em, so it follows the text's size.
 
 `shortcut` is the key of a ⌘ or Ctrl chord and `shift` and `alt` add the
 modifiers; the platform's names are drawn (⌘⇧S or Ctrl+Shift+S). The platform
@@ -1394,12 +1422,15 @@ pointer is coarse or the window is under 760px wide, the same query as the
 button's and the option row's, so a finger has the target it needs (WCAG 2.5.8).
 Toggles stand 1px apart. A toolbar over a selection has 3px of padding and a
 10px radius, and comes in as it is shown: it rises 4px as it fades up over
-220ms, and a reader who asks for reduced motion gets neither. Under 460px the
-row wraps in rows of five at the most with a short last row centred beneath
-them: nine marks are five over four, with no empty cell at the end. These are
-the prototype's values, by the owner's decision of 3 December 2026, and they
-move every toolbar on every site that takes the package: the gap was 4px and
-the padding 4px, and the radius 6px.
+220ms, and a reader who asks for reduced motion gets neither. Under 460px a
+toolbar over a selection wraps in rows of five at the most with a short last
+row centred beneath them: nine marks are five over four, with no empty cell at
+the end. The cap counts toggles, so a group rule in a row, or a toggle that
+holds a word, shortens its row; a plain toolbar, which the prototype has no
+twin for, wraps where it must and takes no cap. These are the prototype's
+values, by the owner's decision of 3 December 2026, and they move every toolbar
+on every site that takes the package: the gap was 4px and the padding 4px, and
+the radius 6px.
 
 **A panel inside the row.** A control in a toolbar can open a panel of controls
 of its own, such as the settings of a text's font and size. The package does not
@@ -2071,13 +2102,12 @@ the whole of it fits there, and above it where it does not. `prefer="above"`
 reverses the first choice for a list that should leave the text under the line
 being written in view, a preview or the next line: it opens above where it
 fits above, and below where it does not. Where it fits on neither side it takes
-the side with more room, whichever was preferred, and scrolls. `avoid` names the
-bars the page keeps over its content, as a list of CSS selectors, as `Tooltip`
-does: `avoid={['[data-topbar]', '[data-statusline]']}`. The bars docked at the
+the side with more room, whichever was preferred, and scrolls. The bars the
+page keeps over its content are the elements that carry `data-page-bar`, written
+once on each as `Tooltip` reads them: no prop names a bar. The bars docked at the
 top and at the foot of what is visible give the list a band to stay inside, and
 it stands 4px from each, where with no bars it stands 16px from the window's
-edges. A sticky row that has not reached the top is no limit, and a selector
-that matches nothing is none.
+edges. A sticky row that has not reached the top is no limit.
 
 **An icon or a character before the label.** An option's `icon` is a node: an
 icon at 18px (set with the icon's own `size`) or a character, which is set in
@@ -2090,13 +2120,17 @@ and a row with no `icon` has no cell and keeps its label at the start. Mark
 nothing else in the cell: it is not a control.
 
 **The letters typed.** `query` is what has been typed. An option whose label
-starts with it, ignoring case and the spaces around it, has those letters set on
-`--hl-mark`, the highlight a writer applies to a passage, in the text's own ink
-(`<span class="ekd-option-match">`). A ground and not a colour of type, so
-the word is the same width as it is typed, and forced colours, which take the
-ground away, underline them. Text elsewhere in a label is not marked, and no
-other highlight of the package is used, since the others carry meanings of
-their own.
+starts with it, ignoring case and the spaces around it, has those letters set
+semibold in the row's own ink (`<span class="ekd-option-match">`), with no
+ground and no colour. The prototype colours them burgundy; the catalogue keeps
+burgundy off anything a person can press and `--hl-mark` for a writer's own
+highlight, so the mark is a weight, which needs no token and reads the same in
+all eight palettes and on the chosen row. Commissioner is a variable face with
+a real 600, not a synthesised bold. Each letter marked widens the label by a
+fraction of a pixel and the detail stays at the end of the row. Forced
+colours, which may take the weight away, underline the letters. The letters
+are read with the rest of the label: the option is named by its whole text.
+Text elsewhere in a label is not marked.
 
 **Rows.** The list shows `maxVisible` rows, 8 unless given, and scrolls. The
 active option is scrolled into view when it changes. A row is 40 pixels high

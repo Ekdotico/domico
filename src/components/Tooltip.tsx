@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { describedBy } from './Field.js';
 import { useBeforePaint } from './viewport.js';
+import { PAGE_BAR } from './pageBar.js';
 
 /**
  * A short explanation of one control or one mark, shown on hover and on focus.
@@ -24,7 +25,7 @@ import { useBeforePaint } from './viewport.js';
  *     <Button variant="quiet">History</Button>
  *   </Tooltip>
  *
- *   <Tooltip content={<>Bold<Kbd shortcut="b" /></>} avoid={['[data-topbar]']}>
+ *   <Tooltip content={<>Bold<Kbd shortcut="b" /></>}>
  *     <ToggleButton label="Bold" aria-keyshortcuts={shortcutAria('b')} … />
  *   </Tooltip>
  *
@@ -34,14 +35,18 @@ import { useBeforePaint } from './viewport.js';
  * - Dismissible. Escape hides it without moving the pointer or focus, and it
  *   stays hidden until the pointer or focus arrives again. The key is taken
  *   only while the tooltip is showing, and is then kept from an enclosing
- *   dialog, so the first Escape hides the tooltip and the second closes the
- *   dialog. A press on the trigger, a scroll and a blur hide it as well.
+ *   dialog or toolbar, so the first Escape hides the tooltip and the second
+ *   reaches what is behind it. A press on the trigger, a blur, and the trigger
+ *   opening something (`aria-expanded` becoming true) hide it as well.
  * - Hoverable. The pointer can move onto the tip: the tip is inside the
  *   element the pointer is tracked on, the gap to the trigger is bridged, and
  *   the tooltip closes 120ms after the pointer leaves, so crossing the gap
  *   does not close it.
  * - Persistent. It stays until the pointer leaves, focus leaves, or Escape.
- *   Nothing times it out.
+ *   Nothing times it out, and a scroll does not end what keyboard focus
+ *   holds: the tip is placed again beside its trigger. A scroll ends what the
+ *   pointer holds, because the trigger has moved from under it, and what
+ *   focus holds once its trigger has left the window.
  *
  * When it opens. A mouse opens it after 350ms, so it does not flash up under a
  * pointer crossing a toolbar. Keyboard focus opens it at once, and only where
@@ -59,13 +64,16 @@ import { useBeforePaint } from './viewport.js';
  *
  * Which side. It is centred on the trigger and opens on `placement`'s side,
  * and on the other side where it does not fit there: where the box would leave
- * the viewport, or touch a bar named in `avoid`. `avoid` is a list of CSS
- * selectors for the bars the page keeps over its content (a top bar, a sticky
- * row, a status line); each match is measured at every opening, and the tip
- * keeps 8px away from it. Where it fits on neither side it opens below. It is
- * moved sideways to stay inside the viewport, and is never wider than the
- * viewport less a margin, so it adds no horizontal scroll at 320 CSS pixels
- * (SC 1.4.10). The side it took is `data-placement` on the wrapper.
+ * the viewport, or touch a bar the page keeps over its content. A bar is any
+ * element that carries `data-page-bar` (a top bar, a sticky row, a status
+ * line), which the application writes once where the bar is drawn; each is
+ * measured at every opening, and the tip keeps 8px away from it. Where it fits
+ * on neither side it takes the side with more room and is held inside the
+ * window by the margin. A tip taller than the window is not handled: a
+ * tooltip is a short line. It is moved sideways to stay inside the viewport,
+ * and is never wider than the viewport less a margin, so it adds no horizontal
+ * scroll at 320 CSS pixels (SC 1.4.10). The side it took is `data-placement`
+ * on the wrapper.
  *
  * The content is tied to the trigger by `aria-describedby`, so it is read with
  * the control whether or not it is showing, and it is `role="tooltip"`. It is
@@ -96,6 +104,7 @@ export const TOOLTIP_OPEN_MS = 350;
 /** How long after the pointer leaves the trigger and the tip the tooltip closes. */
 export const TOOLTIP_CLOSE_MS = 120;
 
+
 // Lengths, in CSS pixels at an interface scale of 1: the gap between the trigger and the tip, and the least distance
 // the tip keeps from the viewport's edge and from a bar. The stylesheet's bridge is the gap, and a guard holds the two.
 const GAP = 6;
@@ -114,7 +123,8 @@ interface Box {
  * Which side the tip opens on, and where. Pure: the rectangles are the caller's, so it is tested with no layout.
  * `trigger` and `tip` are rectangles in viewport coordinates, `bars` the rectangles to keep clear of, `view` the
  * viewport's width and height. The tip is centred on the trigger and moved sideways to stay inside, and opens on
- * `placement` where it fits, else on the other side, else below.
+ * `placement` where it fits, else on the other side. Where it fits on neither it takes the side with more room, below
+ * on a tie, and is held inside the window by the margin; a tip taller than the window is held at the top margin.
  */
 export function placeTooltip({
   trigger,
@@ -135,8 +145,9 @@ export function placeTooltip({
 }): { x: number; y: number; placement: Side } {
   const centre = (trigger.left + trigger.right) / 2 - tip.width / 2;
   const x = Math.max(margin, Math.min(centre, view.width - tip.width - margin));
+  const at = (side: Side) => (side === 'bottom' ? trigger.bottom + gap : trigger.top - gap - tip.height);
   const fits = (side: Side) => {
-    const top = side === 'bottom' ? trigger.bottom + gap : trigger.top - gap - tip.height;
+    const top = at(side);
     const bottom = top + tip.height;
     if (top < margin || bottom > view.height - margin) return false;
     return !bars.some(
@@ -144,8 +155,13 @@ export function placeTooltip({
     );
   };
   const order: Side[] = placement === 'bottom' ? ['bottom', 'top'] : ['top', 'bottom'];
-  const side = order.find(fits) ?? 'bottom';
-  const y = side === 'bottom' ? trigger.bottom + gap : trigger.top - gap - tip.height;
+  const fitting = order.find(fits);
+  if (fitting) return { x, y: at(fitting), placement: fitting };
+  // Neither side has room: the one with more, below on a tie, and held inside the window so none of it is out of reach.
+  const roomBelow = view.height - margin - (trigger.bottom + gap);
+  const roomAbove = trigger.top - gap - margin;
+  const side: Side = roomBelow >= roomAbove ? 'bottom' : 'top';
+  const y = Math.max(margin, Math.min(at(side), view.height - margin - tip.height));
   return { x, y, placement: side };
 }
 
@@ -153,7 +169,6 @@ export function Tooltip({
   content,
   children,
   placement = 'bottom',
-  avoid,
   id,
   className,
 }: {
@@ -163,11 +178,6 @@ export function Tooltip({
   children: ReactNode;
   /** Which side of the trigger the tooltip opens on, where it fits. */
   placement?: Side;
-  /**
-   * CSS selectors for the bars the page keeps over its content: a top bar, a sticky row, a status line. The tip
-   * stays clear of every element they match, and opens on the other side where it would touch one.
-   */
-  avoid?: readonly string[];
   id?: string;
   className?: string;
 }) {
@@ -175,6 +185,8 @@ export function Tooltip({
   const tipId = id ?? ownId;
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const contentRef = useRef<HTMLSpanElement>(null);
+  const latest = useRef({ placement });
+  latest.current = { placement };
 
   // Three ways it is held open, and one way it is put away.
   const held = useRef({ hover: false, focus: false, pinned: false });
@@ -205,6 +217,40 @@ export function Tooltip({
     setActive(false);
   };
 
+  // Where the tip goes, written to the box in viewport pixels. The bars are measured now, since a bar that is on
+  // screen is the one the tip must clear.
+  const place = () => {
+    const box = contentRef.current;
+    const wrapper = wrapperRef.current;
+    if (!box || !wrapper) return;
+    const view = box.ownerDocument.defaultView;
+    const root = box.ownerDocument.documentElement;
+    const scale = Number.parseFloat(view?.getComputedStyle(box).getPropertyValue('--scale') ?? '') || 1;
+    // Where a box at 0,0 lands is the containing block's own offset: the viewport's in the top layer, a transformed
+    // ancestor's where the Popover API is missing. Written back so the measure is the box's own.
+    box.style.left = '0px';
+    box.style.top = '0px';
+    const origin = box.getBoundingClientRect();
+    const anchor = wrapper.getBoundingClientRect();
+    const bars: Box[] = [];
+    for (const bar of box.ownerDocument.querySelectorAll(PAGE_BAR)) {
+      const r = bar.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) bars.push(r);
+    }
+    const placed = placeTooltip({
+      trigger: anchor,
+      tip: { width: origin.width, height: origin.height },
+      bars,
+      view: { width: root.clientWidth, height: view?.innerHeight ?? root.clientHeight },
+      placement: latest.current.placement,
+      gap: GAP * scale,
+      margin: MARGIN * scale,
+    });
+    box.style.left = `${placed.x - origin.left}px`;
+    box.style.top = `${placed.y - origin.top}px`;
+    setSide(placed.placement);
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -220,25 +266,58 @@ export function Tooltip({
       if (event.target instanceof Node && wrapperRef.current?.contains(event.target)) return;
       hold({ pinned: false });
     };
-    // Any scroll, of the page or of a container the trigger is in: it moved the trigger from under the tip, and
-    // scroll events do not bubble, so they are caught on the way down.
+    // Any scroll, of the page or of a container the trigger is in: scroll events do not bubble, so they are caught
+    // on the way down. What the pointer holds ends, as the trigger has moved from under it. What focus holds (or a
+    // press) stays, and is placed again beside its trigger in the next frame; it ends only once the trigger has left
+    // the window, where it can no longer be pointed at (SC 1.4.13, persistent).
+    let frame = 0;
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && contentRef.current?.contains(event.target)) return;
-      close();
+      if (held.current.hover) {
+        close();
+        return;
+      }
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const wrapper = wrapperRef.current;
+        if (!wrapper) return;
+        const r = wrapper.getBoundingClientRect();
+        const root = wrapper.ownerDocument.documentElement;
+        const view = wrapper.ownerDocument.defaultView;
+        const gone = r.bottom < 0 || r.top > (view?.innerHeight ?? root.clientHeight) || r.right < 0 || r.left > root.clientWidth;
+        if (gone) close();
+        else place();
+      });
     };
+    // The trigger opens something (a panel, a menu): the tip would stand over it. Only a control that discloses
+    // something says `aria-expanded`, so a plain toggle keeps its tip when it is pressed.
+    const watcher =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver((records) => {
+            for (const record of records) {
+              const target = record.target as Element;
+              if (!contentRef.current?.contains(target) && target.getAttribute('aria-expanded') === 'true') {
+                close();
+                return;
+              }
+            }
+          });
+    if (wrapperRef.current) watcher?.observe(wrapperRef.current, { attributes: true, attributeFilter: ['aria-expanded'], subtree: true });
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     return () => {
+      cancelAnimationFrame(frame);
+      watcher?.disconnect();
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('scroll', onScroll, { capture: true });
     };
-    // `hold` and `close` read refs and set state, so the ones from this render do not go stale.
+    // `hold`, `close` and `place` read refs and set state, so the ones from this render do not go stale.
   }, [open]);
 
-  // Into the top layer and into place, before paint, each time it is shown. The sticky bars are measured now, since a
-  // bar that is on screen when the tooltip opens is the one it must clear.
+  // Into the top layer and into place, before paint, each time it is shown.
   useBeforePaint(() => {
     const box = contentRef.current as (HTMLSpanElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
     if (!box) return;
@@ -248,35 +327,8 @@ export function Tooltip({
       return;
     }
     if (popover && !box.matches(':popover-open')) box.showPopover?.();
-    const view = box.ownerDocument.defaultView;
-    const root = box.ownerDocument.documentElement;
-    const scale = Number.parseFloat(view?.getComputedStyle(box).getPropertyValue('--scale') ?? '') || 1;
-    // Where a box at 0,0 lands is the containing block's own offset: the viewport's in the top layer, a transformed
-    // ancestor's where the Popover API is missing. Written back so the measure is the box's own.
-    box.style.left = '0px';
-    box.style.top = '0px';
-    const origin = box.getBoundingClientRect();
-    const anchor = wrapperRef.current!.getBoundingClientRect();
-    const bars: Box[] = [];
-    for (const selector of avoid ?? []) {
-      for (const bar of box.ownerDocument.querySelectorAll(selector)) {
-        const r = bar.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) bars.push(r);
-      }
-    }
-    const placed = placeTooltip({
-      trigger: anchor,
-      tip: { width: origin.width, height: origin.height },
-      bars,
-      view: { width: root.clientWidth, height: view?.innerHeight ?? root.clientHeight },
-      placement,
-      gap: GAP * scale,
-      margin: MARGIN * scale,
-    });
-    box.style.left = `${placed.x - origin.left}px`;
-    box.style.top = `${placed.y - origin.top}px`;
-    setSide(placed.placement);
-  }, [open, content, placement, avoid?.join('\n')]);
+    place();
+  }, [open, content, placement]);
 
   const trigger = isValidElement(children) ? (
     cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, {

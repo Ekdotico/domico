@@ -2432,14 +2432,17 @@ textarea.ekd-field-input {
 /* The ink ground: --fg-1 behind the surface's own colour, --bg-surface, as the
    text. It is the inverse of the page in every palette, light and dark, so it
    stands off whatever it opens over, and check:contrast holds the pair at
-   4.5:1 in all eight. The hairline takes the ground's colour, so no pale edge
-   is drawn round a dark box, and the box is the size it was. The shadow stays:
-   a lifted surface keeps Domico's.
+   4.5:1 in all eight. The shadow stays: a lifted surface keeps Domico's.
 
    The box is the prototype's: a radius of 10px, 6px above the text and 7px
-   below it and 10px each side, and no wider than 22rem or the viewport less
-   8px each side. The side margin matches the component's 8px from the window's
-   edge, so a tip pushed against it is as wide as it can be and no wider. */
+   below it and 10px each side, no border, a line of 1.28 (the step nearest the
+   prototype's 1.35, by v4-type-scale), and no wider than 22rem or the viewport
+   less 8px each side. The side margin matches the component's 8px from the
+   window's edge, so a tip pushed against it is as wide as it can be and no
+   wider. The border it had took 2px of width and height from the box the
+   prototype draws, and it is replaced by a transparent outline drawn inside
+   the box: it takes no room, and in forced colours, where a transparent line
+   is painted in the system's ink, it is the box's edge. */
 .ekd-tooltip-content {
   display: none;
   position: fixed;
@@ -2452,13 +2455,15 @@ textarea.ekd-field-input {
   padding: calc(6px * var(--scale)) calc(10px * var(--scale)) calc(7px * var(--scale));
   background: var(--fg-1);
   color: var(--bg-surface);
-  border: 1px solid var(--fg-1);
+  border: 0;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
   font-family: var(--font-sans);
   font-size: var(--fs-sm);
   font-weight: var(--fw-regular);
-  line-height: var(--lh-normal);
+  line-height: var(--lh-snug);
   letter-spacing: var(--tr-normal);
   text-align: start;
   white-space: normal;
@@ -2492,34 +2497,35 @@ textarea.ekd-field-input {
 /* --- Key hint ------------------------------------------------------------ */
 /* Kbd: a shortcut as a small ruled key, beside a control's name. The prototype's
    chip: Fira Code at 11px in a box 20px high and at least as wide, a hairline,
-   and the control radius.
+   and the control radius. The 20px is a least height, so a reader who has
+   enlarged the text sees a taller chip and no letter spills out of it (WCAG
+   1.4.4); at the size it is drawn the chip is 20px.
 
    The ink is --fg-2 and the line --rule-control, on whichever surface the chip
    stands on: the text is 4.5:1 and the line 3:1 against the canvas, the sheet,
    the sunken step and the raised surface in all eight palettes, which
-   check:contrast holds. The prototype draws the chip in gilt with a line of
-   gilt mixed into the ground; there is no token for that mix, and the colour
-   map's row for a key is the muted ink and the control's own line, which the
-   prototype also uses for its muted key. Inside a tooltip the chip takes the
-   tooltip's ink for its text and its line, so it is the pair the tooltip
-   already holds, 12.33:1 at the least. The line is the ink at its full
-   strength and not a share of it: a share of the light ink over a dark ground,
-   as in a dark palette, falls under 3:1.
+   check:contrast holds. The prototype's own muted key is --muted and
+   --rule-control (--fg-3 raised to --fg-2, which holds on the raised surface in
+   sepia dark where --fg-3 does not); its gilt key needs a line mixed from gilt
+   and the ground, which has no token, and gilt is not for an interactive
+   affordance. Inside a tooltip the chip takes the tooltip's ink for its text,
+   which is the pair the tooltip already holds, 12.33:1 at the least, and
+   draws its line at 45% of that ink, as the prototype does. The chip is
+   decoration beside a name that carries the meaning, and it is hidden from a
+   screen reader, so its line owes no 3:1 (WCAG 1.4.11); in forced colours
+   the line is the system's ink.
 
    The glyphs of the mono face sit a hair low in their em, so the chip's text
    is lifted by the one pixel of bottom padding. A touch screen with no hover
    has no keys to show, and the chip is not drawn there; the tooltip it stood in
-   is not opened there either.
-
-   There is no rule for forced colours: the text and the line are forced to
-   the system's own pair, and the box is the same size. */
+   is not opened there either. */
 .ekd-kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
   min-inline-size: calc(20px * var(--scale));
-  block-size: calc(20px * var(--scale));
+  min-block-size: calc(20px * var(--scale));
   padding-inline: calc(5px * var(--scale));
   padding-block-end: 1px;
   border: 1px solid var(--rule-control);
@@ -2536,9 +2542,9 @@ textarea.ekd-field-input {
 /* Inside a tooltip: the tooltip's own ink, and 8px from the name before it. */
 .ekd-tooltip-content .ekd-kbd {
   margin-inline-start: var(--sp-2);
-  border-color: currentColor;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
   color: inherit;
-  vertical-align: middle;
+  vertical-align: 0.1em;
 }
 @media (hover: none) and (pointer: coarse) {
   .ekd-kbd { display: none; }
@@ -2555,11 +2561,14 @@ textarea.ekd-field-input {
 
    The row wraps. Nine toggles are 320px wide with their gaps, which is the
    whole of the narrowest viewport, so a toolbar that could not wrap would
-   widen the page it floats over (WCAG 1.4.10). Under 460px it wraps the
-   prototype's way, in rows of five at the most with a short last row centred
-   under them (five over four for nine), and not at 460px and over, where a
-   toolbar of nine 44px toggles is wide enough to be one row. The cap is five
-   toggles with their gaps, the padding and the border of the floating surface.
+   widen the page it floats over (WCAG 1.4.10). A toolbar over a selection,
+   under 460px, wraps the prototype's way, in rows of five at the most with a
+   short last row centred under them (five over four for nine), and not at 460px
+   and over, where a toolbar of nine 44px toggles is wide enough to be one row.
+   The cap is five toggles with their gaps, the padding and the border of the
+   floating surface, so it counts toggles: a group rule or a toggle that holds a
+   word shortens its row. The prototype writes it on its selection toolbar only,
+   and the plain toolbar, which it has no twin for, wraps where it must.
 
    The prototype's values, by the owner's decision of 3 December 2026
    (v4-shared-controls): the toggles stand 1px apart, a toolbar over a
@@ -2592,7 +2601,7 @@ textarea.ekd-field-input {
   }
 }
 @media (max-width: 459px) {
-  .ekd-toolbar {
+  .ekd-toolbar[data-floating] {
     justify-content: center;
     max-inline-size: min(100%, calc(5 * calc(44px * var(--scale)) + 4 * 1px + 2 * 3px + 2 * 1px));
   }
@@ -2980,17 +2989,19 @@ textarea.ekd-field-input {
 }
 .ekd-option[aria-selected="true"] .ekd-option-icon { color: var(--accent); }
 /* The letters the label shares with what was typed, when the label starts with
-   them: the highlight a writer applies to a passage, behind the text, with the
-   text left in its own ink. A ground and not a colour of type, so the letters
-   do not rest on a hue and the word is the same width as it is typed. It is
-   --hl-mark and no other: the quotation, citation, caution, error and machine
-   washes carry meanings of their own. --fg-1 on it is 4.5:1 in all eight
-   palettes, which check:contrast holds, and it is opaque, so it reads the
-   same on the chosen row's wash. */
+   them: semibold, in the row's own ink, with no ground. The prototype colours
+   them burgundy; the catalogue keeps burgundy off anything a person can press,
+   and keeps --hl-mark for a writer's own highlight and never for a match the
+   system shows, so the mark is a weight, which needs no colour and reads the
+   same in all eight palettes and on the chosen row. Every row in the list is
+   a match and the typed letters are on the page at the caret, so the weight
+   repeats what is already true and nothing rests on it. Each letter marked
+   widens the label by a fraction of a pixel, within the row, and the detail
+   stays at its end. Commissioner is a variable face with a real 600, which
+   Domico loads, and not a synthesised bold. Where forced colours or a system
+   face loses the weight, the letters are underlined (below). */
 .ekd-option-match {
-  background: var(--hl-mark);
-  color: var(--fg-1);
-  border-radius: var(--radius-xs);
+  font-weight: var(--fw-semi);
 }
 /* The command beside the name: an identifier, so the mono face. --fg-2 holds
    as text on the surface and on the active row's wash; --fg-3 does not hold on

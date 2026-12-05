@@ -86,7 +86,9 @@ an ancestor, for the reader's own setting for the size and the leading of a
 document's text (each is 1 unset), and `--ekd-sheet-margin` on the sheet or an
 ancestor, for the room at its end edge where notes stand. The `--ekd-table-*`
 properties are the package's own, written by each table block for its lines,
-and an application never sets one: a table's lines are chosen with
+and so is `--ekd-rise`, the distance a floating toolbar and an option list
+rise or drop as they come in, which the stylesheet sets for itself. An
+application never sets one of them. A table's lines are chosen with
 `data-frame`, `data-line-style` and `data-borders`, which the editor writes. A
 table's states are attributes too, and the editor writes them and the package
 draws them: `data-table-current` on the figure of the table that has the
@@ -287,10 +289,12 @@ platform and belongs to an effect or an event handler.
 
 A tooltip, and a list at the text cursor, open on the side that has room. An
 application that keeps a bar over its content (a top bar, a sticky row, a
-status line) names it once, by selector, in `avoid`, and does not write a
-position, a `z-index` or a flip of its own: the box is drawn in the top layer in
-viewport coordinates, and a rule an application writes on `.ekd-tooltip-content`
-or `.ekd-option-list` is the override the discipline check refuses. A panel
+status line) writes `data-page-bar` once on each, where the bar is drawn, and
+every tooltip and list reads it: no call names a bar, and the application does
+not write a position, a `z-index` or a flip of its own. The box is drawn in the
+top layer in viewport coordinates, and a rule an application writes on
+`.ekd-tooltip-content` or `.ekd-option-list` is the override the discipline
+check refuses. A panel
 that a toolbar opens is marked `data-toolbar-panel`, which takes its controls out of
 the row's roving focus and is all the package asks of it.
 

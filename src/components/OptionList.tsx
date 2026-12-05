@@ -9,6 +9,7 @@ import {
   type OptionListItem,
 } from './optionListHelpers.js';
 import { useBeforePaint } from './viewport.js';
+import { PAGE_BAR } from './pageBar.js';
 
 /**
  * A list of options at the text cursor, filtered by what is typed, that never
@@ -263,18 +264,9 @@ export interface OptionListProps {
    */
   prefer?: 'below' | 'above';
   /**
-   * CSS selectors for the bars the page keeps over its content at the top and
-   * the foot of the window: a top bar, a status line. The list is placed in
-   * the band between them and stands 4px from each. A bar counts where it is
-   * docked at an edge of what is visible; a sticky row that has not reached
-   * the edge is no limit. With none given the list keeps 16px from the
-   * window's edges, as it did.
-   */
-  avoid?: readonly string[];
-  /**
    * What has been typed. An option whose label starts with it, ignoring case,
-   * has those letters marked with the highlight a writer applies (`<span
-   * class="ekd-option-match">`); the rest of the label is as it was. Nothing is
+   * has those letters set semibold in the row's own ink (`<span
+   * class="ekd-option-match">`), which is read with the rest of the label; the rest of the label is as it was. Nothing is
    * marked for text elsewhere in a label.
    */
   query?: string;
@@ -289,7 +281,7 @@ export interface OptionListProps {
  */
 const ACTIVE_SETTLE_MS = 150;
 
-/** The distance the list keeps from a bar it is told to avoid, in CSS pixels. */
+/** The distance the list keeps from a bar the page keeps over its content, in CSS pixels. */
 const BAND_GAP_PX = 4;
 
 /** The label with the letters typed so far marked, when the label starts with them. */
@@ -322,15 +314,15 @@ export function OptionList({
   announceActive,
   detailInName = true,
   prefer = 'below',
-  avoid,
+
   query,
   className,
 }: OptionListProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Read by listeners that outlive a render, so each sees the latest.
-  const latest = useRef({ anchor, onDismiss, closed, prefer, avoid });
-  latest.current = { anchor, onDismiss, closed, prefer, avoid };
+  const latest = useRef({ anchor, onDismiss, closed, prefer });
+  latest.current = { anchor, onDismiss, closed, prefer };
 
   const place = () => {
     const box = boxRef.current;
@@ -365,12 +357,12 @@ export function OptionList({
     const scrolled = list?.scrollTop ?? 0;
     box.style.maxBlockSize = '';
     const size = box.getBoundingClientRect();
-    // With bars to keep clear of, the band between the ones docked at the top
-    // and the foot is the viewport, and the list stands 4px from each; without
-    // them, 16px from the edges.
-    const bars = (latest.current.avoid ?? []).flatMap((selector) =>
-      [...box.ownerDocument.querySelectorAll(selector)].map((bar) => bar.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0),
-    );
+    // With bars the page keeps over its content (`data-page-bar`), the band
+    // between the ones docked at the top and the foot is the viewport, and the
+    // list stands 4px from each; without them, 16px from the edges.
+    const bars = [...box.ownerDocument.querySelectorAll(PAGE_BAR)]
+      .map((bar) => bar.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0);
     const band = bars.length > 0 ? optionListBand(bars, viewport) : null;
     const placed = placeOptionList({
       anchor: rect,

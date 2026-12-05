@@ -61,11 +61,18 @@ function isApple(): boolean {
  */
 export function isShortcut(event: KeyboardEvent, key: string, { shift = false, alt = false }: ShortcutModifiers = {}): boolean {
   if (event.altKey !== alt || event.shiftKey !== shift) return false;
+  // AltGr arrives as Ctrl and Alt together on Windows and in some Linux browsers, and types a character (ą, µ, €):
+  // it is never a chord, and a shortcut that took it would eat what the writer typed.
+  if (event.getModifierState?.('AltGraph')) return false;
   const want = key.toLowerCase();
   const got = event.key.toLowerCase();
   const letter = /^[a-z]$/.test(want);
   const matches =
-    got === want || (letter && !/^[a-z]$/.test(got) && event.code === `Key${want.toUpperCase()}`);
+    got === want ||
+    // The physical key stands in for the letter where the layout types another script (a Greek layout types κ at the
+    // K position). Not for a chord that names Alt off an Apple platform: a Ctrl+Alt key that is not the letter is
+    // an AltGr character on most layouts, and some browsers do not report the AltGraph state for it.
+    (letter && !/^[a-z]$/.test(got) && event.code === `Key${want.toUpperCase()}` && !(alt && !isApple()));
   if (!matches) return false;
   return isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }

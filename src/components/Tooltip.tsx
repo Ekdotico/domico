@@ -45,8 +45,9 @@ import { PAGE_BAR } from './pageBar.js';
  * - Persistent. It stays until the pointer leaves, focus leaves, or Escape.
  *   Nothing times it out, and a scroll does not end what keyboard focus
  *   holds: the tip is placed again beside its trigger. A scroll ends what the
- *   pointer holds, because the trigger has moved from under it, and what
- *   focus holds once its trigger has left the window.
+ *   pointer alone holds, because the trigger has moved from under it, and what
+ *   focus holds once its trigger has left the window or the container that
+ *   scrolled.
  *
  * When it opens. A mouse opens it after 350ms, so it does not flash up under a
  * pointer crossing a toolbar. Keyboard focus opens it at once, and only where
@@ -266,16 +267,18 @@ export function Tooltip({
       hold({ pinned: false });
     };
     // Any scroll, of the page or of a container the trigger is in: scroll events do not bubble, so they are caught
-    // on the way down. What the pointer holds ends, as the trigger has moved from under it. What focus holds (or a
-    // press) stays, and is placed again beside its trigger in the next frame; it ends only once the trigger has left
-    // the window, where it can no longer be pointed at (SC 1.4.13, persistent).
+    // on the way down. What the pointer alone holds ends, as the trigger has moved from under it. What focus holds
+    // (with the pointer or without it) or a press holds stays, and is placed again beside its trigger in the next
+    // frame; it ends only once the trigger has left the window, or the container that scrolled, where it can no
+    // longer be pointed at (SC 1.4.13, persistent).
     let frame = 0;
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && contentRef.current?.contains(event.target)) return;
-      if (held.current.hover) {
+      if (held.current.hover && !held.current.focus && !held.current.pinned) {
         close();
         return;
       }
+      const scrolled = event.target;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const wrapper = wrapperRef.current;
@@ -283,7 +286,12 @@ export function Tooltip({
         const r = wrapper.getBoundingClientRect();
         const root = wrapper.ownerDocument.documentElement;
         const view = wrapper.ownerDocument.defaultView;
-        const gone = r.bottom < 0 || r.top > (view?.innerHeight ?? root.clientHeight) || r.right < 0 || r.left > root.clientWidth;
+        let gone = r.bottom < 0 || r.top > (view?.innerHeight ?? root.clientHeight) || r.right < 0 || r.left > root.clientWidth;
+        // A container the trigger is in has scrolled it out of its own box: it is clipped there and cannot be pointed at.
+        if (!gone && scrolled instanceof Element && scrolled !== root && scrolled.contains(wrapper)) {
+          const s = scrolled.getBoundingClientRect();
+          gone = r.bottom <= s.top || r.top >= s.bottom || r.right <= s.left || r.left >= s.right;
+        }
         if (gone) close();
         else place();
       });

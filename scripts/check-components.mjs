@@ -2198,6 +2198,7 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
   const frame = () => act(async () => { frames.splice(0).forEach((fn) => fn?.()); });
   // The trigger stands where `offset` puts it; the tip is 60 by 30; the window is 1024 by 768.
   let offset = 0;
+  let innerOffset = 0;
   const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
   const getRect = window.Element.prototype.getBoundingClientRect;
   const { useState } = React;
@@ -2211,14 +2212,16 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     return h(Tooltip, { id: 'tip-plain', content: 'Bold' },
       h('button', { id: 'plain', 'aria-pressed': pressed, onClick: () => setPressed(!pressed) }, 'B'));
   }
-  const view = await mount(h('div', null, h(Tooltip, { id: 'tip', content: 'Bold' }, h('button', { id: 'bold' }, 'B')), h(Disclosure), h(Plain)));
+  const view = await mount(h('div', null, h(Tooltip, { id: 'tip', content: 'Bold' }, h('button', { id: 'bold' }, 'B')), h(Disclosure), h(Plain),
+    h('div', { id: 'inner' }, h(Tooltip, { id: 'tip-inner', content: 'Inner' }, h('button', { id: 'inner-btn' }, 'I')))));
   const scroller = document.createElement('div');
   document.body.appendChild(scroller);
   try {
     const $ = (id) => document.getElementById(id);
     const wrapperOf = (id) => $(id).closest('.ekd-tooltip');
     window.Element.prototype.getBoundingClientRect = function fake() {
-      if (this.classList?.contains('ekd-tooltip')) return rect(300, 80 + offset, 40, 40);
+      if (this.id === 'inner') return rect(250, 60, 200, 300);
+      if (this.classList?.contains('ekd-tooltip')) return this.querySelector('#inner-btn') ? rect(300, 100 + innerOffset, 40, 40) : rect(300, 80 + offset, 40, 40);
       if (this.classList?.contains('ekd-tooltip-content')) return rect(0, 0, 60, 30);
       return rect(0, 0, 0, 0);
     };
@@ -2262,18 +2265,51 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     await frame();
     assert.ok(!isOpen(), 'a tooltip stayed open for a trigger that is out of the window');
     offset = 0;
-    await act(async () => $('menu').focus());
-    await act(async () => $('bold').focus());
+    await act(async () => $('bold').blur());
 
-    // What the pointer holds ends with a scroll, as the trigger has moved from under it.
-    await act(async () => wrapperOf('bold').dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body })));
+    // What the pointer alone holds ends with a scroll, as the trigger has moved from under it.
+    const enter = () => act(async () => wrapperOf('bold').dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body })));
+    const leave = () => act(async () => wrapperOf('bold').dispatchEvent(new window.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body })));
+    await enter();
     await clock.tick(350);
     assert.ok(isOpen());
     await act(async () => window.dispatchEvent(new window.Event('scroll')));
-    assert.ok(!isOpen(), 'a scroll did not close a tooltip that the pointer holds');
-    await act(async () => wrapperOf('bold').dispatchEvent(new window.PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body })));
+    assert.ok(!isOpen(), 'a scroll did not close a tooltip that the pointer alone holds');
+    await leave();
     await clock.tick(120);
+    // The pointer and keyboard focus both hold it: a scroll does not end what focus holds (SC 1.4.13, persistent), and
+    // the tip is placed again beside its trigger. The pointer resting on a control and focus on it is the usual case.
+    await act(async () => $('bold').focus());
+    await enter();
+    await clock.tick(350);
+    assert.ok(isOpen());
+    offset = 40;
+    await act(async () => window.dispatchEvent(new window.Event('scroll')));
+    assert.ok(isOpen(), 'a scroll closed a tooltip that both the pointer and keyboard focus hold');
+    await frame();
+    assert.ok(isOpen());
+    assert.equal(tip.style.top, '166px', 'a tooltip held by the pointer and focus was not placed again after a scroll');
+    await leave();
+    await clock.tick(120);
+    assert.ok(isOpen(), 'the pointer leaving closed a tooltip that focus holds');
+    offset = 0;
     await act(async () => $('bold').blur());
+
+    // A container the trigger is in has scrolled it out of its own box: the tip goes. Scrolled less, it is placed again.
+    const inner = () => wrapperOf('inner-btn');
+    await act(async () => $('inner-btn').focus());
+    assert.ok(isOpen('inner-btn'), 'keyboard focus did not show the tooltip in the scroller');
+    innerOffset = 100;
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(isOpen('inner-btn'), 'a container that still shows the trigger closed its tooltip');
+    assert.equal($('tip-inner').style.top, '246px', 'the tip was not placed again beside a trigger in a container that scrolled');
+    innerOffset = 300;
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(!inner().hasAttribute('data-open'), 'a tooltip stayed beside a trigger that a container had scrolled out of its box');
+    innerOffset = 0;
+    await act(async () => $('inner-btn').blur());
 
     // A trigger that opens something (aria-expanded becomes true) puts its tip away, so it does not stand over it.
     await act(async () => $('menu').focus());

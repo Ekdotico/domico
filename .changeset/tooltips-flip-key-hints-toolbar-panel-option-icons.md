@@ -16,9 +16,10 @@ the option list look and behave on every site that uses one.
   hover; a tooltip on text is still pressed open and pressed shut. A press on
   the control, a blur and Escape close it at once, and so does the trigger
   opening a panel or a menu (its `aria-expanded` becoming true); a plain toggle
-  keeps its tooltip when pressed. A scroll closes a tooltip the pointer holds,
-  and does not close one that keyboard focus holds: that is placed again beside
-  its trigger, and closes only once the trigger has left the window. It is
+  keeps its tooltip when pressed. A scroll closes a tooltip the pointer alone
+  holds, and does not close one that keyboard focus holds (with the pointer on
+  it or not): that is placed again beside its trigger, and closes only once the
+  trigger has left the window or the container that scrolled. It is
   centred under its trigger, where it began at the trigger's start edge, and 6px
   from it. It opens on the other side where it does not fit, and where it fits on
   neither takes the side with more room and stays inside the window. It is drawn

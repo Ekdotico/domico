@@ -837,11 +837,12 @@ arrived now comes up 350ms later.
 A trigger that discloses something says so with `aria-expanded`, and when that
 becomes true its tooltip goes, so it does not stand over the panel it opened;
 a plain toggle (`aria-pressed`) keeps its tooltip when it is pressed, as the
-prototype's does. A scroll closes a tooltip the pointer holds, as the trigger
-has moved from under the pointer. A tooltip that keyboard focus holds survives a
-scroll, however it came (the page scrolling a focused control into view among
+prototype's does. A scroll closes a tooltip the pointer alone holds, as the
+trigger has moved from under the pointer. A tooltip that keyboard focus holds,
+with the pointer on it or not, survives a scroll, however it came (the page scrolling a focused control into view among
 them), and is placed again beside its trigger in the next frame; it closes only
-once its trigger has left the window (WCAG 1.4.13, persistent). Escape is the
+once its trigger has left the window, or the container that scrolled it out of
+its own box (WCAG 1.4.13, persistent). Escape is the
 tooltip's while it is showing and is kept from a toolbar or a dialog behind it,
 so from a toolbar a keyboard reader presses it twice where the prototype takes
 one: dismissing a tip without moving focus is what 1.4.13 asks of it.
@@ -2126,8 +2127,9 @@ ground and no colour. The prototype colours them burgundy; the catalogue keeps
 burgundy off anything a person can press and `--hl-mark` for a writer's own
 highlight, so the mark is a weight, which needs no token and reads the same in
 all eight palettes and on the chosen row. Commissioner is a variable face with
-a real 600, not a synthesised bold, with the same advance width at 400 and
-600, so the label does not move as letters are typed. Forced colours, which may take the weight away, underline the letters. The letters
+a real 600, not a synthesised bold. The label moves within a pixel as the
+letters turn semibold (0.72px measured over nine letters), and the detail stays
+at the end of the row. Forced colours, which may take the weight away, underline the letters. The letters
 are read with the rest of the label: the option is named by its whole text.
 Text elsewhere in a label is not marked.
 

@@ -1224,16 +1224,16 @@ await it('Button: size, the icon at its size, and the filled danger variant', as
   const button = view.container.querySelector('button');
   assert.equal(button.getAttribute('data-size'), 'small');
   assert.equal(button.getAttribute('data-leading-icon'), '');
-  assert.equal(button.querySelector('svg').getAttribute('width'), '16', 'the small button\'s icon is not 16px');
+  assert.equal(button.querySelector('svg').getAttribute('width'), '14', 'the small button\'s icon is not 14px');
   await view.rerender(h(Button, { icon: icons.SearchIcon }, 'Find'));
   assert.ok(!button.hasAttribute('data-size'), 'the medium button writes a size');
-  assert.equal(button.querySelector('svg').getAttribute('width'), '18', 'the medium button\'s icon is not 18px');
+  assert.equal(button.querySelector('svg').getAttribute('width'), '16', 'the medium button\'s icon is not 16px');
   await view.rerender(h(Button, { icon: icons.SearchIcon, label: 'Find', size: 'small' }));
   // The tooltip wraps an icon-only button, so the button is a new element.
   const only = view.container.querySelector('button');
   assert.equal(only.getAttribute('data-icon-only'), '');
   assert.ok(!only.hasAttribute('data-leading-icon'), 'an icon-only button takes the nudge of a leading icon');
-  assert.equal(only.querySelector('svg').getAttribute('width'), '16');
+  assert.equal(only.querySelector('svg').getAttribute('width'), '14');
   await view.rerender(h(Button, { variant: 'destructive-filled' }, 'Delete account'));
   assert.equal(view.container.querySelector('button').getAttribute('data-variant'), 'destructive-filled');
   await view.unmount();
@@ -1241,7 +1241,7 @@ await it('Button: size, the icon at its size, and the filled danger variant', as
   const a = link.container.querySelector('a');
   assert.equal(a.getAttribute('data-size'), 'small');
   assert.equal(a.getAttribute('data-variant'), 'destructive-filled');
-  assert.equal(a.querySelector('svg').getAttribute('width'), '16');
+  assert.equal(a.querySelector('svg').getAttribute('width'), '14');
   await link.unmount();
 });
 
@@ -1279,15 +1279,15 @@ await it('the icon set exports its 83 names', () => {
   }
 });
 
-await it('Button and ButtonLink draw a leading icon, decorative, at 18px', async () => {
+await it('Button and ButtonLink draw a leading icon, decorative, at 16px', async () => {
   const view = await mount(
     h('div', null, h(Button, { icon: SearchIcon }, 'Search'), h(ButtonLink, { href: '/x', icon: SearchIcon }, 'Open')),
   );
   for (const control of view.container.querySelectorAll('.ekd-button')) {
     const svg = control.firstElementChild;
     assert.equal(svg.tagName.toLowerCase(), 'svg');
-    assert.equal(svg.getAttribute('width'), '18');
-    assert.equal(svg.getAttribute('height'), '18');
+    assert.equal(svg.getAttribute('width'), '16');
+    assert.equal(svg.getAttribute('height'), '16');
     assert.equal(svg.getAttribute('aria-hidden'), 'true');
   }
   await view.unmount();

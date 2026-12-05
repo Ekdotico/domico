@@ -336,12 +336,17 @@ toward white in a dark one, so the control darkens on light grounds and lightens
 on dark ones, and is written out per palette in OKLCH. `--danger-ink` is
 `--accent-ink`, the ink Domico holds on a filled ground in each mode: white in a
 light mode, a dark ink in a dark one. The prototype uses `--bg-canvas` for it in
-a dark mode, which is slightly different; which is right is the owner's to
-decide. Both are declared in all eight palette files, as the other aliases are.
+a dark mode, which is slightly different; the owner chose `--accent-ink`
+(`v4w1-danger-ink-dark`, 4 December 2026). Both are declared in all eight
+palette files, as the other aliases are.
 `check:contrast` holds the ink at 4.5:1 on both fills and the hover at 3:1
-against `--bg-surface`, `--bg-canvas` and `--bg-raised`. The control that uses
-them comes in a later release. Do not use either for a state wash or a boundary:
-a wash is `--danger-soft`, and a boundary is `--danger`.
+against `--bg-surface`, `--bg-canvas` and `--bg-raised`. The controls that use
+them are `Button variant="destructive-filled"`, which is `--danger` with the
+ink and `--danger-hover` under the pointer, and the pressed state of
+`variant="destructive"`, which takes the filled look. The outline's hover is the
+`--danger-soft` wash, not the fill the prototype gives it. Do not use either
+token for a state wash or a boundary: a wash is `--danger-soft`, and a boundary
+is `--danger`.
 
 **When not to.** Do not colour a whole row or card in a state value; the house
 treatment for a toned surface is a full hairline in the type's hue over the

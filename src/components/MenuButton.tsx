@@ -93,7 +93,7 @@ export interface MenuButtonItem {
   disabled?: boolean;
   /** Draws a hairline above this action, where a new group starts. */
   separatorBefore?: boolean;
-  /** An icon component, drawn at 16px before the label. A picture of the action, hidden from a screen reader. */
+  /** An icon component, drawn at 14px before the label (the prototype's box). A picture of the action, hidden from a screen reader. */
   icon?: ButtonIcon;
   /** The item is a choice, not an action: one of several (`radio`) or a setting that is on or off (`checkbox`). */
   choice?: 'radio' | 'checkbox';
@@ -324,7 +324,7 @@ export function MenuButton({
                 <>
                   {Icon ? (
                     <span className="ekd-menu-icon">
-                      <Icon size={16} />
+                      <Icon size={14} />
                     </span>
                   ) : null}
                   <span className="ekd-menu-label">{item.label}</span>

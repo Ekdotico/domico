@@ -70,8 +70,8 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'destructive' | 
 
 /**
  * `small` is the 32px button (44px where the pointer is coarse or the window is under 760px wide): 13px type, 12px
- * inline padding and a 16px icon, for a row of controls that stands beside text, such as a code block's header.
- * `medium`, the default, is the 40px button with a 18px icon.
+ * inline padding and a 14px icon, for a row of controls that stands beside text, such as a code block's header.
+ * `medium`, the default, is the 40px button with a 16px icon.
  */
 export type ButtonSize = 'medium' | 'small';
 
@@ -165,11 +165,13 @@ export function PendingButton({
 export type ButtonIcon = ComponentType<IconProps>;
 
 /**
- * The icon drawn before a label: 18px on the medium button and 16px on the small one (the prototype's), decorative
- * (the label names the control), with the button's own gap between them.
+ * The icon drawn before a label: 16px on the medium button and 14px on the small one, decorative (the label names
+ * the control), with the button's own gap between them. These are the prototype's drawn boxes, and not the size it
+ * asks for: its icon component draws an 18 or a 16 at seven eighths of it (15.75px and 14px), so a button that
+ * drew an 18px glyph would be 2.25px wider than the prototype's, where 16px is a quarter of a pixel under it.
  */
 function iconFor(Icon: ButtonIcon | undefined, size: ButtonSize): ReactNode {
-  return Icon ? <Icon size={size === 'small' ? 16 : 18} /> : null;
+  return Icon ? <Icon size={size === 'small' ? 14 : 16} /> : null;
 }
 
 /**

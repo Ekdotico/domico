@@ -1848,7 +1848,7 @@
 }
 /* The small button, by `size="small"`: 32px high, 13px type and 12px inline
    padding (the prototype's), for a row of controls that stands beside text, a
-   code block's header or a top bar that has narrowed. Its icon is 16px, which
+   code block's header or a top bar that has narrowed. Its icon is 14px, which
    the component draws. Before the quiet and the leading-icon rules, which
    name the padding of one variant and of an icon and so must come after it. */
 .ekd-button[data-size="small"] {
@@ -1889,7 +1889,7 @@
   padding-inline-start: calc(var(--sp-3) - 2px * var(--scale));
 }
 /* A Button or ButtonLink with an icon and no children: a square the size of
-   the target, 40px, holding an 18×18 glyph (16×16 on the small one, which is
+   the target, 40px, holding a 16×16 glyph (14×14 on the small one, which is
    32px). The variants, states and reduced-motion rule apply unchanged, and the
    focus ring is the global one. The box is the target (WCAG 2.5.8 asks 24px),
    so there is no transparent ::after reaching past it, as there was while the
@@ -2996,7 +2996,7 @@ textarea.ekd-field-input {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-/* The icon before the label: a picture of the action, 16px, in the ink the
+/* The icon before the label: a picture of the action, 14px, in the ink the
    option list's icon takes (--fg-2, which holds as a mark on the raised surface
    in all eight palettes where --fg-3 does not in sepia dark) and the chosen
    row's --accent. */

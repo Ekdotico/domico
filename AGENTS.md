@@ -87,8 +87,10 @@ document's text (each is 1 unset), and `--ekd-sheet-margin` on the sheet or an
 ancestor, for the room at its end edge where notes stand. The `--ekd-table-*`
 properties are the package's own, written by each table block for its lines,
 and so is `--ekd-rise`, the distance a floating toolbar and an option list
-rise or drop as they come in, which the stylesheet sets for itself. An
-application never sets one of them. A table's lines are chosen with
+rise or drop as they come in, which the stylesheet sets for itself, and so are
+`--ekd-origin-x` and `--ekd-origin-sign`, the two offsets of a dialog's entry,
+which the stylesheet sets and the dialog writes itself when it is given an
+`origin`. An application never sets one of them. A table's lines are chosen with
 `data-frame`, `data-line-style` and `data-borders`, which the editor writes. A
 table's states are attributes too, and the editor writes them and the package
 draws them: `data-table-current` on the figure of the table that has the
@@ -277,6 +279,14 @@ Do not pass `label` or `triggerLabel`, and do not wrap it — an application
 supplies placement and nothing else. Two instances on one page means two
 elements claiming the same accessible name.
 
+Where an application opens it from a control of its own, an item in its account
+menu, it passes `open`, `onOpenChange` and `anchorRef` (the owner's answer on the
+top bar, `v4-top-bar`), and the component draws only the panel: it is placed
+under the anchor, and the application writes no `.appearance-*` rule, hides no
+trigger and clicks none from a script, which is what the prototype did. It sets
+`aria-expanded` and `aria-controls` (the panel's `id`) on the control that opens
+it. There is still one instance on a page, and no second store of the choice.
+
 ## Key hints, tooltips, and the bars they keep clear of
 
 A shortcut shown beside a control is the package's `Kbd`, in the control's
@@ -284,17 +294,21 @@ tooltip or its menu, and never a `<kbd>` of the application's own with a
 rule on it. The chip is a picture and is hidden from a screen reader, so the
 control it belongs to carries the shortcut too: `aria-keyshortcuts` with
 `shortcutAria` from `@ekdotico/domico/a11y`, which names both platforms and
-reads none, so it can be written during render. `shortcutLabel` reads the
+reads none, so it can be written during render, or `useShortcutAria` in a
+component that renders in the browser, which writes the pair for the server and
+the platform's own once hydrated (on Windows the first of the pair is the
+Windows key, which does nothing). `shortcutLabel` reads the
 platform and belongs to an effect or an event handler.
 
-A tooltip, and a list at the text cursor, open on the side that has room. An
-application that keeps a bar over its content (a top bar, a sticky row, a
-status line) writes `data-page-bar` once on each, where the bar is drawn, and
-every tooltip and list reads it: no call names a bar, and the application does
-not write a position, a `z-index` or a flip of its own. The box is drawn in the
-top layer in viewport coordinates, and a rule an application writes on
-`.ekd-tooltip-content` or `.ekd-option-list` is the override the discipline
-check refuses. A panel
+A tooltip, a menu's list, and a list at the text cursor, open on the side that
+has room. An application that keeps a bar over its content (a top bar, a sticky
+row, a status line) writes `data-page-bar` once on each, where the bar is drawn,
+and every tooltip, menu and list reads it: no call names a bar, and the
+application does not write a position, a `z-index` or a flip of its own. A
+tooltip's box and an option list are drawn in the top layer in viewport
+coordinates, and a menu's list is placed beside its button; a rule an
+application writes on `.ekd-tooltip-content`, `.ekd-option-list` or
+`.ekd-menu-list` is the override the discipline check refuses. A panel
 that a toolbar opens is marked `data-toolbar-panel`, which takes its controls out of
 the row's roving focus and is all the package asks of it.
 

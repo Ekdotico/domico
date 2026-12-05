@@ -89,7 +89,7 @@ packages are being installed, and fatal when this one is.
 | `@ekdotico/domico/components` | The shared React components |
 | `@ekdotico/domico/icons` | The icon set: domico's own, built on Tabler, vendored, at the house stroke weight |
 | `@ekdotico/domico/theme` | Theme and mode switching, and the first-paint init script |
-| `@ekdotico/domico/a11y` | `useModalSurface` and `inertOutside` for a modal surface, `isShortcut`, `shortcutLabel` and `shortcutAria` for a ⌘/Ctrl chord, with Shift and Alt where it has them, `useNavShortcuts` and `attachNavShortcuts` for numbered navigation shortcuts, and `attachImageResize` for the handle on an image block |
+| `@ekdotico/domico/a11y` | `useModalSurface` and `inertOutside` for a modal surface, `isShortcut`, `shortcutLabel`, `shortcutAria` and `useShortcutAria` for a ⌘/Ctrl chord, with Shift and Alt where it has them, `useNavShortcuts` and `attachNavShortcuts` for numbered navigation shortcuts, and `attachImageResize` for the handle on an image block |
 | `@ekdotico/domico/fonts` | Font loading configuration for the three locked families |
 | `@ekdotico/domico/color` | `oklchToHex` and the rest of the package's OKLCH and sRGB maths, for a surface that cannot paint `oklch()`, such as an Open Graph image |
 | `@ekdotico/domico/mermaid` | Mermaid `themeVariables` for all eight palettes |
@@ -282,6 +282,36 @@ press outside closes it, and Tab leaves. On opening, focus lands on the theme
 already selected rather than on the first option, because the theme switcher is
 one tab stop parked on the active choice.
 
+**Opened from a control of the application's own.** An account menu with an
+"Appearance" item, or a button elsewhere, may open the panel. Give it `open`,
+`onOpenChange` and `anchorRef`, and the component draws no button of its own, only
+the panel:
+
+```tsx
+const [appearance, setAppearance] = useState(false);
+const account = useRef<HTMLSpanElement>(null);
+
+<span ref={account}>
+  <MenuButton label="Eleni" align="end" variant="quiet"
+    items={[{ label: 'Appearance', onSelect: () => setAppearance(true) }, …]} />
+</span>
+<AppearanceMenu open={appearance} onOpenChange={setAppearance} anchorRef={account} id="appearance" />
+```
+
+The panel is placed under the element `anchorRef` names, its end edge on that
+element's, inside the window and clear of every `data-page-bar` element, and
+placed again on a resize and a scroll; with no anchor it stands at the top of the
+window at its end. It is the same disclosure: no focus trap and no `aria-modal`,
+focus lands on the theme in use, Escape closes it and puts focus back on the
+control that had it (the menu button the item was in; `anchorRef` where that is
+gone), a press outside or Tab out closes it, and neither takes focus from where
+the reader went. The state is the one the component has always used, the
+provider's and the cookie's: there is no second store. The application sets
+`aria-expanded` and `aria-controls` (the `id` it gave the panel) on the control
+that opens it, and the panel names itself "Appearance" as a group, since there
+is no button beside it to name it. The application writes no `.appearance-*`
+rule and does not click a hidden trigger.
+
 Both properties are optional: `label` is the row label inside the panel, which
 defaults to "Theme" and is also the accessible name of the theme group beneath
 it, and `triggerLabel` is the accessible name on the button, which defaults to
@@ -400,8 +430,8 @@ the platform's, and every attribute the native element takes passes through.
 
 | Component | What it is | Stylesheet |
 |---|---|---|
-| `Button` | Four variants, `primary`, `secondary`, `quiet`, and `destructive`, a pending state, and for `quiet` an `edge` (`start` or `end`) that sets its text on the edge of the column | `styles/button.css` |
-| `ButtonLink` | The button's skin on an `<a>`, for navigation; the same four variants, no pending state | `styles/button.css` |
+| `Button` | Five variants, `primary`, `secondary`, `quiet`, `destructive` and `destructive-filled`, two sizes (`medium`, and `small` at 32px), a pending state that keeps the button's width, and for `quiet` an `edge` (`start` or `end`) that sets its text on the edge of the column | `styles/button.css` |
+| `ButtonLink` | The button's skin on an `<a>`, for navigation; the same five variants and two sizes, no pending state | `styles/button.css` |
 | `TextField` | A single-line field with a label, a hint, and a message | `styles/form.css` |
 | `PasswordField` | A password field with a button that shows what is typed | `styles/form.css` |
 | `OneTimeCodeField` | One field for a numeric code, six digits unless told otherwise | `styles/form.css` |
@@ -754,9 +784,41 @@ press, and keeps focus; pass `pending` to drive it yourself. This is the
 behaviour `GateSubmitButton` has always had, and that component is now this one
 with the gate's class and its two default labels.
 
-The `destructive` variant is a danger hairline and not a filled button, because
-no ink holds on `--danger` in all eight palettes. Its label names what is
-removed.
+**The danger variants.** `destructive` is a danger hairline that fills with the
+`--danger-soft` wash under the pointer, and while it is pressed takes the
+filled look, `--danger-hover` with `--danger-ink` on it. `destructive-filled` is
+for the gravest act ("Delete account"): `--danger` with `--danger-ink` on it,
+and `--danger-hover` under the pointer. Neither fills on keyboard focus, as the
+prototype's outline does: the ring is the focus mark. The label names what is
+removed, and a view has one filled danger button at most. The two tokens are
+the catalogue's (`design-tokens.md`, "State"), added with the ink that holds on
+`--danger` in all eight palettes at 4.5:1, which is what the first version of
+this variant lacked.
+
+**The small button.** `size="small"` is 32px high (44px in the cases below),
+13px text, 12px inline padding and a 14px icon: for a row of controls that
+stands beside text, such as a code block's header. An icon-only small button is
+a 32px square (44px).
+
+**Pending keeps its width.** With a `pendingLabel` both labels are in the
+button, one cell on top of the other, so the button is as wide as the longer
+and does not move when the operation starts. The one not shown is
+`visibility: hidden`, which takes it out of the accessibility tree as well, so
+the name is read once; the button is `aria-live="polite"` and `aria-busy`, and
+stays `aria-disabled` and not `disabled`, so it keeps focus and refuses a second
+press. The pending label is italic at regular weight, and where the button has
+an icon it stands in both labels. Without a `pendingLabel` the label stays.
+
+**Quiet, an icon, pressed, open.** A quiet button has 12px of inline padding,
+where a bordered one has 16px, and an icon before the label sits 2px nearer the
+edge than the padding says (the glyph's own margin makes it look that much
+further in): 14px at the start of a bordered button, 10px of a quiet one. The
+margin of `edge` follows. Pressed, every variant has the inset shadow of
+`--shadow-inset`; the prototype's secondary and quiet buttons also draw a 2px
+line of the accent along the foot, which is not carried, since a coloured line
+along one edge is the pattern `AGENTS.md` refuses. A button with `aria-expanded="true"`
+(the trigger of an open menu or panel) takes the `--accent-soft` wash, the
+primary and the filled danger button excepted.
 
 **The size.** A button is 15px text at weight 500, and its target is 40px high,
 on a coarse pointer (a finger) or in a window under 760px wide 44px, whatever
@@ -802,6 +864,36 @@ confirmation, and give the dialog a button of its own that calls `onClose`.
 `initialFocusRef` chooses where focus lands on opening, and `aria-describedby`
 passes through for a sentence that should be read with the dialog's name.
 
+**The footer, the origin and the drawer.**
+
+```tsx
+<Dialog
+  open={open} onClose={close} title="Rename document" origin={{ x: rowCentre.x, y: rowCentre.y }}
+  initialFocusRef={cancel}
+  footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" type="submit" form="rename">Save</Button></>}
+>
+  <form id="rename">…</form>
+</Dialog>
+<Dialog kind="drawer" open={open} onClose={close} title="Settings" closeLabel="Close">…</Dialog>
+```
+
+`footer` holds the actions, under a hairline that runs the width of the dialog,
+at its end edge, in the order written: the way out first, the way forward last.
+They wrap where the dialog is narrow. A submit button in it names the form with
+`form`. `origin` is the point the dialog comes from, in viewport pixels, such
+as the centre of the row the reader pressed: it fades in over 220ms from a few
+pixels toward that point (6px at most), and from 6px below without one. It
+does not grow, since the house rule refuses scale (the owner's answer on
+motion, `v4-motion`), and it leaves at once: a native dialog closes when told,
+and holding it up to fade it out would gate the close on a timer, which the
+reduced-motion rule forbids. Where reduced motion is asked for, it appears.
+`kind="drawer"` docks the same dialog at the inline end of the window, full
+height and 320px wide at most, and it slides in from that edge (left to right
+in a right-to-left page, and not at all under reduced motion). The drawer has
+the dialog's name, focus, Escape and return of focus, since it is the same
+element; it is for a panel read beside the page, and `NavDrawer` stays the
+navigation from the start edge.
+
 ### The tooltip
 
 ```tsx
@@ -842,7 +934,13 @@ trigger has moved from under the pointer. A tooltip that keyboard focus holds,
 with the pointer on it or not, survives a scroll, however it came (the page scrolling a focused control into view among
 them), and is placed again beside its trigger in the next frame; it closes only
 once its trigger has left the window, or the container that scrolled it out of
-its own box (WCAG 1.4.13, persistent). Escape is the
+its own box (WCAG 1.4.13, persistent). A trigger half out of its container is
+still half there to be pointed at and keeps its tip, down the block axis and the
+inline one; a container and the window that scroll in one frame are both read, so
+the last event of the frame does not hide the one before it; and a trigger in an
+open popover or a modal dialog, which is drawn in the top layer and which no
+scroller clips, is not taken as clipped by a scroller that holds the popover in
+the page. Escape is the
 tooltip's while it is showing and is kept from a toolbar or a dialog behind it,
 so from a toolbar a keyboard reader presses it twice where the prototype takes
 one: dismissing a tip without moving focus is what 1.4.13 asks of it.
@@ -925,6 +1023,14 @@ children (`<Kbd>Esc</Kbd>`) reads no platform and is drawn at once. It is
 shortcut from `aria-keyshortcuts` on the control it belongs to, which is why
 `shortcutAria` is written for it. A touch screen with no hover has no keys,
 and the chip is not drawn there.
+
+`shortcutAria` names both platforms ("Meta+B Control+B"), so a server render and
+a hydration agree; on Windows the first is the Windows key, which does nothing,
+and a screen reader there says it first. In a component that renders in the
+browser, `useShortcutAria('b')` (from `@ekdotico/domico/a11y`) writes the pair
+for the server and during hydration and the platform's own, "Meta+B" or
+"Control+B", from the first browser render on; a server component keeps
+`shortcutAria`.
 
 ### Which ink on which surface
 
@@ -1539,13 +1645,38 @@ does choosing an action, before the action runs. Tab closes the list and moves
 on, and a press outside closes it. It does not find an action by its first
 letter.
 
-A menu holds actions, and nothing in it stays selected. A value chosen from a
-list is a `Select`.
+A menu holds actions, and closes on every one. A value chosen from a long list
+is a `Select`, and a setting a reader compares against the page is a
+disclosure, as the appearance control is. A short list of choices (the sort
+order, the colour mode where the page does not change under the reader) is a
+menu of items with `choice`:
+
+```tsx
+<MenuButton label="Sort by" align="end" size="small" variant="quiet" items={[
+  { label: 'Title', icon: TextIcon, choice: 'radio', checked: sort === 'title', onSelect: () => setSort('title') },
+  { label: 'Edited', icon: ClockIcon, choice: 'radio', checked: sort === 'edited', onSelect: () => setSort('edited') },
+]} />
+```
+
+A `choice` item is a `menuitemradio` or a `menuitemcheckbox` with
+`aria-checked`, drawn with the frame and the wash of a chosen row (the same as
+the option list's, never a stripe at one edge) and a check at its end, so it is
+not told by colour alone; the list opens with focus on the chosen one. `icon`
+is an icon component, drawn at 14px before the label and hidden from a screen
+reader.
+
+Rows are 40px (44px on a coarse pointer or under 760px), 15px, with a hairline
+between them. The list hangs from the button's start edge, or its end edge with
+`align="end"`, under it where it fits and above it where it does not, and where
+it fits on neither it takes the side with more room and scrolls. It stays
+inside the window and clear of every element the page marks `data-page-bar`, by
+the option list's rules (`placeOptionList`, in `menuPlacement.ts`), and is placed
+again on a resize. While the list is open the button takes the wash.
 
 An action with `disabled` stays in the list and takes focus, with
 `aria-disabled`, so the list is the same list each time. The button is a
-`Button`, `secondary` unless `variant` says otherwise, and its other attributes
-pass through.
+`Button`, `secondary` unless `variant` says otherwise, `size` passes to it, and
+its other attributes pass through.
 
 ### The sync status
 
@@ -2109,6 +2240,15 @@ once on each as `Tooltip` reads them: no prop names a bar. The bars docked at th
 top and at the foot of what is visible give the list a band to stay inside, and
 it stands 4px from each, where with no bars it stands 16px from the window's
 edges. A sticky row that has not reached the top is no limit.
+
+**Holding the height.** `holdHeight` keeps the list as tall as the tallest it
+has been since it opened while the options are filtered to fewer, so the rows
+stay where the eye left them and a list opened above the cursor does not move
+its top edge down at each letter (the prototype's palette does this). It is off
+by default: a list that closes up to its rows is the plainer answer. The height
+is dropped when the list closes, and is never more than the room the window
+has, where the list scrolls as it always does. An application does not write a
+size on `.ekd-option-list`; this is the way to ask for one.
 
 **An icon or a character before the label.** An option's `icon` is a node: an
 icon at 18px (set with the icon's own `size`) or a character, which is set in

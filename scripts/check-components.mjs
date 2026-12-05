@@ -7728,7 +7728,7 @@ await it('check:discipline refuses an application that overrides a class the pac
     const sheet = (name, css) => writeFileSync(join(app, 'app', name), css);
 
     // check:discipline
-    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.z:not(:not(.a)) { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
+    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.z:not(:not(.a)) { color: var(--fg-1); }\n.row:has(.ekd-button) { color: var(--fg-1); }\n.row:has(> .ekd-button, [class~="ekd-button"]) .cell { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
     let result = run('check-discipline.mjs');
     assert.equal(result.status, 0, `an application that overrides nothing fails: ${result.stdout}`);
     assert.match(result.stdout, /ok\s+overrides/);
@@ -7746,6 +7746,15 @@ await it('check:discipline refuses an application that overrides a class the pac
       ['.x:not(:not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a :not() inside a :not()'],
       ['.page :not(:not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a double negation after a descendant combinator'],
       ['.x:not(.a, :not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a :not() inside a :not() with another argument'],
+      ['.x [class~="ekd-button"] { margin: 0; }\n', 'selects .ekd-button by [class~=]'],
+      ['.x [class=\'ekd-button\'] { margin: 0; }\n', 'selects .ekd-button by [class=]'],
+      ['.x [class^="ekd-but"] { margin: 0; }\n', 'selects .ekd-button by the beginning of its name'],
+      ['.x [class*="-butt"] { margin: 0; }\n', 'selects .ekd-button by a part of its name'],
+      ['.x [class$="-button"] { margin: 0; }\n', 'selects .ekd-button by the end of its name'],
+      ['.x .ekd\\-button { margin: 0; }\n', 'selects .ekd-button with an escaped hyphen'],
+      ['.x .ekd\\2d button { margin: 0; }\n', 'selects .ekd-button with a hexadecimal escape'],
+      ['.x:has(.a) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a :has()'],
+      ['.x:has(.ekd-button):not(.a) .ekd-table-caption { margin: 0; }\n', 'declares on a class the package draws after a :has() that names another'],
     ]) {
       sheet('breach.module.css', css);
       result = run('check-discipline.mjs');

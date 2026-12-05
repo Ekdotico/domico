@@ -2462,6 +2462,86 @@ textarea.ekd-field-input {
 /* The backdrop inherits from the dialog, so the token resolves in whichever
    palette the document is in. */
 .ekd-dialog::backdrop { background: var(--overlay-scrim); }
+/* The entry, by the owner's answer on motion (v4-motion): a surface that comes
+   into the window may move as it does, and nothing already on screen does. The
+   dialog fades in over 220ms from a few pixels toward the point it was opened
+   from, or from below when it was opened from none, 6px at most, and does not
+   grow: the prototype's 1.5% scale is the one movement the house rule refuses
+   whatever the surface. It leaves at once, as a native dialog does: holding it
+   on screen to fade it out would be gating a close on a timer or an event, which
+   the reduced-motion rule forbids. The two offsets are private custom properties:
+   the stylesheet sets them to a rise from below, and the component writes them
+   on the dialog, inline, when it is given an origin. An application never sets
+   one. Reduced motion asks for none of it, and the dialog appears. */
+.ekd-dialog {
+  --ekd-origin-x: 0px;
+  --ekd-origin-sign: 1;
+}
+.ekd-dialog[open] {
+  animation: ekd-dialog-in var(--dur-base) var(--ease-soft);
+}
+.ekd-dialog[open]::backdrop {
+  animation: ekd-dialog-backdrop-in var(--dur-base) var(--ease-soft);
+}
+@keyframes ekd-dialog-in {
+  from {
+    opacity: 0;
+    translate: var(--ekd-origin-x) calc(var(--ekd-origin-sign) * calc(6px * var(--scale)));
+  }
+}
+@keyframes ekd-dialog-backdrop-in {
+  from { opacity: 0; }
+}
+/* The actions, under a hairline and at the end of the row, in the order the
+   application writes them: the way out and then the way forward. The dialog's
+   padding is 24px on every side, so the footer takes it back at the sides and
+   the foot and gives the line the width of the dialog, and keeps the 24px for
+   the buttons themselves. The gap is the prototype's, 12px, and they wrap
+   where the dialog is narrow or the text is large. */
+.ekd-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  margin: var(--sp-6) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6));
+  padding: var(--sp-4) var(--sp-6);
+  border-block-start: 1px solid var(--rule);
+}
+/* The drawer: the same dialog, docked at the inline end of the window, full
+   height and 320px wide at most (the prototype's), square, with its one line
+   on the side that faces the page. It is a column, so the footer stands at its
+   foot whatever the body holds, and the body scrolls with the rest. It slides
+   in from the edge it is on, which is a surface entering the window. */
+.ekd-dialog[data-kind="drawer"] {
+  inline-size: min(calc(320px * var(--scale)), 86vw);
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  margin-block: 0;
+  margin-inline: auto 0;
+  border-width: 0;
+  border-inline-start-width: 1px;
+  border-radius: 0;
+}
+.ekd-dialog[data-kind="drawer"][open] {
+  display: flex;
+  flex-direction: column;
+  animation-name: ekd-drawer-in;
+}
+.ekd-dialog[data-kind="drawer"] .ekd-dialog-body { flex: 1 1 auto; }
+.ekd-dialog[data-kind="drawer"] .ekd-dialog-footer { margin-block-start: auto; }
+@keyframes ekd-drawer-in {
+  from { translate: 100% 0; }
+}
+.ekd-dialog[data-kind="drawer"][open]:dir(rtl) { animation-name: ekd-drawer-in-rtl; }
+@keyframes ekd-drawer-in-rtl {
+  from { translate: -100% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ekd-dialog[open],
+  .ekd-dialog[data-kind="drawer"][open],
+  .ekd-dialog[open]::backdrop { animation: none; }
+}
 .ekd-dialog-header {
   display: flex;
   align-items: flex-start;

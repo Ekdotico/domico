@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
+  optionListBand,
   optionListOptionId,
   placeOptionList,
   type OptionListAnchor,
   type OptionListItem,
 } from './optionListHelpers.js';
 import { useBeforePaint } from './viewport.js';
+import { PAGE_BAR } from './pageBar.js';
 
 /**
  * A list of options at the text cursor, filtered by what is typed, that never
@@ -254,6 +256,20 @@ export interface OptionListProps {
    * name is the label alone.
    */
   detailInName?: boolean;
+  /**
+   * The side the list opens on where it fits on both: `'below'` the cursor
+   * unless given, and `'above'` for a list that should leave the text under
+   * the line being written clear. It opens on the other side where it does not
+   * fit, and on the side with more room where it fits on neither.
+   */
+  prefer?: 'below' | 'above';
+  /**
+   * What has been typed. An option whose label starts with it, ignoring case,
+   * has those letters set semibold in the row's own ink (`<span
+   * class="ekd-option-match">`), which is read with the rest of the label; the rest of the label is as it was. Nothing is
+   * marked for text elsewhere in a label.
+   */
+  query?: string;
   className?: string;
 }
 
@@ -264,6 +280,21 @@ export interface OptionListProps {
  * nothing has yet shown a product needing another.
  */
 const ACTIVE_SETTLE_MS = 150;
+
+/** The distance the list keeps from a bar the page keeps over its content, in CSS pixels. */
+const BAND_GAP_PX = 4;
+
+/** The label with the letters typed so far marked, when the label starts with them. */
+function marked(label: string, query: string | undefined) {
+  const typed = query?.trim();
+  if (!typed || !label.toLocaleLowerCase().startsWith(typed.toLocaleLowerCase())) return label;
+  return (
+    <>
+      <span className="ekd-option-match">{label.slice(0, typed.length)}</span>
+      {label.slice(typed.length)}
+    </>
+  );
+}
 
 export function OptionList({
   id,
@@ -282,13 +313,15 @@ export function OptionList({
   announceAfterMs = 500,
   announceActive,
   detailInName = true,
+  prefer = 'below',
+  query,
   className,
 }: OptionListProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Read by listeners that outlive a render, so each sees the latest.
-  const latest = useRef({ anchor, onDismiss, closed });
-  latest.current = { anchor, onDismiss, closed };
+  const latest = useRef({ anchor, onDismiss, closed, prefer });
+  latest.current = { anchor, onDismiss, closed, prefer };
 
   const place = () => {
     const box = boxRef.current;
@@ -323,11 +356,20 @@ export function OptionList({
     const scrolled = list?.scrollTop ?? 0;
     box.style.maxBlockSize = '';
     const size = box.getBoundingClientRect();
+    // With bars the page keeps over its content (`data-page-bar`), the band
+    // between the ones docked at the top and the foot is the viewport, and the
+    // list stands 4px from each; without them, 16px from the edges.
+    const bars = [...box.ownerDocument.querySelectorAll(PAGE_BAR)]
+      .map((bar) => bar.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0);
+    const band = bars.length > 0 ? optionListBand(bars, viewport) : null;
     const placed = placeOptionList({
       anchor: rect,
       size: { width: size.width, height: size.height },
-      viewport,
+      viewport: band ? { ...viewport, y: band.top, height: band.bottom - band.top } : viewport,
       rtl,
+      prefer: latest.current.prefer,
+      ...(band ? { gutterBlock: BAND_GAP_PX } : {}),
     });
     // Written to the element and not through React, as `keepInViewport` does:
     // a scroll places the list again without a render. These are style
@@ -566,7 +608,12 @@ export function OptionList({
               }}
               onClick={() => onSelect(option.id)}
             >
-              <span className="ekd-option-label">{option.label}</span>
+              {option.icon != null && (
+                <span className="ekd-option-icon" aria-hidden="true">
+                  {option.icon}
+                </span>
+              )}
+              <span className="ekd-option-label">{marked(option.label, query)}</span>
               {option.detail != null && (
                 <span className="ekd-option-detail" aria-hidden={detailInName ? undefined : true}>
                   {option.detail}

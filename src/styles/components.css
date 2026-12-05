@@ -2385,29 +2385,39 @@ textarea.ekd-field-input {
 }
 
 /* --- Tooltip ------------------------------------------------------------- */
-/* Tooltip. Shown from `data-open`, which the component sets on hover, on
-   keyboard focus and on a press of its own trigger, and clears on Escape.
+/* Tooltip. Shown from `data-open`, which the component sets after 350ms of a
+   mouse, at once on keyboard focus and on a press of its own trigger, and
+   clears on Escape, a press on the control, the trigger opening something, a
+   blur, 120ms after the pointer has left, and a scroll where the pointer alone
+   holds it. A tip that keyboard focus holds, with the pointer or without it,
+   stays through a scroll and is placed again beside its trigger by the
+   component.
 
    Closed, the content is `display: none`, and that is the point of it: a box
-   that is only invisible is still laid out, and an absolutely placed one at
-   the end of a line widens the page it is hidden on, which is a horizontal
-   scrollbar at 320 CSS pixels (WCAG 1.4.10). The trigger is still described by
-   it: `aria-describedby` reads a referenced element whether or not it is
-   rendered.
+   that is only laid out invisibly at the end of a line widens the page it is
+   hidden on, which is a horizontal scrollbar at 320 CSS pixels (WCAG 1.4.10).
+   The trigger is still described by it: `aria-describedby` reads a referenced
+   element whether or not it is rendered.
 
-   A fade in and nothing else. The tooltip does not enter the viewport, so it
-   does not move; and it leaves without a fade, because a fade out would need
-   the box kept laid out for its length. An engine without `@starting-style`
-   shows it at once.
+   The box is `position: fixed` and a manual popover, so it is drawn in the top
+   layer, where no ancestor's `overflow` clips it and no stacking context stands
+   over it, and the component writes its `left` and `top` in viewport pixels
+   (which side, and where, is the component's: it flips where the box would
+   leave the window or touch a bar the page names). The popover's own box (a
+   centred, bordered, padded `Canvas` square) is taken back to nothing below. A
+   browser without the Popover API keeps `position: fixed` and the same
+   coordinates, in the page and not in the top layer.
 
-   ponytail: the component shifts the box sideways to keep it in the viewport,
-   and that is all the collision handling there is. It does not flip to the
-   other side when there is no room under the trigger, and one inside a
-   scrolling dialog is clipped by it. CSS anchor positioning with
-   `position-try` is the upgrade once every supported engine has it. */
+   A fade in and nothing else, as the prototype's: 220ms, and a reader who
+   asks for reduced motion has none. The tooltip does not enter the viewport,
+   so it does not move; and it leaves without a fade, because a fade out would
+   need the box kept laid out for its length. */
+/* The wrapper is a flex box, as the prototype's anchor is: what it holds is
+   then a flex item with no line round it, so a toggle in a toolbar is as high
+   as its wrapper and the line's descender room is not added under it. */
 .ekd-tooltip {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
 }
 /* The trigger the package renders for a mark that is not otherwise a control.
    The dotted underline says there is more, and the cursor says what kind. */
@@ -2425,57 +2435,122 @@ textarea.ekd-field-input {
 /* The ink ground: --fg-1 behind the surface's own colour, --bg-surface, as the
    text. It is the inverse of the page in every palette, light and dark, so it
    stands off whatever it opens over, and check:contrast holds the pair at
-   4.5:1 in all eight. The hairline takes the ground's colour, so no pale edge
-   is drawn round a dark box, and the box is the size it was. The shadow stays:
-   a lifted surface keeps Domico's. */
+   4.5:1 in all eight. The shadow stays: a lifted surface keeps Domico's.
+
+   The box is the prototype's: a radius of 10px, 6px above the text and 7px
+   below it and 10px each side, no border, a line of 1.28 (the step nearest the
+   prototype's 1.35, by v4-type-scale), and no wider than 22rem or the viewport
+   less 8px each side. The side margin matches the component's 8px from the
+   window's edge, so a tip pushed against it is as wide as it can be and no
+   wider. The border it had took 2px of width and height from the box the
+   prototype draws, and it is replaced by a transparent outline drawn inside
+   the box: it takes no room, and in forced colours, where a transparent line
+   is painted in the system's ink, it is the box's edge. */
 .ekd-tooltip-content {
   display: none;
-  position: absolute;
+  position: fixed;
+  inset: auto; /* popover */
+  margin: 0; /* popover */
+  overflow: visible; /* popover */
   z-index: 1000;
-  inset-block-start: calc(100% + var(--sp-1));
-  inset-inline-start: 0;
   inline-size: max-content;
-  /* Never wider than the viewport less a margin each side, so the component's
-     sideways shift always has somewhere to put it. */
-  max-inline-size: min(calc(20rem * var(--scale)), calc(100vw - 2 * var(--sp-4)));
-  padding: var(--sp-2) var(--sp-3);
+  max-inline-size: min(calc(22rem * var(--scale)), calc(100vw - 2 * var(--sp-2)));
+  padding: calc(6px * var(--scale)) calc(10px * var(--scale)) calc(7px * var(--scale));
   background: var(--fg-1);
   color: var(--bg-surface);
-  border: 1px solid var(--fg-1);
-  border-radius: var(--radius-md);
+  border: 0;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
   font-family: var(--font-sans);
   font-size: var(--fs-sm);
   font-weight: var(--fw-regular);
-  line-height: var(--lh-normal);
+  line-height: var(--lh-snug);
   letter-spacing: var(--tr-normal);
   text-align: start;
   white-space: normal;
-  transition: opacity var(--dur-fast) var(--ease-soft);
+  text-wrap: pretty;
 }
 /* Bridges the gap to the trigger, so the pointer can cross onto the content
-   without leaving the element it is tracked on (WCAG 1.4.13, hoverable). */
+   without leaving the element it is tracked on (WCAG 1.4.13, hoverable). The
+   gap is 6px, the component's own, on the side the tip took. */
 .ekd-tooltip-content::before {
   content: "";
   position: absolute;
   inset-inline: 0;
   inset-block-end: 100%;
-  block-size: var(--sp-1);
-}
-.ekd-tooltip[data-placement="top"] > .ekd-tooltip-content {
-  inset-block-start: auto;
-  inset-block-end: calc(100% + var(--sp-1));
+  block-size: calc(6px * var(--scale));
 }
 .ekd-tooltip[data-placement="top"] > .ekd-tooltip-content::before {
   inset-block-end: auto;
   inset-block-start: 100%;
 }
-.ekd-tooltip[data-open] > .ekd-tooltip-content { display: block; }
-@starting-style {
-  .ekd-tooltip[data-open] > .ekd-tooltip-content { opacity: 0; }
+.ekd-tooltip[data-open] > .ekd-tooltip-content {
+  display: block;
+  animation: ekd-tooltip-in var(--dur-base) var(--ease-crisp);
+}
+@keyframes ekd-tooltip-in {
+  from { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ekd-tooltip-content { transition: none; }
+  .ekd-tooltip[data-open] > .ekd-tooltip-content { animation: none; }
+}
+
+/* --- Key hint ------------------------------------------------------------ */
+/* Kbd: a shortcut as a small ruled key, beside a control's name. The prototype's
+   chip: Fira Code at 11px in a box 20px high and at least as wide, a hairline,
+   and the control radius. The 20px is a least height, so a reader who has
+   enlarged the text sees a taller chip and no letter spills out of it (WCAG
+   1.4.4); at the size it is drawn the chip is 20px.
+
+   The ink is --fg-2 and the line --rule-control, on whichever surface the chip
+   stands on: the text is 4.5:1 and the line 3:1 against the canvas, the sheet,
+   the sunken step and the raised surface in all eight palettes, which
+   check:contrast holds. The prototype's own muted key is --muted and
+   --rule-control (--fg-3 raised to --fg-2, which holds on the raised surface in
+   sepia dark where --fg-3 does not); its gilt key needs a line mixed from gilt
+   and the ground, which has no token, and gilt is not for an interactive
+   affordance. Inside a tooltip the chip takes the tooltip's ink for its text,
+   which is the pair the tooltip already holds, 12.33:1 at the least, and
+   draws its line at 45% of that ink, as the prototype does. The chip is
+   decoration beside a name that carries the meaning, and it is hidden from a
+   screen reader, so its line owes no 3:1 (WCAG 1.4.11); in forced colours
+   the line is the system's ink.
+
+   The glyphs of the mono face sit a hair low in their em, so the chip's text
+   is lifted by the one pixel of bottom padding. A touch screen with no hover
+   has no keys to show, and the chip is not drawn there; the tooltip it stood in
+   is not opened there either. */
+.ekd-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-inline-size: calc(20px * var(--scale));
+  min-block-size: calc(20px * var(--scale));
+  padding-inline: calc(5px * var(--scale));
+  padding-block-end: 1px;
+  border: 1px solid var(--rule-control);
+  border-radius: var(--radius-md);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  letter-spacing: var(--tr-wide);
+  font-variant-numeric: lining-nums tabular-nums slashed-zero;
+  white-space: nowrap;
+}
+/* Inside a tooltip: the tooltip's own ink, and 8px from the name before it. */
+.ekd-tooltip-content .ekd-kbd {
+  margin-inline-start: var(--sp-2);
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  color: inherit;
+  vertical-align: 0.1em;
+}
+@media (hover: none) and (pointer: coarse) {
+  .ekd-kbd { display: none; }
 }
 
 /* --- Toolbar ------------------------------------------------------------- */
@@ -2489,25 +2564,62 @@ textarea.ekd-field-input {
 
    The row wraps. Nine toggles are 320px wide with their gaps, which is the
    whole of the narrowest viewport, so a toolbar that could not wrap would
-   widen the page it floats over (WCAG 1.4.10). */
+   widen the page it floats over (WCAG 1.4.10). A toolbar over a selection,
+   under 460px, wraps the prototype's way, in rows of five at the most with a
+   short last row centred under them (five over four for nine), and not at 460px
+   and over, where a toolbar of nine 44px toggles is wide enough to be one row.
+   The cap is five toggles with their gaps, the padding and the border of the
+   floating surface, so it counts toggles: a group rule or a toggle that holds a
+   word shortens its row. The prototype writes it on its selection toolbar only,
+   and the plain toolbar, which it has no twin for, wraps where it must.
+
+   The prototype's values, by the owner's decision of 3 December 2026
+   (v4-shared-controls): the toggles stand 1px apart, a toolbar over a
+   selection has 3px of padding and the larger radius of a lifted surface, and
+   it comes in: it rises 4px as it fades up over 220ms, which is a surface
+   entering the viewport and moves nothing already on screen (v4-motion). A
+   reader who asks for reduced motion gets neither the rise nor the fade. The
+   application shows and places it, so the entry is the element's first
+   frame and a toolbar that stays mounted does not repeat it. */
 .ekd-toolbar {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-1);
+  gap: 1px;
   max-inline-size: 100%;
 }
 .ekd-toolbar[data-floating] {
-  padding: var(--sp-1);
+  --ekd-rise: calc(4px * var(--scale));
+  padding: 3px;
   background: var(--bg-raised);
   border: 1px solid var(--rule);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
+  animation: ekd-toolbar-in var(--dur-base) var(--ease-soft);
 }
+@keyframes ekd-toolbar-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--ekd-rise);
+  }
+}
+@media (max-width: 459px) {
+  .ekd-toolbar[data-floating] {
+    justify-content: center;
+    max-inline-size: min(100%, calc(5 * calc(44px * var(--scale)) + 4 * 1px + 2 * 3px + 2 * 1px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ekd-toolbar[data-floating] { animation: none; }
+}
+/* A hairline between groups, with the same space on both sides: the gap's 1px
+   and 3px here, 4px in all, and 4px above and below so it is shorter than the
+   toggles beside it. */
 .ekd-toolbar-separator {
   align-self: stretch;
   inline-size: 1px;
-  margin-inline: var(--sp-1);
+  margin-block: var(--sp-1);
+  margin-inline: 3px;
   background: var(--rule);
 }
 /* The toggle: a square of 32px, which clears the 24px a target owes (WCAG
@@ -2546,6 +2658,15 @@ textarea.ekd-field-input {
   transition:
     background var(--dur-fast) var(--ease-soft),
     border-color var(--dur-fast) var(--ease-soft);
+}
+/* 44px where the pointer is coarse or the window is under 760px wide, as the
+   button's and the option row's targets are, and by the same query. The bar
+   keeps its 6px from each end, and the toggles stay 1px apart. */
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-toggle {
+    min-inline-size: calc(44px * var(--scale));
+    min-block-size: calc(44px * var(--scale));
+  }
 }
 .ekd-toggle:hover { background: var(--bg-surface-2); }
 .ekd-toggle[aria-pressed="true"] { background: var(--accent-soft); }
@@ -2711,10 +2832,16 @@ textarea.ekd-field-input {
    is on the page for a sighted reader as it is for a screen reader, and it
    still is at 200% zoom or with wider letter spacing (WCAG 1.4.4, 1.4.12).
 
-   Nothing here moves or fades. The list appears with the character that
-   opened it and goes with the one that closed it, and its active row changes
-   at the speed of the arrow keys; a transition on either would trail the
-   typing. So there is no motion for a reduced-motion rule to remove.
+   The list comes in, as the prototype's does: it drops 4px from above when it
+   opens below the cursor and rises 4px from below when it opens above, as it
+   fades up over 220ms. That is a surface entering the viewport, and it moves
+   nothing already on screen (v4-motion). It is one animation, and the side
+   is a length (`--ekd-rise`), so the component's placing the list again, on
+   every key and every scroll, does not play it again. A reader who asks for
+   reduced motion gets neither the rise nor the fade. The list goes at once, and
+   its active row changes at the speed of the arrow keys and moves nothing: a
+   transition on either would trail the typing, and the rows do not glide
+   together as they are filtered (the owner's answer, v4-motion).
 
    Until the component has placed it, the box has no position and is not
    visible, which also takes it out of the accessibility tree. That is one
@@ -2722,6 +2849,7 @@ textarea.ekd-field-input {
    the server. The component places every open list, with a cursor to place
    it by or without one, so no list stays in that state. */
 .ekd-option-list {
+  --ekd-rise: calc(-4px * var(--scale));
   position: fixed;
   inset: auto; /* popover */
   z-index: 1000;
@@ -2737,7 +2865,7 @@ textarea.ekd-field-input {
   background: var(--bg-raised);
   color: var(--fg-1);
   border: 1px solid var(--rule);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
   font-family: var(--font-sans);
   font-size: var(--fs-base);
@@ -2748,8 +2876,20 @@ textarea.ekd-field-input {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  animation: ekd-option-list-in var(--dur-base) var(--ease-soft);
 }
 .ekd-option-list:not([data-placement]) { visibility: hidden; }
+/* Opening above the cursor, the list rises into place and does not drop. */
+.ekd-option-list[data-placement="above"] { --ekd-rise: calc(4px * var(--scale)); }
+@keyframes ekd-option-list-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--ekd-rise);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ekd-option-list { animation: none; }
+}
 /* The rows scroll and the surface does not. The component gives this box the
    height of `maxVisible` rows as its most, and it gives way first when the
    surface is held to a short viewport. A row in that sum is 40px or one line
@@ -2793,7 +2933,6 @@ textarea.ekd-field-input {
 .ekd-option {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-3);
   box-sizing: border-box;
   min-block-size: var(--sp-8);
@@ -2824,11 +2963,55 @@ textarea.ekd-field-input {
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
 }
+/* The leading slot, which takes an icon or a character. The cell is the
+   prototype's, 28px wide and 24px high, holding an 18px icon that the
+   application sets with the icon's own size, or a character, set in the serif
+   (a section sign, a pilcrow, a dagger) at 17px, the step nearest the
+   prototype's 18px. The row's gap is 12px and its padding 12px, so the cell
+   takes 4px back from each: it starts 8px in from the row's edge and is 8px
+   from its label, as the prototype's does. It is a picture of the option, and
+   the option is named by its words, so it is hidden from a screen reader.
+
+   Its ink is --fg-2 (the icon is a mark, which owes 3:1, and a character is
+   text, which owes 4.5:1; --fg-2 meets both on the raised surface, and --fg-3
+   does not hold there in sepia dark) and the chosen row's --accent, on the
+   wash: 4.57:1 at the least. The ink is the second carrier of the chosen row
+   and never the only one, since the frame is the first. */
+.ekd-option-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: calc(28px * var(--scale));
+  block-size: calc(24px * var(--scale));
+  margin-inline: calc(-1 * var(--sp-1));
+  color: var(--fg-2);
+  font-family: var(--font-serif);
+  font-size: var(--fs-md);
+  font-variant-numeric: lining-nums;
+  line-height: 1;
+}
+.ekd-option[aria-selected="true"] .ekd-option-icon { color: var(--accent); }
+/* The letters the label shares with what was typed, when the label starts with
+   them: semibold, in the row's own ink, with no ground. The prototype colours
+   them burgundy; the catalogue keeps burgundy off anything a person can press,
+   and keeps --hl-mark for a writer's own highlight and never for a match the
+   system shows, so the mark is a weight, which needs no colour and reads the
+   same in all eight palettes and on the chosen row. Every row in the list is
+   a match and the typed letters are on the page at the caret, so the weight
+   repeats what is already true and nothing rests on it. Commissioner is a
+   variable face with a real 600, which Domico loads, and not a synthesised
+   bold. The label moves within a pixel (0.72px measured over nine letters) as
+   the letters turn semibold, and the detail stays at the end of the row. Where forced colours or a system
+   face loses the weight, the letters are underlined (below). */
+.ekd-option-match {
+  font-weight: var(--fw-semi);
+}
 /* The command beside the name: an identifier, so the mono face. --fg-2 holds
    as text on the surface and on the active row's wash; --fg-3 does not hold on
    --bg-raised in sepia dark, and is not used. */
 .ekd-option-detail {
   flex: none;
+  margin-inline-start: auto;
   max-inline-size: 50%;
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
@@ -2897,6 +3080,9 @@ textarea.ekd-field-input {
     box-shadow: none;
   }
   .ekd-option[aria-selected="true"] .ekd-option-detail { color: HighlightText; }
+  .ekd-option[aria-selected="true"] .ekd-option-icon { color: HighlightText; }
+  /* The ground behind the typed letters is forced away, so they are underlined. */
+  .ekd-option-match { text-decoration: underline; }
 }
 
 /* --- Sync status --------------------------------------------------------- */

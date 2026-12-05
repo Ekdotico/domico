@@ -247,7 +247,7 @@ const SHEETS = CONSUMER
     // proper noun, and `capitalize` forces title case onto a label §4.1 requires
     // in sentence case. The property has no compliant value, so the test is its
     // presence rather than its argument.
-    for (const m of decl.matchAll(/text-transform:\s*(uppercase|lowercase|capitalize)/g)) {
+    for (const m of decl.matchAll(/(?<![\w-])text-transform\s*:\s*(uppercase|lowercase|capitalize)/gi)) {
       const line = decl.slice(0, m.index).split('\n').length;
       failures.push(
         `${name}: \`text-transform: ${m[1]}\` at line ${line}. Case is authored, never ` +
@@ -312,7 +312,7 @@ const SHEETS = CONSUMER
     // property name are not case-sensitive: `FONT-VARIANT-CAPS: ALL-SMALL-CAPS` is the same declaration. Not read: a
     // custom property that holds the value, and the feature tags `smcp` and `c2sc` in `font-feature-settings`, which
     // ask a family for glyphs and where it has none synthesise nothing, so the reason for this rule does not reach them.
-    for (const m of decl.matchAll(new RegExp(`(?<![\\w-])font(?:-variant(?:-caps)?)?:\\s*[^;}]*(?<![\\w-])(${caps})(?![\\w-])`, 'gi'))) {
+    for (const m of decl.matchAll(new RegExp(`(?<![\\w-])font(?:-variant(?:-caps)?)?\\s*:\\s*[^;}]*(?<![\\w-])(${caps})(?![\\w-])`, 'gi'))) {
       const line = decl.slice(0, m.index).split('\n').length;
       const rule = decl.slice(0, m.index).split(/[{}]/).slice(-2)[0].trim();
       if (parse && rule === '.smallcaps') continue;

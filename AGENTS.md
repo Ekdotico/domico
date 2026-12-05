@@ -86,7 +86,9 @@ an ancestor, for the reader's own setting for the size and the leading of a
 document's text (each is 1 unset), and `--ekd-sheet-margin` on the sheet or an
 ancestor, for the room at its end edge where notes stand. The `--ekd-table-*`
 properties are the package's own, written by each table block for its lines,
-and an application never sets one: a table's lines are chosen with
+and so is `--ekd-rise`, the distance a floating toolbar and an option list
+rise or drop as they come in, which the stylesheet sets for itself. An
+application never sets one of them. A table's lines are chosen with
 `data-frame`, `data-line-style` and `data-borders`, which the editor writes. A
 table's states are attributes too, and the editor writes them and the package
 draws them: `data-table-current` on the figure of the table that has the
@@ -274,6 +276,27 @@ Escape and the focus return, so a modal surface does not need its own.
 Do not pass `label` or `triggerLabel`, and do not wrap it — an application
 supplies placement and nothing else. Two instances on one page means two
 elements claiming the same accessible name.
+
+## Key hints, tooltips, and the bars they keep clear of
+
+A shortcut shown beside a control is the package's `Kbd`, in the control's
+tooltip or its menu, and never a `<kbd>` of the application's own with a
+rule on it. The chip is a picture and is hidden from a screen reader, so the
+control it belongs to carries the shortcut too: `aria-keyshortcuts` with
+`shortcutAria` from `@ekdotico/domico/a11y`, which names both platforms and
+reads none, so it can be written during render. `shortcutLabel` reads the
+platform and belongs to an effect or an event handler.
+
+A tooltip, and a list at the text cursor, open on the side that has room. An
+application that keeps a bar over its content (a top bar, a sticky row, a
+status line) writes `data-page-bar` once on each, where the bar is drawn, and
+every tooltip and list reads it: no call names a bar, and the application does
+not write a position, a `z-index` or a flip of its own. The box is drawn in the
+top layer in viewport coordinates, and a rule an application writes on
+`.ekd-tooltip-content` or `.ekd-option-list` is the override the discipline
+check refuses. A panel
+that a toolbar opens is marked `data-toolbar-panel`, which takes its controls out of
+the row's roving focus and is all the package asks of it.
 
 ## Rule 15, stated plainly, because it is the one that compounds
 

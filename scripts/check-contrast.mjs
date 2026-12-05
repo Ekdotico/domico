@@ -189,6 +189,21 @@ const PAIRS = [
   // ground, --fg-1: text, so 4.5:1, in all eight palettes (12.33:1 in sepia
   // dark, the least).
   ['bg-surface', 'fg-1', 4.5],
+  // The key hint (slice D6): a shortcut's letters in --fg-2 and its line in
+  // --rule-control, on the surface it stands on. The letters say the shortcut,
+  // so 4.5:1; the line is held at 3:1 as well, on the surfaces the chip stands on,
+  // though a chip is decoration beside a name and is hidden from a screen reader,
+  // so it owes none. The pairs on the canvas, the sheet, the raised surface and the
+  // accent wash are listed above. The sunken step, which the chip meets in a
+  // table's header row, was the one that was not: --fg-2 on it is listed here,
+  // and its line above. Inside a tooltip the chip takes the tooltip's own ink
+  // for its letters, which is the pair listed above under the tooltip, 12.33:1
+  // at the least, and draws its line at 45% of that ink, as the prototype does:
+  // decoration, held to no ratio.
+  ['fg-2', 'bg-surface-2', 4.5],
+  // The letters an option's label shares with what was typed are semibold in the
+  // row's own ink, so they take no pair of their own: --fg-1 on the surface, the
+  // wash and the raised surface is listed above.
   // The bar under a pressed toggle is --accent, drawn on the wash that the
   // pressed ground takes and against the surface the toolbar floats on, so
   // 3:1 on the wash and on each of the three grounds a toolbar sits on. It

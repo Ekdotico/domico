@@ -85,11 +85,11 @@ packages are being installed, and fatal when this one is.
 | `@ekdotico/domico/styles/appearance.css` | The appearance controls alone: the two switchers, the header row, and the menu |
 | `@ekdotico/domico/styles/primitives.css` | The layout primitives alone — Container, Stack, and Cluster |
 | `@ekdotico/domico/styles/frame.css` | The wide-screen frame: above 1920px the body is capped and centred on a slightly darker ground. Not in `styles.css`; taken by importing it |
-| `@ekdotico/domico/styles/badge.css` | One entry per component. The rest are `callout.css`, `figure.css`, `keyvalue.css`, `logo.css`, `section-rule.css`, `stat.css`, `table.css`, `margin-note.css`, `tabs.css`, `access-gate.css`, `nav-drawer.css`, `nav-shortcuts.css`, `on-this-page.css`, `doc-meta.css`, `opening-sequence.css`, `button.css`, `form.css`, `dialog.css`, `tooltip.css`, `page-heading.css`, `toolbar.css`, `menu.css`, `option-list.css`, `sync-status.css`, `avatar.css`, `editor.css`, and `code.css` |
+| `@ekdotico/domico/styles/badge.css` | One entry per component. The rest are `callout.css`, `figure.css`, `keyvalue.css`, `logo.css`, `section-rule.css`, `stat.css`, `table.css`, `margin-note.css`, `tabs.css`, `access-gate.css`, `nav-drawer.css`, `nav-shortcuts.css`, `on-this-page.css`, `doc-meta.css`, `opening-sequence.css`, `button.css`, `form.css`, `dialog.css`, `tooltip.css`, `kbd.css`, `page-heading.css`, `toolbar.css`, `menu.css`, `option-list.css`, `sync-status.css`, `avatar.css`, `editor.css`, and `code.css` |
 | `@ekdotico/domico/components` | The shared React components |
 | `@ekdotico/domico/icons` | The icon set: domico's own, built on Tabler, vendored, at the house stroke weight |
 | `@ekdotico/domico/theme` | Theme and mode switching, and the first-paint init script |
-| `@ekdotico/domico/a11y` | `useModalSurface` and `inertOutside` for a modal surface, `isShortcut` and `shortcutLabel` for a ⌘/Ctrl chord, `useNavShortcuts` and `attachNavShortcuts` for numbered navigation shortcuts, and `attachImageResize` for the handle on an image block |
+| `@ekdotico/domico/a11y` | `useModalSurface` and `inertOutside` for a modal surface, `isShortcut`, `shortcutLabel` and `shortcutAria` for a ⌘/Ctrl chord, with Shift and Alt where it has them, `useNavShortcuts` and `attachNavShortcuts` for numbered navigation shortcuts, and `attachImageResize` for the handle on an image block |
 | `@ekdotico/domico/fonts` | Font loading configuration for the three locked families |
 | `@ekdotico/domico/color` | `oklchToHex` and the rest of the package's OKLCH and sRGB maths, for a surface that cannot paint `oklch()`, such as an Open Graph image |
 | `@ekdotico/domico/mermaid` | Mermaid `themeVariables` for all eight palettes |
@@ -327,8 +327,17 @@ else.
 rest itself. `isShortcut(event, 'k')` answers to ⌘K on Apple platforms and
 Ctrl+K elsewhere — never both, so Ctrl+K is left to a macOS text field — and
 `shortcutLabel('k')` gives the same chord for the screen and for
-`aria-keyshortcuts`. All four read the document or the platform, so call them
-from an effect or an event handler, not during render.
+`aria-keyshortcuts`. A chord with Shift or Alt takes them as a third
+argument, `isShortcut(event, 's', { shift: true })` and
+`shortcutLabel('s', { shift: true })`: ⌘⇧S and Ctrl+Shift+S, and ⌘⌥M and
+Ctrl+Alt+M for `{ alt: true }`. A chord is exactly the modifiers it names, so
+⌘S is not taken for ⌘⇧S, and the other way round. `shortcutAria('s', { shift:
+true })` is the value of `aria-keyshortcuts` for both platforms at once,
+"Meta+Shift+S Control+Shift+S", read from no platform: so it is the one to
+write on a control during render, where `shortcutLabel(...).aria` would say
+one thing on a server and another on a Mac. The first four read the document
+or the platform, so call them from an effect or an event handler, not during
+render.
 
 ### Navigation shortcuts
 
@@ -403,6 +412,7 @@ the platform's, and every attribute the native element takes passes through.
 | `FormFault` | The statement of a fault, at the head of a form or anywhere else on a page | `styles/form.css` |
 | `Dialog` | A modal dialog, on the native element | `styles/dialog.css` |
 | `Tooltip` | An explanation shown on hover and on focus | `styles/tooltip.css` |
+| `Kbd` | A key hint: a shortcut as a small ruled key, for a tooltip or beside a name | `styles/kbd.css` |
 | `PageHeading` | The heading of an application page, an `h1` unless told otherwise | `styles/page-heading.css` |
 | `EditableTitle` | The page heading, edited where it stands, for the name of a document | `styles/page-heading.css` |
 | `QrCode` | A QR code as an inline SVG, dark on light in every theme | None. It needs `tokens.css` alone |
@@ -798,6 +808,13 @@ passes through for a sentence that should be read with the dialog's name.
 <Tooltip content="This document was created without provenance recording and cannot be sealed.">
   Not recorded
 </Tooltip>
+
+<Tooltip content={<>Bold<Kbd shortcut="b" /></>}>
+  <ToggleButton label="Bold" pressed={marks.bold} aria-keyshortcuts={shortcutAria('b')} onClick={toggleBold}><BoldIcon /></ToggleButton>
+</Tooltip>
+
+{/* Once, where each bar is drawn: every tooltip and list reads it. */}
+<header data-page-bar>…</header>
 ```
 
 Shown on hover and on keyboard focus, and tied to its trigger by
@@ -806,25 +823,108 @@ it without moving the pointer or focus, the pointer can move onto the content,
 and nothing times it out. While it is showing, Escape is the tooltip's and does
 not reach a dialog behind it.
 
-Focus shows it only where the browser would draw a focus ring, so a control
-pressed with a mouse does not keep its tooltip up after the pointer has gone.
+**When it opens.** A mouse opens it after 350ms of resting on the trigger, so
+a pointer crossing a row of controls does not set one flashing after another.
+Keyboard focus opens it at once, and only where the browser would draw a focus
+ring, so a control pressed with a mouse does not keep its tooltip up after the
+pointer has gone. A touch opens nothing by hover. It closes 120ms after the
+pointer has left both the trigger and the tip, which is what lets the pointer
+cross the gap onto the tip, and at once on a blur, on a press on the control,
+on the trigger opening something and on Escape. These are the prototype's
+figures, and every site takes them: a tooltip that came up as the pointer
+arrived now comes up 350ms later.
+
+A trigger that discloses something says so with `aria-expanded`, and when that
+becomes true its tooltip goes, so it does not stand over the panel it opened;
+a plain toggle (`aria-pressed`) keeps its tooltip when it is pressed, as the
+prototype's does. A scroll closes a tooltip the pointer alone holds, as the
+trigger has moved from under the pointer. A tooltip that keyboard focus holds,
+with the pointer on it or not, survives a scroll, however it came (the page scrolling a focused control into view among
+them), and is placed again beside its trigger in the next frame; it closes only
+once its trigger has left the window, or the container that scrolled it out of
+its own box (WCAG 1.4.13, persistent). Escape is the
+tooltip's while it is showing and is kept from a toolbar or a dialog behind it,
+so from a toolbar a keyboard reader presses it twice where the prototype takes
+one: dismissing a tip without moving focus is what 1.4.13 asks of it.
 
 Pass one focusable element and it is described in place. Pass text and the
 package renders a button for it, so the tooltip exists for a keyboard and for a
-touch: a press on that button shows the tooltip, and a second press, or a press
-anywhere else, hides it. The content is text: a link inside a tooltip cannot be
-reached.
+touch: a press on that button pins the tooltip open, and a second press, or a
+press anywhere else, puts it away. The content is text, and a key hint (`Kbd`,
+below) may stand in it: a link inside a tooltip cannot be reached.
 
-It opens under the start edge of its trigger, or over it with
-`placement="top"`. Closed, it takes no space. Open, it is no wider than the
-viewport less a margin and is moved sideways to stay inside it, so it adds no
-horizontal scroll at a narrow width. It does not flip to the other side of its
-trigger when there is no room.
+**Where it is drawn.** In the top layer, as a manual popover, in viewport
+coordinates the component writes. No ancestor's `overflow` clips it (a
+scrolling dialog, a table's scroller, a card), and no stacking context stands
+over it. A browser without the Popover API gets the same box with `position:
+fixed` in the page, which an `overflow` does not clip but a stacking context
+can cover; the component then reads where that box lands at 0,0 and writes the
+difference, so a transformed ancestor does not move it. The tooltip is centred
+on its trigger and 6px from it, and moved sideways to stay 8px inside the
+window. It is never wider than 22rem or the window less 8px each side, so it
+adds no horizontal scroll at 320 CSS pixels (SC 1.4.10) and its text wraps.
 
-It is drawn as ink: `--fg-1` for the ground and `--bg-surface`, the page's own
-colour, for the text, in every palette, light and dark. The two are measured at
-4.5:1 or more in all eight (12.33:1 in sepia dark, the least), and the box keeps
-its shadow.
+**Which side.** `placement="bottom"` (the default) or `"top"` is the side it
+asks for. It opens on the other side where it does not fit: where it would
+leave the window, or come within 8px of a bar the page keeps over its content.
+A bar is any element that carries `data-page-bar`, which the application writes
+once on each (a top bar, a sticky row, a status line) and which every
+`Tooltip` and `OptionList` then reads, measured at every opening: no call
+names a bar. A page with no such element still flips at the window's edges.
+Where it fits on neither side the tooltip takes the side with more room and is
+held 8px inside the window, so none of it is out of reach; a tip taller than the
+window is not handled, and a tooltip is one short line. The side it took is
+`data-placement` on the wrapper.
+
+The box is the prototype's: a 10px radius, 6px of padding above the text and 7px
+below, 10px each side, 13px type on a line of 1.28 (the step nearest its 1.35),
+no border, and a 220ms fade in (none for a reader who asks for reduced motion).
+Its edge in forced colours is a transparent outline drawn inside the box, which
+takes no room. At interface scale 1.5 the gap and the margin are 9px and 12px,
+as every length of the package is. It is drawn as ink: `--fg-1` for the ground and
+`--bg-surface`, the page's own colour, for the text, in every palette, light and
+dark. The two are measured at 4.5:1 or more in all eight (12.33:1 in sepia
+dark, the least), and the box keeps its shadow.
+
+### The key hint
+
+```tsx
+import { Kbd, Tooltip, ToggleButton } from '@ekdotico/domico/components';
+import { shortcutAria } from '@ekdotico/domico/a11y';
+import '@ekdotico/domico/styles/kbd.css';
+
+<Tooltip content={<>Bold<Kbd shortcut="b" /></>}>
+  <ToggleButton label="Bold" pressed={marks.bold} aria-keyshortcuts={shortcutAria('b')} onClick={toggleBold}>
+    <BoldIcon />
+  </ToggleButton>
+</Tooltip>
+<Tooltip content={<>Strikethrough<Kbd shortcut="s" shift /></>}>…</Tooltip>
+<Kbd>Esc</Kbd>
+```
+
+`Kbd` is the `<kbd>` chip: a shortcut as a small ruled key, in the mono face at
+11px, in a box 20px high at least (a least height, so text a reader has enlarged
+does not spill out of it) and at least as wide, with a hairline. It is the
+prototype's chip, in Domico's inks: the letters are `--fg-2` and the line
+`--rule-control`, which measure 4.5:1 and 3:1 against every surface it stands on
+in all eight palettes. The prototype's own muted key is the same pair; its gilt
+key needs a mixed line that has no token, and gilt is not for an interactive
+affordance. Inside a tooltip it takes the tooltip's own ink for its letters, and
+draws its line at 45% of that ink, as the prototype does: the chip is decoration
+beside a name that carries the meaning, and is hidden from a screen reader, so
+its line owes no ratio, and in forced colours it is the system's ink. Leave out
+the space between the name and the chip in a tooltip: the chip is 8px from it,
+and sits on the line by a tenth of an em, so it follows the text's size.
+
+`shortcut` is the key of a ⌘ or Ctrl chord and `shift` and `alt` add the
+modifiers; the platform's names are drawn (⌘⇧S or Ctrl+Shift+S). The platform
+is read in the browser, so the server draws no key and the markup agrees on
+hydration; the chip appears with the first browser render. A chip with
+children (`<Kbd>Esc</Kbd>`) reads no platform and is drawn at once. It is
+`aria-hidden`: it is a picture of the keys, and a screen reader hears the
+shortcut from `aria-keyshortcuts` on the control it belongs to, which is why
+`shortcutAria` is written for it. A touch screen with no hover has no keys,
+and the chip is not drawn there.
 
 ### Which ink on which surface
 
@@ -1273,13 +1373,13 @@ All of them are in `styles.css` and `styles/components.css` already.
 
 ```tsx
 <Toolbar label="Formatting" floating>
-  <Tooltip content={`Bold, ${shortcutLabel('b').label}`}>
-    <ToggleButton label="Bold" pressed={marks.bold} onClick={toggleBold}>
+  <Tooltip content={<>Bold<Kbd shortcut="b" /></>}>
+    <ToggleButton label="Bold" pressed={marks.bold} aria-keyshortcuts={shortcutAria('b')} onClick={toggleBold}>
       <BoldIcon />
     </ToggleButton>
   </Tooltip>
-  <Tooltip content={`Link, ${shortcutLabel('k').label}`}>
-    <ToggleButton label="Link" pressed={marks.link} onClick={editLink}>
+  <Tooltip content={<>Link<Kbd shortcut="k" /></>}>
+    <ToggleButton label="Link" pressed={marks.link} aria-keyshortcuts={shortcutAria('k')} onClick={editLink}>
       <LinkIcon />
     </ToggleButton>
   </Tooltip>
@@ -1317,6 +1417,100 @@ telling two hues apart: the bar is a shape the other toggles in the row do not
 have. The bar does not draw in. In forced colours it takes the button's text
 colour, and the toggle's boundary is the heavier of the two. A toggle that is
 pressed and unavailable shows neither, in colour or in forced colours.
+
+**The size.** A toggle is 32px square at a fine pointer, and 44px where the
+pointer is coarse or the window is under 760px wide, the same query as the
+button's and the option row's, so a finger has the target it needs (WCAG 2.5.8).
+Toggles stand 1px apart. A toolbar over a selection has 3px of padding and a
+10px radius, and comes in as it is shown: it rises 4px as it fades up over
+220ms, and a reader who asks for reduced motion gets neither. Under 460px a
+toolbar over a selection wraps in rows of five at the most with a short last
+row centred beneath them: nine marks are five over four, with no empty cell at
+the end. The cap counts toggles, so a group rule in a row, or a toggle that
+holds a word, shortens its row; a plain toolbar, which the prototype has no
+twin for, wraps where it must and takes no cap. These are the prototype's
+values, by the owner's decision of 3 December 2026, and they move every toolbar
+on every site that takes the package: the gap was 4px and the padding 4px, and
+the radius 6px.
+
+**A panel inside the row.** A control in a toolbar can open a panel of controls
+of its own, such as the settings of a text's font and size. The package does not
+draw the panel or own the button that opens it: the panel's surface and its
+placement are the application's, and what the package owes is that the row's
+roving focus leaves the panel's controls alone. Mark the panel
+`data-toolbar-panel` and the toolbar does not count what is inside it among its
+controls: the row keeps one Tab stop, and Tab, Shift+Tab and the arrow keys
+work inside the panel as they would anywhere. A component, a `ToolbarMenu`, was
+the other way to do this, and was left out: the panel is open to whatever the
+application puts in it, a disclosure is a button and a region, and the
+application's own surface and class draw the panel, so a component would have
+owned a button, a placement and a surface and still left the content to the
+application. The pattern is the WAI-ARIA disclosure, with three behaviours the
+application writes once for its panels:
+
+```tsx
+function TextSettings() {
+  const [open, setOpen] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // A press outside the button and its panel closes it.
+    const away = (event: PointerEvent) => {
+      if (!holder.current?.contains(event.target as Node)) setOpen(false);
+    };
+    // Escape closes it, wherever focus is: from inside the panel it goes back to the button.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (holder.current?.querySelector('[data-toolbar-panel]')?.contains(document.activeElement)) {
+        document.getElementById('text-settings-button')?.focus();
+      }
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={holder} className="text-settings">
+      <Tooltip content="Font and size">
+        <Button
+          id="text-settings-button"
+          variant="quiet"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? 'text-settings' : undefined}
+          onClick={() => setOpen(!open)}
+        >
+          Aa
+        </Button>
+      </Tooltip>
+      {open ? (
+        <div id="text-settings" role="dialog" aria-label="Font and size" data-toolbar-panel className="text-settings-panel">
+          …
+        </div>
+      ) : null}
+    </div>
+  );
+}
+```
+
+The button says it discloses a dialog (`aria-haspopup`), whether it is open
+(`aria-expanded`) and which element it opens (`aria-controls`, set while the
+panel is there, since an id that names nothing is no reference). The panel is a
+`role="dialog"` named by `aria-label`, and it is not modal: it takes no focus
+trap and leaves the page and the text active, so the application does not set
+`aria-modal`. Escape is taken in the capture phase so it closes the panel and
+not a dialog or a tooltip behind it, and a press outside closes it: both are
+the application's, since the package cannot see what else is on the page.
+Where the panel stands, above the row or below it, is the application's too.
+A press on the button must not take the selection from the text when the
+toolbar is over one: cancel `onMouseDown` on it, as the toggles do.
 
 The icons for the nine marks are `BoldIcon`, `ItalicIcon`, `UnderlineIcon`,
 `StrikethroughIcon`, `CodeIcon`, `SuperscriptIcon`, `SubscriptIcon`, `LinkIcon`,
@@ -1904,6 +2098,41 @@ The top layer does not lift the list out of an inert page. A modal `<dialog>`
 makes everything outside itself inert, a popover included, so render the list
 inside the dialog that holds the text.
 
+**Which side, and between which bars.** The list opens under the cursor where
+the whole of it fits there, and above it where it does not. `prefer="above"`
+reverses the first choice for a list that should leave the text under the line
+being written in view, a preview or the next line: it opens above where it
+fits above, and below where it does not. Where it fits on neither side it takes
+the side with more room, whichever was preferred, and scrolls. The bars the
+page keeps over its content are the elements that carry `data-page-bar`, written
+once on each as `Tooltip` reads them: no prop names a bar. The bars docked at the
+top and at the foot of what is visible give the list a band to stay inside, and
+it stands 4px from each, where with no bars it stands 16px from the window's
+edges. A sticky row that has not reached the top is no limit.
+
+**An icon or a character before the label.** An option's `icon` is a node: an
+icon at 18px (set with the icon's own `size`) or a character, which is set in
+the serif at 17px with lining figures. A section sign, a pilcrow and a dagger
+are characters in the prototype's palette, and they are the slot's text and not
+a drawing. The cell is 28px wide and 24px high, 8px from the row's edge and
+8px from the label, in `--fg-2`, and in `--accent` on the chosen row. It is a
+picture of the option and is `aria-hidden`: the option is named by its words,
+and a row with no `icon` has no cell and keeps its label at the start. Mark
+nothing else in the cell: it is not a control.
+
+**The letters typed.** `query` is what has been typed. An option whose label
+starts with it, ignoring case and the spaces around it, has those letters set
+semibold in the row's own ink (`<span class="ekd-option-match">`), with no
+ground and no colour. The prototype colours them burgundy; the catalogue keeps
+burgundy off anything a person can press and `--hl-mark` for a writer's own
+highlight, so the mark is a weight, which needs no token and reads the same in
+all eight palettes and on the chosen row. Commissioner is a variable face with
+a real 600, not a synthesised bold. The label moves within a pixel as the
+letters turn semibold (0.72px measured over nine letters), and the detail stays
+at the end of the row. Forced colours, which may take the weight away, underline the letters. The letters
+are read with the rest of the label: the option is named by its whole text.
+Text elsewhere in a label is not marked.
+
 **Rows.** The list shows `maxVisible` rows, 8 unless given, and scrolls. The
 active option is scrolled into view when it changes. A row is 40 pixels high
 at its least (44 on a coarse pointer or in a window under 760px wide), in text
@@ -1913,7 +2142,12 @@ still sees `maxVisible` rows, where the viewport has room for them and the row
 is 40px (WCAG 1.4.4); where it is 44px the list shows about 7.3 of eight. The
 active row is marked by a full frame in `--accent`, two pixels wide, and the
 accent wash together, and by the system's selection colours in forced colours.
-Nothing in the list moves or fades.
+The list comes in as it opens: it drops 4px from above when it opens below the
+cursor and rises 4px from below when it opens above, as it fades up over 220ms,
+the prototype's entry, and a reader who asks for reduced motion has neither.
+Nothing already on screen moves: the active row changes at once, and the rows
+do not glide together as the list is filtered. The box is a 10px radius, with
+Domico's raised ground, line and shadow.
 
 In a page that reads right to left the row is mirrored: the label is at the
 right and the detail at the left. The label and the detail each take their
@@ -2228,7 +2462,10 @@ focus, and a selected upload, stand at 6px. The selection is the image's: a
 selected callout, list item or table does not put marks round the pictures in
 it (the prototype's rule is a descendant rule and does; here the marks mean
 "this image is selected", and a selected container has its own 2px accent
-outline). The marks fade in and out (`--dur-base`, `--ease-soft`, and not at all for a
+outline). The rule that answers for a selected holder matches any selected
+element whose direct child is the figure, so a consumer that renders the figure
+directly inside a selected block, a list item for one, sees the marks round that
+image too; the rule is as it was. The marks fade in and out (`--dur-base`, `--ease-soft`, and not at all for a
 reader who asked for no motion) and nothing moves. The distance is never
 animated: when a state arrives it changes at once, with the marks still
 invisible; when the last state leaves it is held until the fade has ended, so

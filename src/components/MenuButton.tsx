@@ -9,12 +9,14 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Button, type ButtonVariant } from './Button.js';
-import { ChevronDownIcon } from './icons.js';
-import { keepInViewport, useBeforePaint } from './viewport.js';
+import { Button, type ButtonIcon, type ButtonSize, type ButtonVariant } from './Button.js';
+import { CheckIcon, ChevronDownIcon } from './icons.js';
+import { placeMenu } from './menuPlacement.js';
+import { PAGE_BAR } from './pageBar.js';
+import { useBeforePaint } from './viewport.js';
 
 /**
- * A button that opens a list of actions.
+ * A button that opens a list of actions, and where it helps, of choices.
  *
  *   <MenuButton
  *     label="Table"
@@ -26,12 +28,22 @@ import { keepInViewport, useBeforePaint } from './viewport.js';
  *     ]}
  *   />
  *
+ *   <MenuButton
+ *     label="Sort by"
+ *     align="end"
+ *     items={[
+ *       { label: 'Title', icon: TextIcon, choice: 'radio', checked: sort === 'title', onSelect: () => setSort('title') },
+ *       { label: 'Edited', icon: ClockIcon, choice: 'radio', checked: sort === 'edited', onSelect: () => setSort('edited') },
+ *     ]}
+ *   />
+ *
  * The WAI-ARIA menu button pattern, and the one place in the package that
  * claims `role="menu"`. The role is a promise about the keyboard, and this
  * keeps it:
  *
  * - On the button, Enter, Space and Down open the list with focus on the first
- *   action, and Up opens it with focus on the last.
+ *   action (on the chosen one where the list holds a choice), and Up opens it
+ *   with focus on the last.
  * - In the list, Down and Up move and wrap at the ends, and Home and End go to
  *   the first and the last. Enter or Space runs the action.
  * - Escape closes the list and returns focus to the button. So does running an
@@ -42,10 +54,13 @@ import { keepInViewport, useBeforePaint } from './viewport.js';
  * It does not find an action by its first letter. Nine actions are few enough
  * to walk; add it if a menu grows past a screen.
  *
- * **Actions, not a choice.** Nothing in the list stays selected, and it closes
- * on every activation. A value chosen from a list is a `Select`, and a setting
- * a reader compares against the page is a disclosure, as the appearance
- * control is.
+ * **Actions first.** A menu closes on every activation. An item that is a
+ * choice, `choice: 'radio'` or `'checkbox'` with `checked`, is a
+ * `menuitemradio` or a `menuitemcheckbox` with `aria-checked`, and is drawn
+ * with the frame and wash of a chosen row and a check at its end, so it is not
+ * told by colour alone; the menu still closes when it is chosen. A value chosen
+ * from a list of many is a `Select`, and a setting a reader compares against
+ * the page is a disclosure, as the appearance control is.
  *
  * `disabled` on an action keeps it in the list, and able to take focus, with
  * `aria-disabled`: the list is then the same list every time, and a screen
@@ -54,11 +69,17 @@ import { keepInViewport, useBeforePaint } from './viewport.js';
  *
  * The button is `Button`, `secondary` unless `variant` says otherwise, with a
  * chevron after its label; its other attributes pass through. Where the label
- * is an icon alone, give the button its name with `aria-label`.
+ * is an icon alone, give the button its name with `aria-label`. While the list
+ * is open the button takes the wash.
  *
- * Closed, the list is not laid out. Open, it is under the start edge of the
- * button, no wider than the viewport less a margin, and moved sideways to stay
- * inside. It does not open upwards where there is no room below.
+ * Closed, the list is not laid out. Open, it hangs from the button's start
+ * edge, or its end edge with `align="end"`, under it where it fits and above
+ * it where it does not, and where it fits on neither it takes the side with
+ * more room and scrolls. It stays inside the window and clear of every
+ * element the page marks `data-page-bar` (a top bar, a status line), by the
+ * rules the option list keeps (`placeOptionList`). It is placed when it opens
+ * and again when the window is resized; it moves with the button when the page
+ * scrolls, and is not placed again.
  *
  * Styles ship in `@ekdotico/domico/styles/menu.css`, and the button's in
  * `styles/button.css`.
@@ -72,12 +93,20 @@ export interface MenuButtonItem {
   disabled?: boolean;
   /** Draws a hairline above this action, where a new group starts. */
   separatorBefore?: boolean;
+  /** An icon component, drawn at 16px before the label. A picture of the action, hidden from a screen reader. */
+  icon?: ButtonIcon;
+  /** The item is a choice, not an action: one of several (`radio`) or a setting that is on or off (`checkbox`). */
+  choice?: 'radio' | 'checkbox';
+  /** For a choice: whether it is the chosen one, or is on. */
+  checked?: boolean;
 }
 
 export function MenuButton({
   label,
   items,
   variant = 'secondary',
+  size,
+  align = 'start',
   className,
   id,
   onClick,
@@ -91,6 +120,9 @@ export function MenuButton({
   label: ReactNode;
   items: readonly MenuButtonItem[];
   variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** The edge of the button the list hangs from. The list's start edge by default. */
+  align?: 'start' | 'end';
 }) {
   const ownId = useId();
   const buttonId = id ?? ownId;
@@ -102,7 +134,7 @@ export function MenuButton({
   const [open, setOpen] = useState(false);
 
   const trigger = () => wrapperRef.current?.querySelector<HTMLButtonElement>(':scope > button');
-  const actions = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+  const actions = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? [])];
 
   const show = (at: 'first' | 'last') => {
     enterAt.current = at;
@@ -113,13 +145,56 @@ export function MenuButton({
     if (returnFocus) trigger()?.focus();
   };
 
+  // Where the list goes: the side with room, kept in the window, clear of the bars. Written to the element and not
+  // through React, so a resize places it again without a render.
+  const place = () => {
+    const list = listRef.current;
+    const wrapper = wrapperRef.current;
+    const from = trigger();
+    if (!list || !wrapper || !from) return;
+    const view = list.ownerDocument.defaultView;
+    const root = list.ownerDocument.documentElement;
+    const scale = Number.parseFloat(view?.getComputedStyle(list).getPropertyValue('--scale') ?? '') || 1;
+    const rtl = view?.getComputedStyle(list).direction === 'rtl';
+    const visual = view?.visualViewport;
+    const viewport = visual
+      ? { x: visual.offsetLeft, y: visual.offsetTop, width: visual.width, height: visual.height }
+      : { x: 0, y: 0, width: root.clientWidth, height: root.clientHeight };
+    // Measured as the stylesheet draws it, without the place or the height the last placement gave it.
+    const scrolled = list.scrollTop;
+    list.style.left = '';
+    list.style.top = '';
+    list.style.maxBlockSize = '';
+    const size = list.getBoundingClientRect();
+    const bars = [...list.ownerDocument.querySelectorAll(PAGE_BAR)]
+      .map((bar) => bar.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0);
+    const placed = placeMenu({
+      trigger: from.getBoundingClientRect(),
+      size: { width: size.width, height: size.height },
+      viewport,
+      bars,
+      align,
+      rtl,
+      scale,
+    });
+    // The list is absolute inside the wrapper, so it moves with the button; the offsets are the wrapper's.
+    const origin = wrapper.getBoundingClientRect();
+    list.style.left = `${placed.x - origin.left}px`;
+    list.style.top = `${placed.y - origin.top}px`;
+    list.style.maxBlockSize = placed.maxHeight == null ? '' : `${placed.maxHeight}px`;
+    list.dataset.placement = placed.placement;
+    list.scrollTop = scrolled;
+  };
+
   // Before paint: the list is placed, then focus moves into it, so it is
   // never seen in the wrong place or with focus still on the button.
   useBeforePaint(() => {
     if (!open || !listRef.current) return;
-    keepInViewport(listRef.current);
+    place();
     const list = actions();
-    (enterAt.current === 'last' ? list[list.length - 1] : list[0])?.focus();
+    const chosen = list.find((action) => action.getAttribute('aria-checked') === 'true');
+    (chosen ?? (enterAt.current === 'last' ? list[list.length - 1] : list[0]))?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -129,8 +204,14 @@ export function MenuButton({
       setOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
+    window.addEventListener('resize', place);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('resize', place);
+    };
+    // `place` reads the latest props through the render it was made in, and the effect runs again when `open` does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, align]);
 
   const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const list = actions();
@@ -187,6 +268,7 @@ export function MenuButton({
         {...button}
         id={buttonId}
         variant={variant}
+        size={size}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={listId}
@@ -208,27 +290,53 @@ export function MenuButton({
         {label}
         <ChevronDownIcon />
       </Button>
-      <div ref={listRef} id={listId} role="menu" aria-labelledby={buttonId} className="ekd-menu-list" onKeyDown={onListKeyDown}>
-        {items.map((item, index) => [
-          item.separatorBefore && index > 0 ? (
-            <div key={`separator-${index}`} role="separator" className="ekd-menu-separator" />
-          ) : null,
-          <button
-            key={index}
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className="ekd-menu-item"
-            aria-disabled={item.disabled || undefined}
-            onClick={() => {
-              if (item.disabled) return;
-              close(true);
-              item.onSelect();
-            }}
-          >
-            {item.label}
-          </button>,
-        ])}
+      <div
+        ref={listRef}
+        id={listId}
+        role="menu"
+        aria-labelledby={buttonId}
+        className="ekd-menu-list"
+        data-align={align}
+        onKeyDown={onListKeyDown}
+      >
+        {items.map((item, index) => {
+          const Icon = item.icon;
+          const role = item.choice === 'radio' ? 'menuitemradio' : item.choice === 'checkbox' ? 'menuitemcheckbox' : 'menuitem';
+          return [
+            item.separatorBefore && index > 0 ? (
+              <div key={`separator-${index}`} role="separator" className="ekd-menu-separator" />
+            ) : null,
+            <button
+              key={index}
+              type="button"
+              role={role}
+              tabIndex={-1}
+              className="ekd-menu-item"
+              aria-checked={item.choice ? Boolean(item.checked) : undefined}
+              aria-disabled={item.disabled || undefined}
+              onClick={() => {
+                if (item.disabled) return;
+                close(true);
+                item.onSelect();
+              }}
+            >
+              {Icon || item.choice ? (
+                <>
+                  {Icon ? (
+                    <span className="ekd-menu-icon">
+                      <Icon size={16} />
+                    </span>
+                  ) : null}
+                  <span className="ekd-menu-label">{item.label}</span>
+                  {/* Drawn for every choice and hidden where it is not chosen, so the list is as wide whichever is. */}
+                  {item.choice ? <CheckIcon size={16} className="ekd-menu-check" /> : null}
+                </>
+              ) : (
+                item.label
+              )}
+            </button>,
+          ];
+        })}
       </div>
     </span>
   );

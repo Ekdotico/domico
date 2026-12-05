@@ -274,6 +274,23 @@
     visibility 0s linear 0s;
 }
 
+/* The panel opened from a control of the application's own (`open` given): no
+   trigger beside it, so it is placed in the window and not in its wrapper. The
+   component writes `left`, `top` and, where neither side has room, `max-block-size`
+   from the element it hangs from; until it has, and where there is none, the
+   panel stands at the top of the window at its end, which is where a top bar's
+   control is. The wrapper draws nothing. Scrolls inside the window's height. */
+.appearance-menu[data-anchored] { display: contents; }
+.appearance-menu[data-anchored] .appearance-panel {
+  position: fixed;
+  top: var(--sp-2);
+  right: var(--sp-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 2 * var(--sp-4));
+}
+
 /* The row inside the panel carries the panel's own padding, so it does not
    need the standalone row's bottom margin doubled up against the switcher. */
 .appearance-panel .theme-header {

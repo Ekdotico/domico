@@ -4193,6 +4193,68 @@ await it('OptionList is placed at its anchor, placed again on scroll and resize,
   delete root.clientHeight;
 });
 
+await it('OptionList holds the height it has been, as an option that is off by default', async () => {
+  // A row is 32px and the list shows eight, in a viewport of 1280 by 800; a list of fewer rows is as tall as its rows.
+  const ROW = 32;
+  const root = document.documentElement;
+  Object.defineProperty(root, 'clientWidth', { value: 1280, configurable: true });
+  Object.defineProperty(root, 'clientHeight', { value: 800, configurable: true });
+  const native = window.HTMLElement.prototype.getBoundingClientRect;
+  window.HTMLElement.prototype.getBoundingClientRect = function patched() {
+    const rect = (top, height, width = 320) => ({ x: 0, y: top, top, left: 0, width, height, bottom: top + height, right: width });
+    if (this.classList.contains('ekd-option-list')) {
+      const rows = Math.min(8, this.querySelectorAll('[role="option"]').length);
+      // A minimum is a floor under the height of the rows, as the stylesheet makes it.
+      return rect(0, Math.max(10 + rows * ROW, Number.parseFloat(this.style.minBlockSize) || 0));
+    }
+    return rect(0, 0, 0);
+  };
+  const cursor = { x: 400, y: 400, width: 1, height: 20 };
+  const list = (count, props) => h(OptionList, {
+    id: 'slash', label: 'Blocks', open: true, options: COMMANDS.slice(0, count), activeId: 'text', prefer: 'above',
+    onActiveChange() {}, onSelect() {}, onDismiss() {}, anchor: cursor, empty: 'No block matches.', status: `${count} blocks`, ...props,
+  });
+  try {
+    // Off: the list closes up to its rows, and a list above the cursor moves its top edge down.
+    const view = await mount(list(12));
+    const box = () => view.container.querySelector('.ekd-option-list');
+    assert.equal(box().style.top, `${400 - 4 - 266}px`);
+    await view.rerender(list(2));
+    assert.equal(box().style.minBlockSize, '', 'a list that does not hold its height set a minimum');
+    assert.equal(box().style.top, `${400 - 4 - 74}px`, 'the list did not close up to its rows');
+    await view.unmount();
+
+    // On: it stays as tall as it opened while the options are filtered, and its top edge stays.
+    const held = await mount(list(12, { holdHeight: true }));
+    const heldBox = () => held.container.querySelector('.ekd-option-list');
+    assert.equal(heldBox().style.top, `${400 - 4 - 266}px`);
+    assert.equal(heldBox().style.minBlockSize, '266px');
+    await held.rerender(list(2, { holdHeight: true }));
+    assert.equal(heldBox().style.minBlockSize, '266px', 'the list shrank under a filter');
+    assert.equal(heldBox().style.top, `${400 - 4 - 266}px`, 'the top edge of a list above the cursor moved as the rows closed up');
+    await held.rerender(list(5, { holdHeight: true }));
+    assert.equal(heldBox().style.minBlockSize, '266px');
+    // Closed, the height is dropped: the next opening holds the height it opens at.
+    await held.rerender(list(2, { holdHeight: true, open: false }));
+    await held.rerender(list(2, { holdHeight: true }));
+    assert.equal(heldBox().style.minBlockSize, '74px', 'a list that opened again held the height of the one before');
+    assert.equal(heldBox().style.top, `${400 - 4 - 74}px`);
+    // The floor is never past the room the window has: a minimum wins over a maximum in CSS, so it follows the maximum.
+    Object.defineProperty(root, 'clientHeight', { value: 200, configurable: true });
+    await held.rerender(list(12, { holdHeight: true }));
+    await held.rerender(list(12, { holdHeight: true, open: false }));
+    await held.rerender(list(12, { holdHeight: true }));
+    const room = Number.parseFloat(heldBox().style.maxBlockSize);
+    assert.ok(room > 0 && room < 266, 'the short window did not hold the list to the room it has');
+    assert.ok(Number.parseFloat(heldBox().style.minBlockSize) <= room, 'the held height is taller than the room, and outranks the maximum');
+    await held.unmount();
+  } finally {
+    window.HTMLElement.prototype.getBoundingClientRect = native;
+    delete root.clientWidth;
+    delete root.clientHeight;
+  }
+});
+
 await it('OptionList announces its count once it has settled, and not at every key', async () => {
   const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
   const list = (count, extra) => h(OptionList, {

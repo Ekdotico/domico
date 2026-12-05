@@ -714,6 +714,79 @@ await it('DocMeta states both values, and says which one is missing', async () =
 });
 
 // --- The theme group's name -------------------------------------------------
+await it('AppearanceMenu opens from a control of the application\'s own: no trigger, placed under it, focus back where it came from', async () => {
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  window.Element.prototype.getBoundingClientRect = function fake() {
+    if (this.id === 'account') return rect(900, 8, 60, 40);
+    return rect(0, 0, 0, 0);
+  };
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { value: 120, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
+  const changes = [];
+  const anchor = React.createRef();
+  function App() {
+    const [open, setOpen] = React.useState(false);
+    return h('div', null,
+      h('button', { id: 'account', ref: anchor, 'aria-expanded': open, 'aria-controls': 'appearance', onClick: () => setOpen(true) }, 'Account'),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+      h(AppearanceMenu, { open, onOpenChange: (next) => { changes.push(next); setOpen(next); }, anchorRef: anchor, id: 'appearance' }));
+  }
+  const view = await mount(h(App));
+  try {
+    const $ = (id) => document.getElementById(id);
+    // No trigger of its own, and a panel that names itself and the id the application's control points at.
+    assert.ok(!view.container.querySelector('.appearance-trigger'), 'a controlled appearance menu drew a trigger');
+    const panel = $('appearance');
+    assert.equal(panel.getAttribute('role'), 'group');
+    assert.equal(panel.getAttribute('aria-label'), 'Appearance');
+    assert.ok(!panel.hasAttribute('aria-modal') && panel.getAttribute('role') !== 'dialog');
+    assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'false');
+    // Opened by the application's control: shown, placed under it with its end edge on the control's, focus on the
+    // checked theme, as the uncontrolled menu has it.
+    $('account').focus();
+    await act(async () => $('account').click());
+    assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'true');
+    assert.equal(panel.style.left, `${960 - 240}px`, 'the panel does not end where the control ends');
+    assert.equal(panel.style.top, `${48 + 6}px`, 'the panel is not under the control');
+    assert.equal(panel.style.right, 'auto');
+    assert.ok(panel.contains(document.activeElement), 'focus did not move into the panel');
+    assert.equal(document.activeElement.getAttribute('aria-checked'), 'true', 'focus did not land on the theme in use');
+    // Escape closes it, asks the application, and gives focus back to the control that opened it.
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.deepEqual(changes, [false]);
+    assert.equal(document.activeElement, $('account'), 'Escape did not return focus to the control the panel opened from');
+    // A press outside asks to close it, and takes no focus; a press inside does not.
+    await act(async () => $('account').click());
+    await act(async () => panel.dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.equal(changes.at(-1), false, 'a press inside closed the panel');
+    assert.equal(changes.length, 1);
+    await act(async () => $('elsewhere').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.deepEqual(changes, [false, false]);
+    assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'false');
+    // Tab out of the panel closes it.
+    await act(async () => $('account').click());
+    await act(async () => { document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: $('elsewhere') })); });
+    await act(async () => $('elsewhere').focus());
+    assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'false', 'Tab out left the panel open');
+    // Uncontrolled, as before: its own trigger, and no group role.
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    delete window.HTMLElement.prototype.offsetWidth;
+    delete window.HTMLElement.prototype.offsetHeight;
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+    await view.unmount();
+  }
+  const own = await mount(h(AppearanceMenu));
+  assert.ok(own.container.querySelector('.appearance-trigger'), 'the uncontrolled menu lost its trigger');
+  assert.ok(!own.container.querySelector('.appearance-panel').hasAttribute('role'), 'the uncontrolled panel took a role');
+  assert.ok(!own.container.querySelector('.appearance-menu').hasAttribute('data-anchored'));
+  await own.unmount();
+});
+
 await it('AppearanceMenu names the theme group by its visible label', async () => {
   const view = await mount(h('div', null, h(AppearanceMenu), h(ThemeSwitcher)));
   const groups = view.container.querySelectorAll('.theme-switcher[role="radiogroup"]');
@@ -1988,6 +2061,85 @@ await it('Dialog opens, asks before it closes, and returns focus', async () => {
   delete proto.close;
 });
 
+// Slice D7: the footer, the origin and the drawer. The element, its name, its focus and its Escape are the case above's;
+// what is held here is what D7 adds, and that adding it took none of those away.
+await it('Dialog takes a footer, an origin and a drawer, and keeps its name, its focus and its Escape', async () => {
+  const proto = window.HTMLDialogElement.prototype;
+  proto.showModal = function showModal() {
+    this.setAttribute('open', '');
+    (this.dataset.focus ? this.querySelector(this.dataset.focus) : this.querySelector('button, input, textarea, select, a[href]'))?.focus();
+  };
+  proto.close = function close() {
+    if (!this.hasAttribute('open')) return;
+    this.removeAttribute('open');
+    setTimeout(() => this.dispatchEvent(new window.Event('close')), 0);
+  };
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  let asked = 0;
+  const cancel = React.createRef();
+  const page = (open, extra) =>
+    h('div', null,
+      h('button', { id: 'opener' }, 'Rename'),
+      h(Dialog, {
+        open, onClose: () => asked++, title: 'Rename document', initialFocusRef: cancel,
+        footer: h(React.Fragment, null, h(Button, { ref: undefined, id: 'cancel' }, 'Cancel'), h(Button, { id: 'save', variant: 'primary', type: 'submit', form: 'rename' }, 'Save')),
+        ...extra,
+      }, h('form', { id: 'rename' }, h('input', { id: 'field' }))),
+    );
+  const view = await mount(page(false));
+  const dialog = view.container.querySelector('dialog');
+  const opener = document.getElementById('opener');
+  // The footer is after the body, in the order written, in the dialog's own box; the dialog is named by its heading.
+  const kids = [...dialog.children].map((c) => c.className);
+  assert.deepEqual(kids, ['ekd-dialog-header', 'ekd-dialog-body', 'ekd-dialog-footer'], 'the footer is not the last thing in the dialog');
+  assert.deepEqual([...dialog.querySelectorAll('.ekd-dialog-footer button')].map((b) => b.textContent), ['Cancel', 'Save'], 'the footer\'s actions are not in the order written');
+  assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, 'Rename document');
+  assert.ok(!dialog.hasAttribute('data-kind'), 'a dialog is marked as a drawer');
+  // No footer, no element.
+  await view.rerender(page(false, { footer: undefined }));
+  assert.ok(!dialog.querySelector('.ekd-dialog-footer'), 'an empty footer was drawn');
+  await view.rerender(page(false));
+
+  // Opened from a point: the offsets are written for the entry before the dialog is shown, and dropped when it has none.
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  opener.focus();
+  await view.rerender(page(true, { origin: { x: 900, y: 700 } }));
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-x'), `${(900 - 500) * 0.02}px`, 'the entry does not lean toward the point it came from');
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-sign'), '1', 'a point below the middle does not give a rise from below');
+  assert.ok(dialog.open);
+  await view.rerender(page(false));
+  await settle();
+  assert.ok(document.activeElement === opener, 'focus did not return to the opener');
+  await view.rerender(page(true, { origin: { x: 100, y: 100 } }));
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-x'), `${(100 - 500) * 0.02}px`);
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-sign'), '-1', 'a point above the middle does not give a fall from above');
+  await view.rerender(page(false));
+  await settle();
+  await view.rerender(page(true));
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-x'), '', 'the offsets of the last opening stayed for an opening with no point');
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-sign'), '');
+  await view.rerender(page(false));
+  await settle();
+
+  // A drawer is the same element: named, asked before it closes, and focus goes back.
+  await view.rerender(page(true, { kind: 'drawer' }));
+  assert.equal(dialog.getAttribute('data-kind'), 'drawer');
+  assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, 'Rename document', 'the drawer is not named by its title');
+  const escape = new window.Event('cancel', { cancelable: true });
+  const before = asked;
+  await act(async () => dialog.dispatchEvent(escape));
+  assert.ok(escape.defaultPrevented && asked === before + 1, 'Escape does not ask the application to close the drawer');
+  await view.rerender(page(false, { kind: 'drawer' }));
+  await settle();
+  assert.ok(document.activeElement === opener, 'focus did not return from the drawer to its opener');
+  await view.unmount();
+  delete proto.showModal;
+  delete proto.close;
+  delete window.innerWidth;
+  delete window.innerHeight;
+});
+
 /**
  * The test's own clock: `setTimeout` and `clearTimeout` are replaced for the length of one case, and `tick(ms)` runs
  * the timers that fall due, in order, each inside `act`. Nothing in a case waits on the real one.
@@ -2941,6 +3093,121 @@ await it('MenuButton opens a menu, moves through it with the arrow keys, and ret
   await act(async () => button.click());
   assert.ok(!isOpen());
   await view.unmount();
+});
+
+await it('placeMenu hangs the list from the button\'s edge, under it where it fits, above it where it does not, clear of the bars', async () => {
+  const { placeMenu } = await import('../dist/src/components/menuPlacement.js');
+  const view = { width: 1000, height: 800 };
+  const trigger = (left, top) => ({ x: left, y: top, width: 100, height: 40 });
+  const size = { width: 220, height: 200 };
+  const place = (extra) => placeMenu({ trigger: trigger(400, 100), size, viewport: view, bars: [], align: 'start', ...extra });
+  // Under the start edge, 6px away, where it fits.
+  assert.deepEqual(place(), { x: 400, y: 146, placement: 'below', maxHeight: null });
+  // The end edge, for a button at the end of a bar.
+  assert.equal(place({ align: 'end' }).x, 400 + 100 - 220, 'the list does not end where the button ends');
+  // Right to left: the start edge is the right one.
+  assert.equal(place({ rtl: true }).x, 400 + 100 - 220);
+  assert.equal(place({ rtl: true, align: 'end' }).x, 400);
+  // Held 16px from the window's edge, either way.
+  assert.equal(place({ trigger: trigger(950, 100) }).x, 1000 - 16 - 220, 'a list at the end of a line left the window');
+  assert.equal(place({ trigger: trigger(0, 100), align: 'end' }).x, 16);
+  // No room below: above it, 6px away.
+  const low = place({ trigger: trigger(400, 700) });
+  assert.equal(low.placement, 'above');
+  assert.equal(low.y, 700 - 6 - 200);
+  // Neither side has room for all of it: the side with more, held to it, and scrolling.
+  const tall = place({ size: { width: 220, height: 900 }, trigger: trigger(400, 300) });
+  assert.ok(tall.maxHeight !== null && tall.maxHeight < 900, 'a list taller than the window was not held');
+  assert.ok(tall.y >= 16 && tall.y + tall.maxHeight <= 800 - 16);
+  // A bar docked at the foot (a status line, 32px high): the list stays clear of it, 4px away.
+  const foot = place({ trigger: trigger(400, 520), bars: [{ top: 768, bottom: 800 }] });
+  assert.equal(foot.placement, 'above', 'the list opened under a button where the status line stands');
+  const crowded = place({ trigger: trigger(400, 500), size: { width: 220, height: 200 }, bars: [{ top: 768, bottom: 800 }] });
+  assert.ok(crowded.y + 200 <= 768 - 4 || crowded.placement === 'above', 'the list is over the status line');
+  // A bar at the top (a top bar 56px high): a list above the button stays 4px under it.
+  const aboveBar = place({ trigger: trigger(400, 180), bars: [{ top: 0, bottom: 56 }], size: { width: 220, height: 300 } });
+  assert.ok(aboveBar.placement === 'below' && aboveBar.y >= 226, 'a list opened under the top bar');
+  // A bar the page keeps in the middle of the window, a sticky row not docked, is no limit.
+  assert.equal(place({ bars: [{ top: 300, bottom: 340 }] }).placement, 'below');
+  // At interface scale 1.5 the gap and the margins are 1.5 times as long.
+  assert.equal(place({ scale: 1.5 }).y, 140 + 9);
+  assert.equal(place({ scale: 1.5, trigger: trigger(950, 100) }).x, 1000 - 24 - 220);
+});
+
+await it('MenuButton: icons, choices that are told by a check, the chosen one first, the edge it hangs from, and where it is placed', async () => {
+  const chosen = [];
+  const items = [
+    { label: 'Light', icon: icons.SunIcon, choice: 'radio', checked: false, onSelect: () => chosen.push('light') },
+    { label: 'Dark', icon: icons.MoonIcon, choice: 'radio', checked: true, onSelect: () => chosen.push('dark') },
+    { label: 'Follow the system', icon: icons.MonitorIcon, choice: 'radio', checked: false, onSelect: () => chosen.push('system') },
+    { label: 'Delete', onSelect: () => chosen.push('delete'), separatorBefore: true },
+  ];
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  let triggerAt = { left: 700, top: 100 };
+  window.Element.prototype.getBoundingClientRect = function fake() {
+    if (this.classList?.contains('ekd-menu-list')) return rect(0, 0, 220, 200);
+    if (this.tagName === 'BUTTON' && this.getAttribute('aria-haspopup') === 'menu') return rect(triggerAt.left, triggerAt.top, 100, 40);
+    if (this.classList?.contains('ekd-menu')) return rect(triggerAt.left, triggerAt.top, 100, 40);
+    return rect(0, 0, 0, 0);
+  };
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
+  const view = await mount(h(MenuButton, { id: 'mode', label: 'Appearance', items, align: 'end', variant: 'quiet', size: 'small' }));
+  try {
+    const wrapper = view.container.querySelector('.ekd-menu');
+    const button = document.getElementById('mode');
+    const list = wrapper.querySelector('[role="menu"]');
+    const rows = [...list.querySelectorAll('button')];
+    assert.equal(button.getAttribute('data-size'), 'small', 'the menu button does not pass its size on');
+    assert.equal(button.getAttribute('data-variant'), 'quiet');
+    assert.deepEqual(rows.map((r) => r.getAttribute('role')), ['menuitemradio', 'menuitemradio', 'menuitemradio', 'menuitem']);
+    assert.deepEqual(rows.map((r) => r.getAttribute('aria-checked')), ['false', 'true', 'false', null], 'a choice is not told by aria-checked');
+    assert.equal(list.getAttribute('data-align'), 'end');
+    // The icon is a picture, hidden; the check is drawn for every choice, so the list is as wide whichever is chosen.
+    assert.equal(rows[0].querySelectorAll('.ekd-menu-icon svg').length, 1);
+    assert.equal(rows[0].querySelector('.ekd-menu-icon svg').getAttribute('aria-hidden'), 'true');
+    assert.equal(rows.slice(0, 3).filter((r) => r.querySelector('.ekd-menu-check')).length, 3, 'a choice has no check');
+    assert.ok(!rows[3].querySelector('.ekd-menu-check') && !rows[3].querySelector('.ekd-menu-icon'), 'an action drew an icon or a check it was not given');
+    assert.equal(rows[1].querySelector('.ekd-menu-label').textContent, 'Dark');
+    assert.equal(rows[1].textContent, 'Dark', 'a row\'s name has the icon or the check in it');
+    // Opens on the chosen one, not the first, and is placed: hung from the end edge, 6px under the button, inside the window.
+    await act(async () => button.click());
+    assert.equal(document.activeElement, rows[1], 'the menu did not open on the chosen item');
+    assert.equal(list.dataset.placement, 'below');
+    assert.equal(list.style.left, `${(700 + 100 - 220) - 700}px`, 'the list does not end where the button ends (the offset is the wrapper\'s)');
+    assert.equal(list.style.top, `${(100 + 40 + 6) - 100}px`);
+    // Down moves and wraps over the chosen, the others and the action alike.
+    await act(async () => { key(document.activeElement, { key: 'ArrowDown' }); });
+    assert.equal(document.activeElement, rows[2]);
+    await act(async () => { key(document.activeElement, { key: 'End' }); });
+    assert.equal(document.activeElement, rows[3]);
+    // A choice closes the menu, returns focus to the button, then runs.
+    await act(async () => rows[2].click());
+    assert.deepEqual(chosen, ['system']);
+    assert.equal(document.activeElement, button);
+    assert.ok(!wrapper.hasAttribute('data-open'));
+    // Near the foot there is no room below: it opens above.
+    triggerAt = { left: 40, top: 740 };
+    await act(async () => button.click());
+    assert.equal(list.dataset.placement, 'above', 'the list opened under a button at the foot of the window');
+    assert.equal(list.style.top, `${(740 - 6 - 200) - 740}px`);
+    assert.equal(list.style.left, `${Math.max(16, 40 + 100 - 220) - 40}px`, 'a list at the start of a line left the window');
+    // An open menu's trigger is the expanded one, which the stylesheet washes.
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+    // A resize places it again.
+    triggerAt = { left: 700, top: 100 };
+    await act(async () => window.dispatchEvent(new window.Event('resize')));
+    assert.equal(list.dataset.placement, 'below', 'a resize left the list where it was');
+    // The menu opened with no choice on the first action, as before.
+    await act(async () => key(document.activeElement, { key: 'Escape' }));
+    assert.equal(document.activeElement, button);
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+    await view.unmount();
+  }
 });
 
 await it('SyncStatus has three states, and is announced when it settles and not when it flips', async () => {
@@ -5455,6 +5722,115 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   const owned = rules.filter((r) => /\.ekd-(button|toggle|toolbar|tooltip|kbd|option)/.test(r.selector));
   const customs = owned.flatMap((r) => r.body.split(';').map((d) => d.trim()).filter((d) => d.startsWith('--')).map((d) => d.split(':')[0]));
   assert.deepEqual([...new Set(customs)], ['--ekd-rise'], 'a rule that names a control sets a custom property other than the rise of its entry, which can turn a token back to another colour');
+});
+
+// Slice D7: the button's danger variants, pending cell and pressed shadow, the menu's rows and hairline, and the dialog's
+// footer, entry and drawer. Each promise is read from the built stylesheet by selector and property, so a rule that
+// is removed, renamed or turned into another value is the case that fails. The menu was outside the D5 case, and the
+// hairline of its list was the one mutation that case could not catch (B19 of `d5-b.md`).
+await it('The button\'s danger variants, the menu\'s rows and hairline, and the dialog\'s footer, entry and drawer are the rules that make them', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const { css, selectors, everything, ruleFor, at, declared, blocks } = cssRules(raw);
+  const val = (selector, property) => declared(ruleFor(selector), property);
+  const COARSE = '@media (pointer: coarse), (max-width: 759px)';
+  const FORCED = '@media (forced-colors: active)';
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+  const inside = (query, selector, property) => {
+    const found = everything.filter((b) => b.inner && b.prelude === query).flatMap((b) => b.inner).filter((r) => selectors(r.prelude).includes(selector));
+    return found.length ? declared({ body: found.map((r) => r.body).join(';') }, property) : undefined;
+  };
+
+  // The danger variants. The outline keeps its wash on hover (the owner's colour decision) and takes the filled look
+  // while pressed; the filled one is --danger with --danger-ink, and --danger-hover under the pointer.
+  const OUT = '.ekd-button[data-variant="destructive"]';
+  const FILL = '.ekd-button[data-variant="destructive-filled"]';
+  assert.equal(val(OUT, 'border-color'), 'var(--danger)');
+  assert.equal(val(`${OUT}:hover`, 'background'), 'var(--danger-soft)', 'the destructive outline does not fill with the wash on hover');
+  const pressedOut = `${OUT}:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"])`;
+  assert.equal(val(pressedOut, 'background'), 'var(--danger-hover)', 'the pressed outline is not --danger-hover');
+  assert.equal(val(pressedOut, 'color'), 'var(--danger-ink)');
+  assert.equal(val(pressedOut, 'border-color'), 'var(--danger-hover)');
+  assert.equal(val(FILL, 'background'), 'var(--danger)', 'the filled danger button is not on --danger');
+  assert.equal(val(FILL, 'color'), 'var(--danger-ink)', 'the filled danger button\'s label is not --danger-ink');
+  assert.equal(val(FILL, 'border-color'), 'var(--danger)');
+  assert.equal(val(`${FILL}:hover`, 'background'), 'var(--danger-hover)', 'the filled danger button does not darken under the pointer');
+  assert.equal(val(`${FILL}:hover`, 'color'), 'var(--danger-ink)');
+  assert.equal(val(`a.ekd-button[data-variant="destructive-filled"]:is(:any-link, :focus-visible)`, 'background'), 'var(--danger)', 'the link form of the filled danger button is not on --danger');
+  assert.equal(val(`a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active)`, 'background'), 'var(--danger-hover)');
+  assert.equal(val(`a.ekd-button[data-variant="destructive"]:active`, 'background'), 'var(--danger-hover)');
+  // No filling on focus: the prototype's does, and α's keeps the ring alone (v4-colour-alpha-wins).
+  assert.ok(!/destructive[^{]*:focus-visible\s*\{[^}]*background:\s*var\(--danger\)/.test(css.replace(/a\.ekd-button\[[^{]*\{/g, '')), 'a danger button fills on focus');
+  // The pressed button's inset shadow is the token, in every variant, and no raw colour, line or foot stripe.
+  const pressed = '.ekd-button:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"])';
+  assert.equal(val(pressed, 'box-shadow'), 'var(--shadow-inset)', 'the pressed button\'s shadow is not --shadow-inset');
+  // Pending: both labels in one cell, the one not shown out of the accessibility tree, the pending one italic.
+  assert.equal(val('.ekd-button-labels', 'display'), 'inline-grid');
+  assert.equal(val('.ekd-button-label', 'grid-area'), '1 / 1', 'the two labels do not stand in one cell');
+  assert.equal(val('.ekd-button-label[data-hidden]', 'visibility'), 'hidden', 'the label not shown stays in the accessibility tree');
+  assert.equal(val('.ekd-button-label[data-pending-label]', 'font-style'), 'italic');
+  assert.ok(!/\.ekd-button-label[^{]*\{[^}]*(?:display:\s*none)/.test(css), 'a label is taken out of the cell by display: none, and the button changes width');
+  // An open trigger takes the wash, and not the filled variants'.
+  const open = '.ekd-button[aria-expanded="true"]:not([data-variant="primary"], [data-variant="destructive-filled"], :disabled, [aria-disabled="true"])';
+  assert.equal(val(open, 'background'), 'var(--accent-soft)', 'an open trigger does not take the wash');
+  assert.ok(at(open) > at(OUT), 'the open trigger\'s wash comes before a variant that would outweigh it');
+
+  // The menu: a row is 40px (44 on touch), 15px, square, with a transparent border all round and a hairline above
+  // every row that has one before it. The hairline is the one of the list (B19): without it the rows run together.
+  assert.equal(val('.ekd-menu-item', 'min-block-size'), 'var(--sp-8)', 'a menu row is not 40px');
+  assert.equal(val('.ekd-menu-item', 'font-size'), 'var(--fs-base)', 'a menu row is not 15px');
+  assert.equal(val('.ekd-menu-item', 'border'), '1px solid transparent');
+  assert.equal(val('.ekd-menu-item', 'border-radius'), '0', 'a plain menu row is rounded, and its hairline ends in a hook');
+  assert.equal(val('.ekd-menu-item + .ekd-menu-item', 'border-block-start-color'), 'var(--rule)', 'the menu has no hairline between its rows');
+  assert.equal(inside(COARSE, '.ekd-menu-item', 'min-block-size'), '44px', 'a menu row is not 44px on touch');
+  assert.equal(val('.ekd-menu-separator + .ekd-menu-item', 'border-block-start-color'), 'transparent', 'a group rule is doubled by a hairline');
+  assert.equal(val('.ekd-menu-list', 'border'), '1px solid var(--rule)', 'the menu list has no hairline of its own');
+  assert.equal(val('.ekd-menu-list', 'box-shadow'), 'var(--shadow-2)', 'the menu list is not on α\'s floating shadow');
+  assert.equal(val('.ekd-menu-list', 'border-radius'), 'var(--radius-lg)');
+  assert.equal(val('.ekd-menu-list', 'background'), 'var(--bg-raised)');
+  // A choice that is chosen takes the frame and the wash on every side and the check (never a stripe, never hue alone).
+  const chosen = '.ekd-menu-item[aria-checked="true"]';
+  assert.equal(val(chosen, 'background'), 'var(--accent-soft)');
+  assert.equal(val(chosen, 'border-color'), 'var(--accent)', 'the chosen menu row has no frame');
+  assert.equal(val(chosen, 'box-shadow'), 'inset 0 0 0 1px var(--accent)');
+  assert.equal(val('.ekd-menu-item[aria-checked="false"] .ekd-menu-check', 'visibility'), 'hidden', 'an unchosen row draws a check');
+  assert.ok(at(chosen) > at('.ekd-menu-item:hover'), 'the pointer\'s wash outweighs the chosen row\'s');
+  assert.equal(inside(FORCED, chosen, 'background'), 'Highlight', 'a chosen menu row is lost in forced colours');
+  assert.ok(!/\.ekd-menu-item[^{]*(::before|::after)/.test(css), 'a menu row draws a stripe');
+  // Where it hangs from and where it starts: the component moves it, the stylesheet begins at the start edge, under the button.
+  assert.equal(val('.ekd-menu-list', 'inset-inline-start'), '0');
+  assert.equal(val('.ekd-menu-list', 'position'), 'absolute');
+
+  // The dialog: a footer under a hairline at the end of the row, and an entry that fades and does not grow.
+  const foot = '.ekd-dialog-footer';
+  assert.equal(val(foot, 'border-block-start'), '1px solid var(--rule)', 'the dialog\'s footer has no divider');
+  assert.equal(val(foot, 'justify-content'), 'flex-end', 'the footer\'s actions are not at the end');
+  assert.equal(val(foot, 'flex-wrap'), 'wrap');
+  assert.equal(val(foot, 'gap'), 'var(--sp-3)');
+  const keyframes = (name) => everything.find((b) => b.prelude === `@keyframes ${name}`);
+  for (const name of ['ekd-dialog-in', 'ekd-drawer-in', 'ekd-drawer-in-rtl']) {
+    assert.ok(keyframes(name), `${name} is missing`);
+  }
+  const moves = (name) => keyframes(name).body;
+  assert.ok(!/scale|rotate|skew|blur|bounce/.test(moves('ekd-dialog-in')), 'the dialog\'s entry grows or turns, which the house rule refuses');
+  assert.match(moves('ekd-dialog-in'), /opacity:\s*0/);
+  assert.match(moves('ekd-drawer-in'), /translate:\s*100% 0/);
+  assert.match(moves('ekd-drawer-in-rtl'), /translate:\s*-100% 0/);
+  assert.equal(val('.ekd-dialog[open]', 'animation'), 'ekd-dialog-in var(--dur-base) var(--ease-soft)', 'the dialog\'s entry is not 220ms, soft');
+  assert.equal(inside(REDUCED, '.ekd-dialog[open]', 'animation'), 'none', 'reduced motion still plays the dialog\'s entry');
+  assert.equal(inside(REDUCED, '.ekd-dialog[data-kind="drawer"][open]', 'animation'), 'none', 'reduced motion still slides the drawer');
+  assert.equal(inside(REDUCED, '.ekd-dialog[open]::backdrop', 'animation'), 'none');
+  assert.ok(!/(^|[;\s])transition:[^;]*(display|overlay)/.test(css.slice(css.indexOf('.ekd-dialog {'), css.indexOf('.ekd-dialog-header'))), 'the dialog\'s close waits on a transition');
+  const drawer = '.ekd-dialog[data-kind="drawer"]';
+  assert.equal(val(drawer, 'inline-size'), 'min(320px, 86vw)', 'the drawer is not 320px at its widest');
+  assert.equal(val(drawer, 'block-size'), '100dvh', 'the drawer is not the height of the window');
+  assert.equal(val(drawer, 'margin-inline'), 'auto 0', 'the drawer is not docked at the inline end');
+  assert.equal(val(drawer, 'border-radius'), '0');
+  assert.equal(val(`${drawer}[open]`, 'display'), 'flex', 'the drawer\'s footer does not stand at its foot');
+  // `display` is never set on the closed dialog, which would show it.
+  assert.ok(!ruleFor('.ekd-dialog')?.body.includes('display:'), 'the dialog sets display, which shows it closed');
+  void blocks;
 });
 
 // The tooltip's box and its place (slice D6): the prototype's radius, padding, greatest width and fade, drawn in the top

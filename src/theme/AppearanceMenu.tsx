@@ -97,7 +97,15 @@ export function AppearanceMenu({
   // Read by the listeners and effects, which outlive a render.
   const latest = useRef({ controlled, onOpenChange });
   latest.current = { controlled, onOpenChange };
+  // The same request made twice in one task is made once: Escape closes the panel and puts focus back, and the
+  // focus leaving the panel asks to close it again. An application that ignores a request is asked again by the next.
+  const asked = useRef<boolean | null>(null);
   const setOpen = useCallback((next: boolean) => {
+    if (asked.current === next) return;
+    asked.current = next;
+    queueMicrotask(() => {
+      asked.current = null;
+    });
     if (!latest.current.controlled) setOwnOpen(next);
     latest.current.onOpenChange?.(next);
   }, []);

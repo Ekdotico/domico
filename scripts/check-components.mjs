@@ -717,8 +717,11 @@ await it('DocMeta states both values, and says which one is missing', async () =
 await it('AppearanceMenu opens from a control of the application\'s own: no trigger, placed under it, focus back where it came from', async () => {
   const getRect = window.Element.prototype.getBoundingClientRect;
   const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  // The anchor is a wrapper round the control, and the control is what has focus: so the focus Escape returns is the
+  // control the panel opened from, which the component remembers, and not the anchor, which cannot take it.
+  let anchorAt = { left: 900, top: 8 };
   window.Element.prototype.getBoundingClientRect = function fake() {
-    if (this.id === 'account') return rect(900, 8, 60, 40);
+    if (this.id === 'anchor-span') return rect(anchorAt.left, anchorAt.top, 60, 40);
     return rect(0, 0, 0, 0);
   };
   Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', { value: 240, configurable: true });
@@ -730,7 +733,8 @@ await it('AppearanceMenu opens from a control of the application\'s own: no trig
   function App() {
     const [open, setOpen] = React.useState(false);
     return h('div', null,
-      h('button', { id: 'account', ref: anchor, 'aria-expanded': open, 'aria-controls': 'appearance', onClick: () => setOpen(true) }, 'Account'),
+      h('span', { id: 'anchor-span', ref: anchor },
+        h('button', { id: 'account', 'aria-expanded': open, 'aria-controls': 'appearance', onClick: () => setOpen(true) }, 'Account')),
       h('button', { id: 'elsewhere' }, 'Elsewhere'),
       h(AppearanceMenu, { open, onOpenChange: (next) => { changes.push(next); setOpen(next); }, anchorRef: anchor, id: 'appearance' }));
   }
@@ -752,6 +756,15 @@ await it('AppearanceMenu opens from a control of the application\'s own: no trig
     assert.equal(panel.style.left, `${960 - 240}px`, 'the panel does not end where the control ends');
     assert.equal(panel.style.top, `${48 + 6}px`, 'the panel is not under the control');
     assert.equal(panel.style.right, 'auto');
+    assert.ok(view.container.querySelector('.appearance-menu').hasAttribute('data-anchored'), 'a controlled panel is not marked as having no trigger');
+    // The page scrolls under it: it is placed again beside the anchor, as the tooltip is.
+    anchorAt = { left: 800, top: 200 };
+    await act(async () => window.dispatchEvent(new window.Event('scroll')));
+    assert.equal(panel.style.left, `${860 - 240}px`, 'a scroll left the panel where it was');
+    assert.equal(panel.style.top, `${240 + 6}px`);
+    anchorAt = { left: 900, top: 8 };
+    await act(async () => window.dispatchEvent(new window.Event('resize')));
+    assert.equal(panel.style.left, `${960 - 240}px`, 'a resize left the panel where it was');
     assert.ok(panel.contains(document.activeElement), 'focus did not move into the panel');
     assert.equal(document.activeElement.getAttribute('aria-checked'), 'true', 'focus did not land on the theme in use');
     // Escape closes it, asks the application, and gives focus back to the control that opened it.
@@ -3152,11 +3165,12 @@ await it('MenuButton: icons, choices that are told by a check, the chosen one fi
     if (this.classList?.contains('ekd-menu-list')) return rect(0, 0, 220, 200);
     if (this.tagName === 'BUTTON' && this.getAttribute('aria-haspopup') === 'menu') return rect(triggerAt.left, triggerAt.top, 100, 40);
     if (this.classList?.contains('ekd-menu')) return rect(triggerAt.left, triggerAt.top, 100, 40);
+    if (this.id === 'status-bar') return rect(0, 640, 1000, 160);
     return rect(0, 0, 0, 0);
   };
   Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
   Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
-  const view = await mount(h(MenuButton, { id: 'mode', label: 'Appearance', items, align: 'end', variant: 'quiet', size: 'small' }));
+  const view = await mount(h('div', null, h(MenuButton, { id: 'mode', label: 'Appearance', items, align: 'end', variant: 'quiet', size: 'small' }), h('div', { id: 'status-bar' })));
   try {
     const wrapper = view.container.querySelector('.ekd-menu');
     const button = document.getElementById('mode');
@@ -3202,9 +3216,18 @@ await it('MenuButton: icons, choices that are told by a check, the chosen one fi
     triggerAt = { left: 700, top: 100 };
     await act(async () => window.dispatchEvent(new window.Event('resize')));
     assert.equal(list.dataset.placement, 'below', 'a resize left the list where it was');
-    // The menu opened with no choice on the first action, as before.
     await act(async () => key(document.activeElement, { key: 'Escape' }));
     assert.equal(document.activeElement, button);
+    // A bar the page keeps at the foot (a status line, 160px of it here): the window has room under the button, 446 to
+    // 646 against 800, and the list still opens above, because the bar begins at 640. Without the bar it is below.
+    triggerAt = { left: 700, top: 400 };
+    await act(async () => button.click());
+    assert.equal(list.dataset.placement, 'below', 'a bar nobody marked kept the list from opening below');
+    await act(async () => key(document.activeElement, { key: 'Escape' }));
+    document.getElementById('status-bar').setAttribute('data-page-bar', '');
+    await act(async () => button.click());
+    assert.equal(list.dataset.placement, 'above', 'the list opened over a bar the page marks data-page-bar');
+    await act(async () => key(document.activeElement, { key: 'Escape' }));
   } finally {
     window.Element.prototype.getBoundingClientRect = getRect;
     delete document.documentElement.clientWidth;
@@ -5914,6 +5937,14 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   assert.equal(val(drawer, 'margin-inline'), 'auto 0', 'the drawer is not docked at the inline end');
   assert.equal(val(drawer, 'border-radius'), '0');
   assert.equal(val(`${drawer}[open]`, 'display'), 'flex', 'the drawer\'s footer does not stand at its foot');
+  assert.equal(val(`${drawer} .ekd-dialog-footer`, 'margin-block-start'), 'auto', 'the drawer\'s footer does not stand at its foot');
+  assert.equal(inside('@media (min-width: 760px)', '.ekd-dialog', 'max-block-size'), 'calc(100% - 2 * var(--sp-6))', 'from 760px the dialog does not keep 24px above and below');
+  // The appearance panel with no trigger: fixed, at the top of the window at its end until the component has placed it.
+  const PANEL = '.appearance-menu[data-anchored] .appearance-panel';
+  assert.equal(val('.appearance-menu[data-anchored]', 'display'), 'contents', 'the wrapper of a trigger-less panel draws a box');
+  assert.equal(val(PANEL, 'position'), 'fixed');
+  assert.equal(val(PANEL, 'top'), 'var(--sp-2)');
+  assert.equal(val(PANEL, 'right'), 'var(--sp-4)', 'a panel with no anchor is not at the end of the window');
   // `display` is never set on the closed dialog, which would show it.
   assert.ok(!ruleFor('.ekd-dialog')?.body.includes('display:'), 'the dialog sets display, which shows it closed');
   void blocks;

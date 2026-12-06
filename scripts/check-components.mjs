@@ -5798,6 +5798,11 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   assert.ok(at(chosen) > at('.ekd-menu-item:hover'), 'the pointer\'s wash outweighs the chosen row\'s');
   assert.equal(inside(FORCED, chosen, 'background'), 'Highlight', 'a chosen menu row is lost in forced colours');
   assert.ok(!/\.ekd-menu-item[^{]*(::before|::after)/.test(css), 'a menu row draws a stripe');
+  // The entry is the option list's: 220ms, soft, dropping 4px or rising 4px above; none under reduced motion.
+  assert.equal(val('.ekd-menu-list', 'animation'), 'ekd-option-list-in var(--dur-base) var(--ease-soft)', 'the menu list does not fade in over 220ms');
+  assert.equal(val('.ekd-menu-list', '--ekd-rise'), '-4px','the menu list does not drop 4px as it opens');
+  assert.equal(val('.ekd-menu-list[data-placement="above"]', '--ekd-rise'), '4px', 'a menu list above its button does not rise 4px');
+  assert.equal(inside(REDUCED, '.ekd-menu-list', 'animation'), 'none', 'reduced motion still plays the menu list\'s entry');
   // Where it hangs from and where it starts: the component moves it, the stylesheet begins at the start edge, under the button.
   assert.equal(val('.ekd-menu-list', 'inset-inline-start'), '0');
   assert.equal(val('.ekd-menu-list', 'position'), 'absolute');

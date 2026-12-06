@@ -2953,6 +2953,18 @@ textarea.ekd-field-input {
   box-shadow: var(--shadow-2);
 }
 .ekd-menu[data-open] > .ekd-menu-list { display: block; }
+/* The entry, as the option list's: a surface that comes into the window fades
+   in over 220ms and drops 4px (rises 4px where it opens above its button), the
+   owner's answer on motion (v4-motion). It leaves at once, as the dialog does,
+   and reduced motion asks for neither. The keyframes are the option list's. */
+.ekd-menu-list {
+  --ekd-rise: calc(-4px * var(--scale));
+  animation: ekd-option-list-in var(--dur-base) var(--ease-soft);
+}
+.ekd-menu-list[data-placement="above"] { --ekd-rise: calc(4px * var(--scale)); }
+@media (prefers-reduced-motion: reduce) {
+  .ekd-menu-list { animation: none; }
+}
 /* A row is a button with a transparent border on every side: the frame of a
    chosen row has room, and the hairline between rows is the border at the top
    of every row that has one before it, in --rule, as the option list's is. A

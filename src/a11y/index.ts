@@ -28,6 +28,7 @@ export {
   type ModalSurfaceOptions,
 } from './useModalSurface.js';
 export { isShortcut, shortcutLabel, shortcutAria, type ShortcutLabel, type ShortcutModifiers } from './shortcut.js';
+export { useShortcutAria } from './useShortcutAria.js';
 export { attachNavShortcuts, useNavShortcuts, type NavShortcutsOptions } from './navShortcuts.js';
 export {
   attachImageResize,

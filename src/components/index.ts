@@ -80,6 +80,7 @@ export {
   ButtonLink,
   type ButtonContent,
   type ButtonIcon,
+  type ButtonSize,
   type ButtonVariant,
 } from './Button.js';
 export { TextField, OneTimeCodeField, type TextFieldProps } from './TextField.js';

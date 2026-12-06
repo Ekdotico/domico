@@ -264,6 +264,15 @@ export interface OptionListProps {
    */
   prefer?: 'below' | 'above';
   /**
+   * Keep the list as tall as the tallest it has been since it opened, while the options are filtered to fewer, so the
+   * rows stay where the eye left them and do not jump as the list closes up under a letter typed (the prototype's
+   * palette does this). Off by default: a list that shrinks to its rows is the plainer answer, and a list opened
+   * above the cursor then moves its top edge down at each letter. The held height is dropped when the list closes,
+   * and never taller than the room the window has, where the list scrolls as it always does. The application does
+   * not write a size on `.ekd-option-list`; this is the way to ask.
+   */
+  holdHeight?: boolean;
+  /**
    * What has been typed. An option whose label starts with it, ignoring case,
    * has those letters set semibold in the row's own ink (`<span
    * class="ekd-option-match">`), which is read with the rest of the label; the rest of the label is as it was. Nothing is
@@ -314,14 +323,20 @@ export function OptionList({
   announceActive,
   detailInName = true,
   prefer = 'below',
+  holdHeight = false,
   query,
   className,
 }: OptionListProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Read by listeners that outlive a render, so each sees the latest.
-  const latest = useRef({ anchor, onDismiss, closed, prefer });
-  latest.current = { anchor, onDismiss, closed, prefer };
+  const latest = useRef({ anchor, onDismiss, closed, prefer, holdHeight });
+  latest.current = { anchor, onDismiss, closed, prefer, holdHeight };
+  // The tallest the box has been since it opened, for `holdHeight`. Dropped when it closes.
+  const held = useRef<number | null>(null);
+  useEffect(() => {
+    if (!open || !holdHeight) held.current = null;
+  }, [open, holdHeight]);
 
   const place = () => {
     const box = boxRef.current;
@@ -355,7 +370,11 @@ export function OptionList({
     const list = listRef.current;
     const scrolled = list?.scrollTop ?? 0;
     box.style.maxBlockSize = '';
-    const size = box.getBoundingClientRect();
+    box.style.minBlockSize = '';
+    const natural = box.getBoundingClientRect();
+    // The height it opened at, or the tallest since: the list is placed as that tall, and holds it below.
+    if (latest.current.holdHeight) held.current = Math.max(held.current ?? 0, natural.height);
+    const size = { width: natural.width, height: latest.current.holdHeight ? Math.max(natural.height, held.current ?? 0) : natural.height };
     // With bars the page keeps over its content (`data-page-bar`), the band
     // between the ones docked at the top and the foot is the viewport, and the
     // list stands 4px from each; without them, 16px from the edges.
@@ -378,6 +397,9 @@ export function OptionList({
     box.style.left = `${placed.x}px`;
     box.style.top = `${placed.y}px`;
     box.style.maxBlockSize = placed.maxHeight == null ? '' : `${placed.maxHeight}px`;
+    // The held height is a floor, and not past the room there is: a minimum wins over a maximum in CSS.
+    box.style.minBlockSize =
+      latest.current.holdHeight && held.current != null ? `${Math.min(held.current, placed.maxHeight ?? held.current)}px` : '';
     box.dataset.placement = placed.placement;
     if (list) list.scrollTop = scrolled;
   };

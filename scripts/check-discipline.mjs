@@ -204,6 +204,69 @@ function withoutNot(selector, negated = false) {
   return out;
 }
 
+// A `:has( … )` taken out whole: its argument is a condition on the element the selector is about, and not the
+// element, so `.row:has(.ekd-option-match)` styles `.row`. The parentheses are counted, as for `:not()`. A subject that
+// follows it (`.x:has(.a) .ekd-button`) is still read.
+function withoutHas(selector) {
+  let out = '';
+  for (let i = 0; i < selector.length;) {
+    if (selector.startsWith(':has(', i)) {
+      let depth = 0;
+      let j = i + 4;
+      do {
+        if (selector[j] === '(') depth++;
+        else if (selector[j] === ')') depth--;
+        j++;
+      } while (depth > 0 && j < selector.length);
+      out += ' ';
+      i = j;
+    } else {
+      out += selector[i];
+      i++;
+    }
+  }
+  return out;
+}
+
+// A class written with CSS escapes names the same class: `.ekd\-button` and `.ekd\2d button` are `.ekd-button`.
+// A backslash and one to six hex digits (and the space that may end them) is a code point, and a backslash and any
+// other character is that character.
+function unescapeCss(selector) {
+  return selector.replace(/\\(?:([0-9a-fA-F]{1,6})\s?|([\s\S]))/g, (_, hex, char) => {
+    if (char !== undefined) return char;
+    const code = Number.parseInt(hex, 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '�';
+  });
+}
+
+// The package classes a selector names through the `class` attribute, which is a way to select one with another
+// spelling: `[class~="ekd-button"]` and `[class="ekd-button"]` name it, and `[class^="ekd-"]`, `[class*="-button"]`
+// and `[class$="-button"]` select every class the value begins, contains or ends. Case-insensitive flag aside.
+function classesByAttribute(selector, packageClasses) {
+  const names = [];
+  for (const m of selector.matchAll(/\[\s*class\s*([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))/g)) {
+    const [, op, a, b, c] = m;
+    const value = a ?? b ?? c ?? '';
+    if (!value) continue;
+    const test = {
+      '=': (name) => name === value,
+      '~=': (name) => name === value,
+      '|=': (name) => name === value || name.startsWith(`${value}-`),
+      '^=': (name) => name.startsWith(value),
+      '$=': (name) => name.endsWith(value),
+      '*=': (name) => name.includes(value),
+    }[op];
+    if (packageClasses === null) {
+      // The package cannot be read: any value that looks like part of an `.ekd-` class counts.
+      if (value.includes('ekd')) names.push(value);
+      continue;
+    }
+    const hit = [...packageClasses].find(test);
+    if (hit) names.push(hit);
+  }
+  return names;
+}
+
 function derivePackageClasses(appDir) {
   const names = new Set();
   let read = false;
@@ -413,10 +476,15 @@ for (const file of files) {
     for (const m of src.matchAll(/([^{};]+)\{/g)) {
       const prelude = m[1].trim();
       if (!prelude || prelude.startsWith('@')) continue;
-      // A class named only to be left out (`:not(.ekd-button)`) is not a rule for it.
-      const named = [...withoutNot(prelude).matchAll(/(?<![\w-])\.(ekd-[\w-]+)/g)]
-        .map((x) => x[1])
-        .filter((name) => PACKAGE_CLASSES === null || PACKAGE_CLASSES.has(name));
+      // A class named only to be left out (`:not(.ekd-button)`) or only as a condition (`:has(.ekd-button)`) is not a
+      // rule for it. A class is the same class in any spelling: with escapes, or through the `class` attribute.
+      const subject = withoutHas(withoutNot(unescapeCss(prelude)));
+      const named = [
+        ...[...subject.matchAll(/(?<![\w-])\.(ekd-[\w-]+)/g)]
+          .map((x) => x[1])
+          .filter((name) => PACKAGE_CLASSES === null || PACKAGE_CLASSES.has(name)),
+        ...classesByAttribute(subject, PACKAGE_CLASSES),
+      ];
       if (named.length === 0) continue;
       const n = src.slice(0, m.index + m[0].indexOf(prelude)).split('\n').length;
       add('overrides', file, n, prelude, `declares on .${named[0]}, a class the package draws`);

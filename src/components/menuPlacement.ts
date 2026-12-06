@@ -1,0 +1,57 @@
+/**
+ * Where a menu's list goes for its button. Internal, and pure, so it is tested with no layout.
+ *
+ * The rules are the option list's (`placeOptionList`), because a menu and a list at the text cursor have the
+ * same problem: under the button where it fits, on the other side where it does not, held inside the window, and
+ * clear of every bar the page marks `data-page-bar` (`optionListBand`). A menu adds one choice, the edge it hangs
+ * from: `start` aligns the list's start edge with the button's, `end` its end edge, and the list is moved in
+ * from either by as much as keeps it a margin from the window's edge. Where the list fits on neither side it
+ * takes the one with more room and is held to it, and scrolls.
+ *
+ * The lengths are CSS pixels at an interface scale of 1: the caller multiplies by `--scale`.
+ */
+
+import { EDGE_MARGIN_PX } from './viewport.js';
+import { optionListBand, placeOptionList, type OptionListAnchor, type OptionListPlacement } from './optionListHelpers.js';
+
+/** The distance between the button and the list, `6px`: the prototype's, and the stylesheet's. */
+export const MENU_GAP_PX = 6;
+/** The distance kept from a bar the page docks at the top or the foot, `4px`, as the option list keeps. */
+export const MENU_BAR_GAP_PX = 4;
+
+export function placeMenu({
+  trigger,
+  size,
+  viewport,
+  bars,
+  align,
+  rtl = false,
+  scale = 1,
+}: {
+  /** The button's rectangle, in viewport coordinates. */
+  trigger: OptionListAnchor;
+  /** The list's natural size: its width, and the height of all its items. */
+  size: { width: number; height: number };
+  /** What a person can see, in the coordinates the trigger is in. */
+  viewport: { x?: number; y?: number; width: number; height: number };
+  /** Every `data-page-bar` rectangle. */
+  bars: readonly { top: number; bottom: number }[];
+  /** The edge of the button the list hangs from. */
+  align: 'start' | 'end';
+  /** The line runs right to left. */
+  rtl?: boolean;
+  scale?: number;
+}): OptionListPlacement {
+  const band = bars.length > 0 ? optionListBand(bars, viewport) : null;
+  return placeOptionList({
+    anchor: trigger,
+    size,
+    viewport: band ? { ...viewport, y: band.top, height: band.bottom - band.top } : viewport,
+    // The option list's own rule hangs a list from the start edge, or the end edge where the line runs right to
+    // left; hanging it from the other edge is asking for the other direction.
+    rtl: (align === 'end') !== rtl,
+    gap: MENU_GAP_PX * scale,
+    gutter: EDGE_MARGIN_PX * scale,
+    ...(band ? { gutterBlock: MENU_BAR_GAP_PX * scale } : {}),
+  });
+}

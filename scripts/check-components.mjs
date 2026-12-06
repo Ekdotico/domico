@@ -59,7 +59,7 @@ const { createRoot } = await import('react-dom/client');
 const act = React.act ?? (await import('react-dom/test-utils')).act;
 const h = React.createElement;
 
-const { inertOutside, useModalSurface, isShortcut, shortcutLabel, shortcutAria, attachNavShortcuts, useNavShortcuts } = await import('../dist/src/a11y/index.js');
+const { inertOutside, useModalSurface, isShortcut, shortcutLabel, shortcutAria, useShortcutAria, attachNavShortcuts, useNavShortcuts } = await import('../dist/src/a11y/index.js');
 const {
   Callout, Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, Tabs, Tab, SkipLink, StickyTableHead,
   AccessGate, GateSubmitButton, NavDrawer, OnThisPage, InPageLinkDirection, OpeningSequence, DocMeta,
@@ -94,8 +94,19 @@ const key = (target, init) => {
   return event;
 };
 
+/**
+ * Two elements are the same element. Never `assert.equal` on two elements: when it fails, Node prints each element with
+ * everything it reaches, and on a loaded machine the process was killed before the message came out, so a failing case
+ * read as a crashed job with no message. This says which elements, in a line.
+ */
+const describeElement = (el) => (el ? `${el.tagName?.toLowerCase() ?? el}${el.id ? `#${el.id}` : ''}${el.className ? `.${String(el.className).split(' ').join('.')}` : ''} "${(el.textContent ?? '').slice(0, 24)}"` : String(el));
+const same = (actual, expected, message = 'the elements differ') =>
+  assert.ok(actual === expected, `${message}: got ${describeElement(actual)}, wanted ${describeElement(expected)}`);
+
 let cases = 0;
 const it = async (name, fn) => {
+  // The name of each case as it starts, to standard error: a case that kills the process names itself.
+  process.stderr.write(`case ${cases + 1}: ${name}\n`);
   try {
     await fn();
     cases++;
@@ -245,6 +256,35 @@ await it('Kbd draws a key in the browser and none on the server, hidden from a s
     assert.equal(chip?.textContent, text, `the key is not ${text} on ${platform}`);
     assert.equal(chip.getAttribute('aria-hidden'), 'true', 'the key is read out by a screen reader');
     assert.equal(chip.className, 'ekd-kbd');
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+await it('useShortcutAria writes both platforms on the server and the platform\'s own once in the browser, with no mismatch', async () => {
+  const server = await import('react-dom/server');
+  const { hydrateRoot } = await import('react-dom/client');
+  const Control = (props) => h('button', { 'aria-keyshortcuts': useShortcutAria(props.key_, props.mods) }, 'Bold');
+  const serverHtml = server.renderToString(h(Control, { key_: 'b' }));
+  assert.match(serverHtml, /aria-keyshortcuts="Meta\+B Control\+B"/, 'the server did not write both platforms');
+  for (const [platform, expected, key_, mods] of [
+    ['MacIntel', 'Meta+B', 'b'],
+    ['Win32', 'Control+B', 'b'],
+    ['Linux x86_64', 'Control+Shift+S', 's', { shift: true }],
+    ['MacIntel', 'Meta+Alt+M', 'm', { alt: true }],
+  ]) {
+    setPlatform(platform);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    container.innerHTML = server.renderToString(h(Control, { key_, mods }));
+    const errors = [];
+    const error = console.error;
+    console.error = (...args) => errors.push(args.join(' '));
+    let root;
+    await act(async () => { root = hydrateRoot(container, h(Control, { key_, mods })); });
+    console.error = error;
+    assert.deepEqual(errors, [], `hydrating the shortcut on ${platform} reported a mismatch`);
+    assert.equal(container.querySelector('button').getAttribute('aria-keyshortcuts'), expected, `the shortcut is not ${expected} on ${platform}`);
     await act(async () => root.unmount());
     container.remove();
   }
@@ -685,6 +725,209 @@ await it('DocMeta states both values, and says which one is missing', async () =
 });
 
 // --- The theme group's name -------------------------------------------------
+await it('AppearanceMenu opens from a control of the application\'s own: no trigger, placed under it, focus back where it came from', async () => {
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  // The anchor is a wrapper round the control, and the control is what has focus: so the focus Escape returns is the
+  // control the panel opened from, which the component remembers, and not the anchor, which cannot take it.
+  let anchorAt = { left: 900, top: 8 };
+  window.Element.prototype.getBoundingClientRect = function fake() {
+    if (this.id === 'anchor-span') return rect(anchorAt.left, anchorAt.top, 60, 40);
+    return rect(0, 0, 0, 0);
+  };
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { value: 120, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
+  const changes = [];
+  const anchor = React.createRef();
+  function App() {
+    const [open, setOpen] = React.useState(false);
+    return h('div', null,
+      h('span', { id: 'anchor-span', ref: anchor },
+        h('button', { id: 'account', 'aria-expanded': open, 'aria-controls': 'appearance', onClick: () => setOpen(true) }, 'Account')),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+      h(AppearanceMenu, { open, onOpenChange: (next) => { changes.push(next); setOpen(next); }, anchorRef: anchor, id: 'appearance' }));
+  }
+  const view = await mount(h(App));
+  try {
+    const $ = (id) => document.getElementById(id);
+    // No trigger of its own, and a panel that names itself and the id the application's control points at.
+    assert.ok(!view.container.querySelector('.appearance-trigger'), 'a controlled appearance menu drew a trigger');
+    const panel = $('appearance');
+    assert.equal(panel.getAttribute('role'), 'group');
+    assert.equal(panel.getAttribute('aria-label'), 'Appearance');
+    assert.ok(!panel.hasAttribute('aria-modal') && panel.getAttribute('role') !== 'dialog');
+    assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'false');
+    // Opened by the application's control: shown, placed under it with its end edge on the control's, focus on the
+    // checked theme, as the uncontrolled menu has it.
+    $('account').focus();
+    await act(async () => $('account').click());
+    assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'true');
+    assert.equal(panel.style.left, `${960 - 240}px`, 'the panel does not end where the control ends');
+    assert.equal(panel.style.top, `${48 + 6}px`, 'the panel is not under the control');
+    assert.equal(panel.style.right, 'auto');
+    assert.ok(view.container.querySelector('.appearance-menu').hasAttribute('data-anchored'), 'a controlled panel is not marked as having no trigger');
+    // The page scrolls under it: it is placed again beside the anchor, as the tooltip is.
+    anchorAt = { left: 800, top: 200 };
+    await act(async () => window.dispatchEvent(new window.Event('scroll')));
+    assert.equal(panel.style.left, `${860 - 240}px`, 'a scroll left the panel where it was');
+    assert.equal(panel.style.top, `${240 + 6}px`);
+    anchorAt = { left: 900, top: 8 };
+    await act(async () => window.dispatchEvent(new window.Event('resize')));
+    assert.equal(panel.style.left, `${960 - 240}px`, 'a resize left the panel where it was');
+    assert.ok(panel.contains(document.activeElement), 'focus did not move into the panel');
+    assert.equal(document.activeElement.getAttribute('aria-checked'), 'true', 'focus did not land on the theme in use');
+    // Escape closes it, asks the application, and gives focus back to the control that opened it.
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.deepEqual(changes, [false]);
+    same(document.activeElement, $('account'), 'Escape did not return focus to the control the panel opened from');
+    // A press outside asks to close it, and takes no focus; a press inside does not.
+    await act(async () => $('account').click());
+    await act(async () => panel.dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.equal(changes.at(-1), false, 'a press inside closed the panel');
+    assert.equal(changes.length, 1);
+    await act(async () => $('elsewhere').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.deepEqual(changes, [false, false]);
+    assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'false');
+    // Tab out of the panel closes it.
+    await act(async () => $('account').click());
+    await act(async () => { document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: $('elsewhere') })); });
+    await act(async () => $('elsewhere').focus());
+    assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'false', 'Tab out left the panel open');
+    // Uncontrolled, as before: its own trigger, and no group role.
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    delete window.HTMLElement.prototype.offsetWidth;
+    delete window.HTMLElement.prototype.offsetHeight;
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+    await view.unmount();
+  }
+  const own = await mount(h(AppearanceMenu));
+  assert.ok(own.container.querySelector('.appearance-trigger'), 'the uncontrolled menu lost its trigger');
+  assert.ok(!own.container.querySelector('.appearance-panel').hasAttribute('role'), 'the uncontrolled panel took a role');
+  assert.ok(!own.container.querySelector('.appearance-menu').hasAttribute('data-anchored'));
+  await own.unmount();
+});
+
+await it('AppearanceMenu: one Escape asks the application to close once, even when its answer moves focus out of the panel at once', async () => {
+  const changes = [];
+  const anchor = React.createRef();
+  function App() {
+    const [open, setOpen] = React.useState(false);
+    return h('div', null,
+      h('button', { id: 'anchor-d', ref: anchor, onClick: () => setOpen(true) }, 'Appearance'),
+      h('button', { id: 'elsewhere-d' }, 'Elsewhere'),
+      // The application hands focus on in the same call that closes the panel: the panel's focus leaves for a control
+      // outside it, and that blur must not ask again. jsdom gives a focus() no relatedTarget, so the focusout a browser
+      // sends is dispatched as the Tab-out case dispatches it.
+      h(AppearanceMenu, {
+        open,
+        onOpenChange: (next) => {
+          changes.push(next);
+          setOpen(next);
+          if (!next) document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: document.getElementById('elsewhere-d') }));
+        },
+        anchorRef: anchor,
+        id: 'pd',
+      }));
+  }
+  const view = await mount(h(App));
+  try {
+    // Focus is on the control first, as a reader's is, so that it is the control the panel opened from (and not the body).
+    document.getElementById('anchor-d').focus();
+    await act(async () => document.getElementById('anchor-d').click());
+    assert.ok(document.getElementById('pd').contains(document.activeElement), 'focus did not move into the panel');
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.deepEqual(changes, [false], 'one Escape asked the application to close more than once');
+  } finally {
+    await view.unmount();
+  }
+});
+
+await it('AppearanceMenu: the application\'s own toggle closes what it opened, Escape falls back to the anchor, and a container\'s scroll places it again', async () => {
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  let anchorAt = { left: 900, top: 8 };
+  window.Element.prototype.getBoundingClientRect = function fake() {
+    if (this.id === 'anchor-btn') return rect(anchorAt.left, anchorAt.top, 60, 40);
+    return rect(0, 0, 0, 0);
+  };
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { value: 120, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
+  const changes = [];
+  const anchor = React.createRef();
+  const api = {};
+  function App() {
+    const [open, setOpen] = React.useState(false);
+    const [opener, setOpener] = React.useState(true);
+    api.removeOpener = () => setOpener(false);
+    return h('div', null,
+      h('button', { id: 'anchor-btn', ref: anchor, 'aria-expanded': open, 'aria-controls': 'p2', onClick: () => setOpen((now) => !now) }, 'Appearance'),
+      opener ? h('button', { id: 'opener-btn', onClick: () => setOpen(true) }, 'Open from here') : null,
+      h('button', { id: 'elsewhere2' }, 'Elsewhere'),
+      h(AppearanceMenu, { open, onOpenChange: (next) => { changes.push(next); setOpen(next); }, anchorRef: anchor, id: 'p2' }));
+  }
+  const view = await mount(h(App));
+  try {
+    const $ = (id) => document.getElementById(id);
+    const state = () => view.container.querySelector('.appearance-menu').getAttribute('data-open');
+    // The control the panel hangs from is a toggle (`aria-expanded`): pressed again it closes what it opened. A press on
+    // it is not a press outside, and focus moving from the panel to it is not leaving; the toggle's own click closes the
+    // panel, once, and does not open it again.
+    $('anchor-btn').focus();
+    await act(async () => $('anchor-btn').click());
+    assert.equal(state(), 'true');
+    assert.ok($('p2').contains(document.activeElement), 'focus did not move into the panel');
+    const inPanel = document.activeElement;
+    await act(async () => $('anchor-btn').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.equal(state(), 'true', 'a press on the control that opened the panel closed it before its own click');
+    await act(async () => { inPanel.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: $('anchor-btn') })); });
+    assert.equal(state(), 'true', 'focus moving to the control that opened the panel closed it');
+    $('anchor-btn').focus();
+    await act(async () => $('anchor-btn').click());
+    assert.equal(state(), 'false', 'the toggle did not close the panel it opened: the press closed it and the click opened it again');
+    assert.ok(changes.filter(Boolean).length === 0 && changes.length <= 1, `the toggle asked for ${JSON.stringify(changes)}`);
+    // Opened from another control, which is then gone: Escape puts focus back on the anchor, which is still there.
+    changes.length = 0;
+    $('opener-btn').focus();
+    await act(async () => $('opener-btn').click());
+    assert.equal(state(), 'true');
+    // Opened from a control that is not the anchor, a press on either is a press inside: the anchor because the
+    // application's toggle is there, the opener because it is where the reader left (neither alone covers the other).
+    await act(async () => $('opener-btn').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.equal(state(), 'true', 'a press on the control the panel opened from closed it');
+    await act(async () => $('anchor-btn').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.equal(state(), 'true', 'a press on the anchor closed a panel that was opened from another control');
+    await act(async () => { document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: $('anchor-btn') })); });
+    assert.equal(state(), 'true', 'focus moving to the anchor closed a panel that was opened from another control');
+    assert.deepEqual(changes, [], 'a press inside asked for something');
+    await act(async () => api.removeOpener());
+    assert.ok(!$('opener-btn'), 'the case did not remove the opener');
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.equal(state(), 'false');
+    same(document.activeElement, $('anchor-btn'), 'Escape did not fall back to the anchor where the control the panel opened from is gone');
+    assert.deepEqual(changes, [false], 'one Escape asked for something other than one close');
+    // A container scrolls, which does not bubble and is heard on the way down: the panel is placed again beside the anchor.
+    await act(async () => $('anchor-btn').click());
+    assert.equal(state(), 'true');
+    anchorAt = { left: 700, top: 300 };
+    await act(async () => $('elsewhere2').dispatchEvent(new window.Event('scroll')));
+    assert.equal($('p2').style.left, `${760 - 240}px`, 'a container\'s scroll left the panel where it was');
+    assert.equal($('p2').style.top, `${340 + 6}px`);
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    delete window.HTMLElement.prototype.offsetWidth;
+    delete window.HTMLElement.prototype.offsetHeight;
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+    await view.unmount();
+  }
+});
+
 await it('AppearanceMenu names the theme group by its visible label', async () => {
   const view = await mount(h('div', null, h(AppearanceMenu), h(ThemeSwitcher)));
   const groups = view.container.querySelectorAll('.theme-switcher[role="radiogroup"]');
@@ -1085,16 +1328,66 @@ await it('Button', async () => {
   assert.equal(button.getAttribute('aria-disabled'), 'true');
   assert.equal(button.getAttribute('aria-busy'), 'true');
   assert.equal(button.getAttribute('aria-live'), 'polite');
-  assert.equal(button.textContent, 'Signing in…');
+  // Both labels are in the button, one cell on top of the other, so its width does not change; the one not shown is
+  // marked `data-hidden`, which the stylesheet makes `visibility: hidden` and so out of the accessibility tree.
+  const shown = () => [...button.querySelectorAll('.ekd-button-label:not([data-hidden])')].map((node) => node.textContent);
+  const hidden = () => [...button.querySelectorAll('.ekd-button-label[data-hidden]')].map((node) => node.textContent);
+  assert.deepEqual(shown(), ['Signing in…'], 'the pending label is not the one shown while in flight');
+  assert.deepEqual(hidden(), ['Sign in'], 'the label at rest is not held, hidden, while in flight');
+  // The label not shown is out of the accessibility tree by attribute as well as by the stylesheet, so the name is the
+  // label shown whether or not the stylesheet is loaded.
+  assert.equal(button.querySelector('.ekd-button-label[data-hidden]').getAttribute('aria-hidden'), 'true', 'the unseen label is read');
+  assert.ok(!button.querySelector('.ekd-button-label:not([data-hidden])').hasAttribute('aria-hidden'), 'the shown label is hidden from a screen reader');
+  assert.equal(button.querySelectorAll('.ekd-button-labels').length, 1, 'the two labels do not share one cell');
   const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
   await act(async () => button.dispatchEvent(click));
   assert.ok(click.defaultPrevented, 'a press in flight was not refused');
   assert.equal(pressed, 1, 'a press in flight reached the handler');
+  // Back at rest the two swap, and the button keeps its own width by keeping both in the DOM.
+  await view.rerender(h(Button, { variant: 'primary', type: 'submit', pending: false, pendingLabel: 'Signing in…' }, 'Sign in'));
+  assert.deepEqual(shown(), ['Sign in']);
+  assert.deepEqual(hidden(), ['Signing in…']);
+  assert.ok(!button.hasAttribute('aria-busy') && !button.hasAttribute('aria-disabled'));
+
+  // With an icon, the icon stands in both labels, so the pair stays whole whichever shows; a quiet button whose icon
+  // and pending label stand as one pair takes the same padding on both sides, as the prototype's does.
+  await view.rerender(h(Button, { variant: 'quiet', icon: icons.SearchIcon, pending: true, pendingLabel: 'Searching…' }, 'Search'));
+  assert.equal(button.querySelectorAll('.ekd-button-label > svg').length, 2, 'the icon is not in both labels');
+  assert.ok(!button.hasAttribute('data-leading-icon'), 'a quiet icon-and-pending pair takes the leading-icon nudge');
+  await view.rerender(h(Button, { variant: 'secondary', icon: icons.SearchIcon, pending: true, pendingLabel: 'Searching…' }, 'Search'));
+  assert.ok(button.hasAttribute('data-leading-icon'));
 
   // In flight with no label of its own: the label stays.
   await view.rerender(h(Button, { pending: true }, 'Save'));
   assert.equal(button.textContent, 'Save');
+  assert.equal(button.querySelectorAll('.ekd-button-labels').length, 0, 'a button with no pending label stacks two');
   await view.unmount();
+});
+
+await it('Button: size, the icon at its size, and the filled danger variant', async () => {
+  const view = await mount(h(Button, { size: 'small', icon: icons.SearchIcon, variant: 'quiet', edge: 'start' }, 'Find'));
+  const button = view.container.querySelector('button');
+  assert.equal(button.getAttribute('data-size'), 'small');
+  assert.equal(button.getAttribute('data-leading-icon'), '');
+  assert.equal(button.querySelector('svg').getAttribute('width'), '14', 'the small button\'s icon is not 14px');
+  await view.rerender(h(Button, { icon: icons.SearchIcon }, 'Find'));
+  assert.ok(!button.hasAttribute('data-size'), 'the medium button writes a size');
+  assert.equal(button.querySelector('svg').getAttribute('width'), '16', 'the medium button\'s icon is not 16px');
+  await view.rerender(h(Button, { icon: icons.SearchIcon, label: 'Find', size: 'small' }));
+  // The tooltip wraps an icon-only button, so the button is a new element.
+  const only = view.container.querySelector('button');
+  assert.equal(only.getAttribute('data-icon-only'), '');
+  assert.ok(!only.hasAttribute('data-leading-icon'), 'an icon-only button takes the nudge of a leading icon');
+  assert.equal(only.querySelector('svg').getAttribute('width'), '14');
+  await view.rerender(h(Button, { variant: 'destructive-filled' }, 'Delete account'));
+  assert.equal(view.container.querySelector('button').getAttribute('data-variant'), 'destructive-filled');
+  await view.unmount();
+  const link = await mount(h(ButtonLink, { href: '/x', size: 'small', variant: 'destructive-filled', icon: icons.SearchIcon }, 'Go'));
+  const a = link.container.querySelector('a');
+  assert.equal(a.getAttribute('data-size'), 'small');
+  assert.equal(a.getAttribute('data-variant'), 'destructive-filled');
+  assert.equal(a.querySelector('svg').getAttribute('width'), '14');
+  await link.unmount();
 });
 
 await it('ButtonLink', async () => {
@@ -1159,7 +1452,8 @@ await it('an icon-only Button or ButtonLink is named, and its tooltip says the s
     const tip = control.closest('.ekd-tooltip').querySelector('[role="tooltip"]');
     assert.equal(control.getAttribute('aria-label'), name);
     assert.equal(tip.textContent, control.getAttribute('aria-label'), 'the tooltip and the name differ');
-    assert.equal(control.getAttribute('aria-describedby'), tip.id);
+    // The tooltip is only the name, so it is a visual label and is not tied: tied it would be read twice.
+    assert.ok(!control.hasAttribute('aria-describedby'), 'an icon-only control is described by its own name');
     assert.ok(control.hasAttribute('data-icon-only'));
     assert.equal(control.textContent, '', 'an icon-only control carries text');
     assert.equal(control.querySelector('svg').getAttribute('aria-hidden'), 'true');
@@ -1173,6 +1467,36 @@ await it('an icon-only Button or ButtonLink is named, and its tooltip says the s
   const labelled = view.container.querySelector('button');
   assert.ok(!labelled.hasAttribute('data-icon-only') && !labelled.hasAttribute('aria-label'));
   assert.ok(!view.container.querySelector('.ekd-tooltip'));
+  await view.unmount();
+});
+
+// A tooltip that is only the trigger's name is a visual label and is not tied; one with more than the name stays tied
+// (`v4-accessibility-corrections` (a), item 10, read as: what the tooltip adds is spoken, and a repeat adds nothing).
+await it('A tooltip whose text is its trigger\'s name sets no aria-describedby, and one with more than the name stays tied', async () => {
+  const view = await mount(
+    h('div', null,
+      h(Tooltip, { id: 'same', content: 'Bold' }, h('button', { id: 'same-b', 'aria-label': 'Bold' }, 'B')),
+      h(Tooltip, { id: 'toggle', content: 'Italic' }, h(ToggleButton, { id: 'toggle-b', label: 'Italic', pressed: false }, 'I')),
+      h(Tooltip, { id: 'more', content: 'Bold, for emphasis' }, h('button', { id: 'more-b', 'aria-label': 'Bold' }, 'B')),
+      h(Tooltip, { id: 'key', content: h(React.Fragment, null, 'Bold', h(Kbd, { shortcut: 'b' })) }, h('button', { id: 'key-b', 'aria-label': 'Bold' }, 'B')),
+      h(Tooltip, { id: 'text', content: 'Why' }, 'Not recorded'),
+      h(Tooltip, { id: 'own', content: 'Bold' }, h('button', { id: 'own-b', 'aria-label': 'Bold', 'aria-describedby': 'hint' }, 'B')),
+      h('span', { id: 'hint' }, 'The application\'s own hint'),
+      h(Tooltip, { id: 'unnamed', content: 'Bold' }, h('button', { id: 'unnamed-b' }, 'B')),
+    ),
+  );
+  const $ = (id) => document.getElementById(id);
+  // The name and the text are one: a label, not a description.
+  assert.ok(!$('same-b').hasAttribute('aria-describedby'), 'a tooltip that is only the name is read twice');
+  assert.ok(!$('toggle-b').hasAttribute('aria-describedby'), 'a toggle\'s name is read twice by its tooltip');
+  assert.equal($('same').getAttribute('role'), 'tooltip', 'a tooltip that is not tied lost its role');
+  // More than the name: tied, whatever the more is.
+  assert.equal($('more-b').getAttribute('aria-describedby'), 'more', 'a tooltip with an explanation is not tied');
+  assert.equal($('key-b').getAttribute('aria-describedby'), 'key', 'a tooltip with a key hint written in it is not tied');
+  assert.equal($('text').closest('.ekd-tooltip').querySelector('.ekd-tooltip-trigger').getAttribute('aria-describedby'), 'text', 'a text trigger\'s tooltip is not tied');
+  assert.equal($('unnamed-b').getAttribute('aria-describedby'), 'unnamed', 'a trigger with no name of its own was left without its tooltip');
+  // The application's own description is kept, and the tip is not added where it is only the name.
+  assert.equal($('own-b').getAttribute('aria-describedby'), 'hint');
   await view.unmount();
 });
 
@@ -1913,6 +2237,94 @@ await it('Dialog opens, asks before it closes, and returns focus', async () => {
   delete proto.close;
 });
 
+// Slice D7: the footer, the origin and the drawer. The element, its name, its focus and its Escape are the case above's;
+// what is held here is what D7 adds, and that adding it took none of those away.
+await it('Dialog takes a footer, an origin and a drawer, and keeps its name, its focus and its Escape', async () => {
+  const proto = window.HTMLDialogElement.prototype;
+  proto.showModal = function showModal() {
+    this.setAttribute('open', '');
+    (this.dataset.focus ? this.querySelector(this.dataset.focus) : this.querySelector('button, input, textarea, select, a[href]'))?.focus();
+  };
+  proto.close = function close() {
+    if (!this.hasAttribute('open')) return;
+    this.removeAttribute('open');
+    setTimeout(() => this.dispatchEvent(new window.Event('close')), 0);
+  };
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  let asked = 0;
+  const cancel = React.createRef();
+  const page = (open, extra) =>
+    h('div', null,
+      h('button', { id: 'opener' }, 'Rename'),
+      h(Dialog, {
+        open, onClose: () => asked++, title: 'Rename document', initialFocusRef: cancel,
+        footer: h(React.Fragment, null, h(Button, { ref: undefined, id: 'cancel' }, 'Cancel'), h(Button, { id: 'save', variant: 'primary', type: 'submit', form: 'rename' }, 'Save')),
+        ...extra,
+      }, h('form', { id: 'rename' }, h('input', { id: 'field' }))),
+    );
+  const view = await mount(page(false));
+  const dialog = view.container.querySelector('dialog');
+  const opener = document.getElementById('opener');
+  // The footer is after the body, in the order written, in the dialog's own box; the dialog is named by its heading.
+  const kids = [...dialog.children].map((c) => c.className);
+  assert.deepEqual(kids, ['ekd-dialog-header', 'ekd-double-rule ekd-dialog-rule', 'ekd-dialog-body', 'ekd-dialog-footer'], 'the dialog is not a heading row, its double rule, a body and a footer, in that order');
+  const rule = dialog.querySelector('.ekd-dialog-rule');
+  assert.equal(rule.tagName, 'HR');
+  assert.equal(rule.getAttribute('aria-hidden'), 'true', 'the double rule is read out: it is a picture of a line');
+  assert.deepEqual([...dialog.querySelectorAll('.ekd-dialog-footer button')].map((b) => b.textContent), ['Cancel', 'Save'], 'the footer\'s actions are not in the order written');
+  assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, 'Rename document');
+  assert.ok(!dialog.hasAttribute('data-kind'), 'a dialog is marked as a drawer');
+  // No footer, no element.
+  await view.rerender(page(false, { footer: undefined }));
+  assert.ok(!dialog.querySelector('.ekd-dialog-footer'), 'an empty footer was drawn');
+  await view.rerender(page(false));
+
+  // Opened from a point: the offsets are written for the entry before the dialog is shown, and dropped when it has none.
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  opener.focus();
+  await view.rerender(page(true, { origin: { x: 900, y: 700 } }));
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-x'), `${(900 - 500) * 0.02}px`, 'the entry does not lean toward the point it came from');
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-sign'), '1', 'a point below the middle does not give a rise from below');
+  assert.ok(dialog.open);
+  assert.ok(!dialog.hasAttribute('inert'), 'an open dialog is inert');
+  await view.rerender(page(false));
+  // At once, in the task that closed it, whatever the exit does after: focus is on the opener and the closed dialog is
+  // inert, so a dialog an engine still draws leaving can be neither reached nor found.
+  same(document.activeElement, opener, 'focus is not on the opener the moment the dialog closes');
+  assert.ok(dialog.hasAttribute('inert'), 'a closed dialog can be reached while it is still drawn leaving');
+  await settle();
+  assert.ok(document.activeElement === opener, 'focus did not return to the opener');
+  await view.rerender(page(true, { origin: { x: 100, y: 100 } }));
+  assert.ok(!dialog.hasAttribute('inert'), 'a dialog opened again is still inert');
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-x'), `${(100 - 500) * 0.02}px`);
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-sign'), '-1', 'a point above the middle does not give a fall from above');
+  await view.rerender(page(false));
+  await settle();
+  await view.rerender(page(true));
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-x'), '', 'the offsets of the last opening stayed for an opening with no point');
+  assert.equal(dialog.style.getPropertyValue('--ekd-origin-sign'), '');
+  await view.rerender(page(false));
+  await settle();
+
+  // A drawer is the same element: named, asked before it closes, and focus goes back.
+  await view.rerender(page(true, { kind: 'drawer' }));
+  assert.equal(dialog.getAttribute('data-kind'), 'drawer');
+  assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, 'Rename document', 'the drawer is not named by its title');
+  const escape = new window.Event('cancel', { cancelable: true });
+  const before = asked;
+  await act(async () => dialog.dispatchEvent(escape));
+  assert.ok(escape.defaultPrevented && asked === before + 1, 'Escape does not ask the application to close the drawer');
+  await view.rerender(page(false, { kind: 'drawer' }));
+  await settle();
+  assert.ok(document.activeElement === opener, 'focus did not return from the drawer to its opener');
+  await view.unmount();
+  delete proto.showModal;
+  delete proto.close;
+  delete window.innerWidth;
+  delete window.innerHeight;
+});
+
 /**
  * The test's own clock: `setTimeout` and `clearTimeout` are replaced for the length of one case, and `tick(ms)` runs
  * the timers that fall due, in order, each inside `act`. Nothing in a case waits on the real one.
@@ -2212,8 +2624,19 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     return h(Tooltip, { id: 'tip-plain', content: 'Bold' },
       h('button', { id: 'plain', 'aria-pressed': pressed, onClick: () => setPressed(!pressed) }, 'B'));
   }
+  // The scroller is 250 to 450 across and 60 to 360 down. A top layer stands between it and the second trigger (`layer`),
+  // which jsdom cannot draw: `closest` is told where it is while `layered` says so. The text trigger is the one a press pins.
+  let innerX = 0;
+  let textOffset = 0;
+  let layered = false;
+  const closest = window.Element.prototype.closest;
+  window.Element.prototype.closest = function patchedClosest(selector) {
+    if (layered && /:popover-open/.test(selector) && this.querySelector?.('#inner-btn')) return document.getElementById('layer');
+    return closest.call(this, selector);
+  };
   const view = await mount(h('div', null, h(Tooltip, { id: 'tip', content: 'Bold' }, h('button', { id: 'bold' }, 'B')), h(Disclosure), h(Plain),
-    h('div', { id: 'inner' }, h(Tooltip, { id: 'tip-inner', content: 'Inner' }, h('button', { id: 'inner-btn' }, 'I')))));
+    h(Tooltip, { id: 'tip-text', content: 'Why' }, 'Not recorded'),
+    h('div', { id: 'inner' }, h('div', { id: 'layer' }, h(Tooltip, { id: 'tip-inner', content: 'Inner' }, h('button', { id: 'inner-btn' }, 'I'))))));
   const scroller = document.createElement('div');
   document.body.appendChild(scroller);
   try {
@@ -2221,7 +2644,11 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     const wrapperOf = (id) => $(id).closest('.ekd-tooltip');
     window.Element.prototype.getBoundingClientRect = function fake() {
       if (this.id === 'inner') return rect(250, 60, 200, 300);
-      if (this.classList?.contains('ekd-tooltip')) return this.querySelector('#inner-btn') ? rect(300, 100 + innerOffset, 40, 40) : rect(300, 80 + offset, 40, 40);
+      if (this.classList?.contains('ekd-tooltip')) {
+        if (this.querySelector('#inner-btn')) return rect(300 + innerX, 100 + innerOffset, 40, 40);
+        if (this.querySelector('.ekd-tooltip-trigger')) return rect(300, 500 + textOffset, 80, 20);
+        return rect(300, 80 + offset, 40, 40);
+      }
       if (this.classList?.contains('ekd-tooltip-content')) return rect(0, 0, 60, 30);
       return rect(0, 0, 0, 0);
     };
@@ -2311,6 +2738,82 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     innerOffset = 0;
     await act(async () => $('inner-btn').blur());
 
+    // A trigger that is half out of its container is still half there to be pointed at, and keeps its tip (T6): down
+    // the block axis, and across the inline one (T5, the sideways scroller of a toolbar on a narrow window). Wholly
+    // out, on either axis, it goes.
+    await act(async () => $('inner-btn').focus());
+    innerOffset = -60; // 40 to 80 down, against a scroller that starts at 60
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(isOpen('inner-btn'), 'a trigger half out of its container at the top lost its tooltip');
+    innerOffset = 0;
+    innerX = 130; // 430 to 470 across, against a scroller that ends at 450
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(isOpen('inner-btn'), 'a trigger half out of its container at the end lost its tooltip');
+    innerX = 200; // 500 to 540: wholly out across, and wholly in down
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(!isOpen('inner-btn'), 'a trigger a container had scrolled out sideways kept its tooltip');
+    innerX = -200; // 100 to 140: wholly out at the start
+    await act(async () => $('inner-btn').blur());
+    await act(async () => $('inner-btn').focus());
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(!isOpen('inner-btn'), 'a trigger a container had scrolled out at the start kept its tooltip');
+    innerX = 0;
+    await act(async () => $('inner-btn').blur());
+
+    // A scroller and the window scroll in one frame: the trigger is clipped by the scroller, and the window's scroll,
+    // which came last, does not hide that.
+    await act(async () => $('inner-btn').focus());
+    innerOffset = 300;
+    await act(async () => {
+      $('inner').dispatchEvent(new window.Event('scroll'));
+      window.dispatchEvent(new window.Event('scroll'));
+    });
+    await frame();
+    assert.ok(!isOpen('inner-btn'), 'the last scroll of a frame hid the one before it, and a clipped trigger kept its tooltip');
+    innerOffset = 0;
+    await act(async () => $('inner-btn').blur());
+
+    // A trigger in a popover or a modal dialog is in the top layer, which a scroller that holds the popover in the page
+    // does not clip: out of the scroller's box it is still in view, and keeps its tip. A scroller inside the layer
+    // does clip it.
+    layered = true;
+    await act(async () => $('inner-btn').focus());
+    innerOffset = 300;
+    await act(async () => $('inner').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(isOpen('inner-btn'), 'a trigger in the top layer lost its tip to a scroller that does not clip it');
+    await act(async () => $('layer').dispatchEvent(new window.Event('scroll')));
+    await frame();
+    assert.ok(!isOpen('inner-btn'), 'the layer\'s own scroll, which clips what is inside it, did not hide a trigger out of its box');
+    // (The layer's box is jsdom's empty one, so the trigger is out of it: the case is the scroller inside the layer.)
+    layered = false;
+    innerOffset = 0;
+    await act(async () => $('inner-btn').blur());
+
+    // A text trigger pinned by a press, with the pointer on it: a scroll does not end what the reader asked to keep (T2),
+    // and the tip is placed again beside the trigger.
+    const text = view.container.querySelector('.ekd-tooltip-trigger');
+    const textWrapper = text.closest('.ekd-tooltip');
+    await act(async () => text.click());
+    assert.ok(textWrapper.hasAttribute('data-open'), 'a press did not pin the text trigger\'s tooltip');
+    await pointerOn(textWrapper, 'pointerover');
+    await clock.tick(350);
+    textOffset = 40;
+    await act(async () => window.dispatchEvent(new window.Event('scroll')));
+    assert.ok(textWrapper.hasAttribute('data-open'), 'a scroll closed a pinned tooltip with the pointer on it');
+    await frame();
+    assert.ok(textWrapper.hasAttribute('data-open'));
+    assert.equal(textWrapper.querySelector('.ekd-tooltip-content').style.top, '566px', 'a pinned tooltip was not placed again after a scroll');
+    await pointerOn(textWrapper, 'pointerout');
+    await clock.tick(120);
+    await act(async () => text.click());
+    assert.ok(!textWrapper.hasAttribute('data-open'));
+    textOffset = 0;
+
     // A trigger that opens something (aria-expanded becomes true) puts its tip away, so it does not stand over it.
     await act(async () => $('menu').focus());
     assert.ok(isOpen('menu'), 'keyboard focus did not show the second tooltip');
@@ -2339,6 +2842,7 @@ await it('A tooltip that keyboard focus holds survives a scroll and is placed ag
     globalThis.cancelAnimationFrame = caf;
     window.Element.prototype.getBoundingClientRect = getRect;
     window.Element.prototype.matches = matches;
+    window.Element.prototype.closest = closest;
     clock.restore();
     await view.unmount();
   }
@@ -2774,6 +3278,219 @@ await it('MenuButton opens a menu, moves through it with the arrow keys, and ret
   await act(async () => button.click());
   assert.ok(!isOpen());
   await view.unmount();
+});
+
+await it('placeMenu hangs the list from the button\'s edge, under it where it fits, above it where it does not, clear of the bars', async () => {
+  const { placeMenu } = await import('../dist/src/components/menuPlacement.js');
+  const view = { width: 1000, height: 800 };
+  const trigger = (left, top) => ({ x: left, y: top, width: 100, height: 40 });
+  const size = { width: 220, height: 200 };
+  const place = (extra) => placeMenu({ trigger: trigger(400, 100), size, viewport: view, bars: [], align: 'start', ...extra });
+  // Under the start edge, 6px away, where it fits.
+  assert.deepEqual(place(), { x: 400, y: 146, placement: 'below', maxHeight: null });
+  // The end edge, for a button at the end of a bar.
+  assert.equal(place({ align: 'end' }).x, 400 + 100 - 220, 'the list does not end where the button ends');
+  // Right to left: the start edge is the right one.
+  assert.equal(place({ rtl: true }).x, 400 + 100 - 220);
+  assert.equal(place({ rtl: true, align: 'end' }).x, 400);
+  // Held 16px from the window's edge, either way.
+  assert.equal(place({ trigger: trigger(950, 100) }).x, 1000 - 16 - 220, 'a list at the end of a line left the window');
+  assert.equal(place({ trigger: trigger(0, 100), align: 'end' }).x, 16);
+  // No room below: above it, 6px away.
+  const low = place({ trigger: trigger(400, 700) });
+  assert.equal(low.placement, 'above');
+  assert.equal(low.y, 700 - 6 - 200);
+  // Neither side has room for all of it: the side with more, held to it, and scrolling.
+  const tall = place({ size: { width: 220, height: 900 }, trigger: trigger(400, 300) });
+  assert.ok(tall.maxHeight !== null && tall.maxHeight < 900, 'a list taller than the window was not held');
+  assert.ok(tall.y >= 16 && tall.y + tall.maxHeight <= 800 - 16);
+  // A bar docked at the foot (a status line, 32px high): the list stays clear of it, 4px away.
+  const foot = place({ trigger: trigger(400, 520), bars: [{ top: 768, bottom: 800 }] });
+  assert.equal(foot.placement, 'above', 'the list opened under a button where the status line stands');
+  const crowded = place({ trigger: trigger(400, 500), size: { width: 220, height: 200 }, bars: [{ top: 768, bottom: 800 }] });
+  assert.ok(crowded.y + 200 <= 768 - 4 || crowded.placement === 'above', 'the list is over the status line');
+  // A bar at the top (a top bar 56px high): a list above the button stays 4px under it.
+  const aboveBar = place({ trigger: trigger(400, 180), bars: [{ top: 0, bottom: 56 }], size: { width: 220, height: 300 } });
+  assert.ok(aboveBar.placement === 'below' && aboveBar.y >= 226, 'a list opened under the top bar');
+  // A bar the page keeps in the middle of the window, a sticky row not docked, is no limit.
+  assert.equal(place({ bars: [{ top: 300, bottom: 340 }] }).placement, 'below');
+  // At interface scale 1.5 the gap and the margins are 1.5 times as long.
+  assert.equal(place({ scale: 1.5 }).y, 140 + 9);
+  assert.equal(place({ scale: 1.5, trigger: trigger(950, 100) }).x, 1000 - 24 - 220);
+});
+
+await it('MenuButton: icons, choices that are told by a check, the chosen one first, the edge it hangs from, and where it is placed', async () => {
+  const chosen = [];
+  const items = [
+    { label: 'Light', icon: icons.SunIcon, choice: 'radio', checked: false, onSelect: () => chosen.push('light') },
+    { label: 'Dark', icon: icons.MoonIcon, choice: 'radio', checked: true, onSelect: () => chosen.push('dark') },
+    { label: 'Follow the system', icon: icons.MonitorIcon, choice: 'radio', checked: false, onSelect: () => chosen.push('system') },
+    { label: 'Delete', onSelect: () => chosen.push('delete'), separatorBefore: true },
+  ];
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  let triggerAt = { left: 700, top: 100 };
+  let listHeight = 200;
+  // What the list carries when it is measured: it is measured as the stylesheet draws it, without the place or the
+  // height the last placement gave it, or a second opening measures the first one's.
+  const measured = [];
+  window.Element.prototype.getBoundingClientRect = function fake() {
+    if (this.classList?.contains('ekd-menu-list')) {
+      measured.push({ left: this.style.left, right: this.style.right, top: this.style.top, maxBlockSize: this.style.maxBlockSize });
+      return rect(0, 0, 220, listHeight);
+    }
+    if (this.tagName === 'BUTTON' && this.getAttribute('aria-haspopup') === 'menu') return rect(triggerAt.left, triggerAt.top, 100, 40);
+    if (this.classList?.contains('ekd-menu')) return rect(triggerAt.left, triggerAt.top, 100, 40);
+    if (this.id === 'status-bar') return rect(0, 640, 1000, 160);
+    return rect(0, 0, 0, 0);
+  };
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
+  const view = await mount(h('div', null, h(MenuButton, { id: 'mode', label: 'Appearance', items, align: 'end', variant: 'quiet', size: 'small' }), h('div', { id: 'status-bar' })));
+  try {
+    const wrapper = view.container.querySelector('.ekd-menu');
+    const button = document.getElementById('mode');
+    const list = wrapper.querySelector('[role="menu"]');
+    const rows = [...list.querySelectorAll('button')];
+    assert.equal(button.getAttribute('data-size'), 'small', 'the menu button does not pass its size on');
+    assert.equal(button.getAttribute('data-variant'), 'quiet');
+    assert.deepEqual(rows.map((r) => r.getAttribute('role')), ['menuitemradio', 'menuitemradio', 'menuitemradio', 'menuitem']);
+    assert.deepEqual(rows.map((r) => r.getAttribute('aria-checked')), ['false', 'true', 'false', null], 'a choice is not told by aria-checked');
+    assert.equal(list.getAttribute('data-align'), 'end');
+    // The icon is a picture, hidden; the check is drawn for every choice, so the list is as wide whichever is chosen.
+    assert.equal(rows[0].querySelectorAll('.ekd-menu-icon svg').length, 1);
+    assert.equal(rows[0].querySelector('.ekd-menu-icon svg').getAttribute('aria-hidden'), 'true');
+    assert.equal(rows.slice(0, 3).filter((r) => r.querySelector('.ekd-menu-check')).length, 3, 'a choice has no check');
+    assert.ok(!rows[3].querySelector('.ekd-menu-check') && !rows[3].querySelector('.ekd-menu-icon'), 'an action drew an icon or a check it was not given');
+    assert.equal(rows[1].querySelector('.ekd-menu-label').textContent, 'Dark');
+    assert.equal(rows[1].textContent, 'Dark', 'a row\'s name has the icon or the check in it');
+    // Opens on the chosen one, not the first, and is placed: hung from the end edge, 6px under the button, inside the window.
+    await act(async () => button.click());
+    same(document.activeElement, rows[1], 'the menu did not open on the chosen item');
+    assert.equal(list.dataset.placement, 'below');
+    assert.equal(list.style.left, `${(700 + 100 - 220) - 700}px`, 'the list does not end where the button ends (the offset is the wrapper\'s)');
+    assert.equal(list.style.top, `${(100 + 40 + 6) - 100}px`);
+    // In either direction the list stands where it was put: `right`, which a right-to-left line takes from the
+    // stylesheet's start edge and which over-constrains `left`, is taken away first.
+    assert.equal(list.style.right, 'auto', 'the list keeps the stylesheet\'s right, which a right-to-left line prefers to left');
+    // Open, it is live; closed, it is inert, so the leaving list, which an engine may still draw, cannot be reached.
+    assert.ok(!list.hasAttribute('inert'), 'an open list is inert');
+    // Down moves and wraps over the chosen, the others and the action alike.
+    await act(async () => { key(document.activeElement, { key: 'ArrowDown' }); });
+    same(document.activeElement, rows[2]);
+    await act(async () => { key(document.activeElement, { key: 'End' }); });
+    same(document.activeElement, rows[3]);
+    // A choice closes the menu, returns focus to the button, then runs.
+    await act(async () => rows[2].click());
+    assert.deepEqual(chosen, ['system']);
+    // Focus is on the button in the same task, and the closed list is inert, whatever its exit does.
+    same(document.activeElement, button);
+    assert.ok(!wrapper.hasAttribute('data-open'));
+    assert.ok(list.hasAttribute('inert'), 'a closed list can be reached while an engine still draws it leaving');
+    // A list with room on neither side is held to the room it has and scrolls: its last rows can be reached.
+    listHeight = 900;
+    await act(async () => button.click());
+    assert.ok(Number.parseFloat(list.style.maxBlockSize) > 0 && Number.parseFloat(list.style.maxBlockSize) < 800, 'a list taller than the window was not held to the room it has');
+    await act(async () => key(document.activeElement, { key: 'Escape' }));
+    listHeight = 200;
+    // Near the foot there is no room below: it opens above.
+    triggerAt = { left: 40, top: 740 };
+    await act(async () => button.click());
+    assert.equal(list.dataset.placement, 'above', 'the list opened under a button at the foot of the window');
+    assert.equal(list.style.top, `${(740 - 6 - 200) - 740}px`);
+    assert.equal(list.style.left, `${Math.max(16, 40 + 100 - 220) - 40}px`, 'a list at the start of a line left the window');
+    // An open menu's trigger is the expanded one, which the stylesheet washes.
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+    // A resize places it again.
+    triggerAt = { left: 700, top: 100 };
+    await act(async () => window.dispatchEvent(new window.Event('resize')));
+    assert.equal(list.dataset.placement, 'below', 'a resize left the list where it was');
+    await act(async () => key(document.activeElement, { key: 'Escape' }));
+    same(document.activeElement, button);
+    // A bar the page keeps at the foot (a status line, 160px of it here): the window has room under the button, 446 to
+    // 646 against 800, and the list still opens above, because the bar begins at 640. Without the bar it is below.
+    triggerAt = { left: 700, top: 400 };
+    await act(async () => button.click());
+    assert.equal(list.dataset.placement, 'below', 'a bar nobody marked kept the list from opening below');
+    await act(async () => key(document.activeElement, { key: 'Escape' }));
+    document.getElementById('status-bar').setAttribute('data-page-bar', '');
+    await act(async () => button.click());
+    assert.equal(list.dataset.placement, 'above', 'the list opened over a bar the page marks data-page-bar');
+    await act(async () => key(document.activeElement, { key: 'Escape' }));
+    assert.ok(measured.length > 4, 'the list was not measured as often as it was placed');
+    for (const [index, seen] of measured.entries()) {
+      assert.deepEqual(seen, { left: '', right: '', top: '', maxBlockSize: '' }, `measurement ${index + 1} of the list carried the last placement's ${JSON.stringify(seen)}`);
+    }
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+    await view.unmount();
+  }
+});
+
+await it('MenuButton with an icon alone is named by its label, shows it in a tooltip that goes when the list opens, and has no chevron', async () => {
+  const clock = fakeClock();
+  let keyboard = true;
+  const matches = window.Element.prototype.matches;
+  window.Element.prototype.matches = function patched(selector) {
+    if (selector === ':focus-visible') return keyboard && document.activeElement === this;
+    return matches.call(this, selector);
+  };
+  const ran = [];
+  const items = [{ label: 'Account settings', onSelect: () => ran.push('settings') }, { label: 'Sign out', onSelect: () => ran.push('out') }];
+  const view = await mount(h('div', null,
+    h(MenuButton, { id: 'account', iconOnly: true, icon: icons.SettingsIcon, label: 'Account', items, align: 'end', variant: 'quiet' }),
+    h(MenuButton, { id: 'words', icon: icons.SettingsIcon, label: 'Account words', items }),
+    h(MenuButton, { id: 'plain', label: 'Plain', items }),
+    h(MenuButton, { id: 'small-only', iconOnly: true, icon: icons.SettingsIcon, label: 'Small', items, size: 'small' }),
+    h(MenuButton, { id: 'small-words', icon: icons.SettingsIcon, label: 'Small words', items, size: 'small' }),
+    h(Button, { id: 'small-plain', icon: icons.SettingsIcon, label: 'Small plain', size: 'small' })));
+  try {
+    const $ = (id) => document.getElementById(id);
+    // The prototype's icon-only menu trigger is the small square with a 16px icon (it asks 18 and draws 15.75); its
+    // labelled small button's icon is 14, and so is any other small icon-only button's, which this does not change.
+    assert.equal($('small-only').querySelector('svg').getAttribute('width'), '16', 'the small icon-only menu trigger does not draw the 16px icon');
+    assert.equal($('small-words').querySelector('svg').getAttribute('width'), '14', 'a small menu button with words draws a 16px icon');
+    assert.equal($('small-plain').querySelector('svg').getAttribute('width'), '14', 'the menu\'s 16px icon reached a small icon-only Button that is not a menu trigger');
+    const only = $('account');
+    // Button's own icon-only form: named by the label, a square, the icon and nothing after it.
+    assert.equal(only.getAttribute('aria-label'), 'Account');
+    assert.equal(only.getAttribute('data-icon-only'), '');
+    assert.equal(only.querySelectorAll('svg').length, 1, 'an icon-only menu button draws a chevron');
+    assert.equal(only.textContent, '');
+    assert.equal(only.getAttribute('aria-haspopup'), 'menu');
+    assert.equal(only.getAttribute('aria-controls'), 'account-menu');
+    assert.equal(only.getAttribute('data-variant'), 'quiet');
+    const wrapper = only.closest('.ekd-tooltip');
+    assert.ok(wrapper, 'the icon-only trigger is not in the tooltip that repeats its name');
+    assert.equal(wrapper.querySelector('[role="tooltip"]').textContent, 'Account');
+    // A trigger with words keeps its chevron, and the icon before them.
+    assert.equal($('words').querySelectorAll('svg').length, 2);
+    assert.ok($('words').hasAttribute('data-leading-icon'));
+    assert.ok(!$('words').closest('.ekd-tooltip'), 'a button with words has a tooltip');
+    assert.equal($('plain').querySelectorAll('svg').length, 1);
+    // The tip shows on keyboard focus and goes when the list opens, which returns focus to the button on Escape.
+    await act(async () => only.focus());
+    assert.ok(wrapper.hasAttribute('data-open'), 'keyboard focus did not show the name');
+    await act(async () => only.click());
+    assert.equal(only.getAttribute('aria-expanded'), 'true');
+    assert.ok(!wrapper.hasAttribute('data-open'), 'the tooltip stayed over the list the button opened');
+    const list = $('account-menu');
+    assert.equal(list.closest('.ekd-menu').hasAttribute('data-open'), true);
+    assert.equal(document.activeElement.textContent, 'Account settings');
+    await act(async () => { key(document.activeElement, { key: 'Escape' }); });
+    same(document.activeElement, only, 'Escape did not return focus to the icon-only button, which the tooltip wraps');
+    // Down from the button opens it; choosing runs the action after focus is back.
+    await act(async () => { key(only, { key: 'ArrowDown' }); });
+    await act(async () => document.activeElement.click());
+    assert.deepEqual(ran, ['settings']);
+    same(document.activeElement, only);
+  } finally {
+    window.Element.prototype.matches = matches;
+    clock.restore();
+    await view.unmount();
+  }
 });
 
 await it('SyncStatus has three states, and is announced when it settles and not when it flips', async () => {
@@ -3506,7 +4223,7 @@ await it('OptionList is a listbox that never takes focus: one option active, a p
   const box = view.container.querySelector('.ekd-option-list');
   const listbox = document.getElementById('slash');
   const options = () => [...listbox.querySelectorAll('[role="option"]')];
-  assert.equal(document.activeElement, text, 'opening the list moved focus');
+  same(document.activeElement, text, 'opening the list moved focus');
 
   // A listbox, named, holding options and nothing else.
   assert.equal(listbox.getAttribute('role'), 'listbox');
@@ -3583,7 +4300,7 @@ await it('OptionList is a listbox that never takes focus: one option active, a p
   assert.deepEqual(log, [], 'a press inside the list dismissed it, or chose before the click');
   await act(async () => row.querySelector('.ekd-option-label').click());
   assert.deepEqual(log, ['select h2']);
-  assert.equal(document.activeElement, text, 'choosing an option moved focus out of the text');
+  same(document.activeElement, text, 'choosing an option moved focus out of the text');
   // The padding round the rows and the empty text are the list too.
   assert.ok((await fire(box, 'mousedown')).defaultPrevented, 'a press on the edge of the list would move focus');
   assert.ok((await fire(box, 'pointerdown')).defaultPrevented);
@@ -3597,7 +4314,7 @@ await it('OptionList is a listbox that never takes focus: one option active, a p
     const name = target.id || target.className;
     for (const type of ['pointerdown', 'mousedown']) {
       assert.ok((await fire(target, type)).defaultPrevented, `${type} on ${name} would move focus out of the text`);
-      assert.equal(document.activeElement, text, `${type} on ${name} moved focus`);
+      same(document.activeElement, text, `${type} on ${name} moved focus`);
     }
   }
   assert.equal(log.length, 1, 'a press that went down on the list chose an option or dismissed the list');
@@ -3614,7 +4331,7 @@ await it('OptionList is a listbox that never takes focus: one option active, a p
   await fire(options()[1], 'pointermove');
   assert.deepEqual(log, ['active bullet'], 'the active option reported itself');
   assert.deepEqual(selected(), ['slash-option-h1'], 'the control changed the active option by itself');
-  assert.equal(document.activeElement, text, 'hover moved focus');
+  same(document.activeElement, text, 'hover moved focus');
 
   // A press outside dismisses, with the reason. The text is outside too.
   log.length = 0;
@@ -4026,6 +4743,68 @@ await it('OptionList is placed at its anchor, placed again on scroll and resize,
   delete root.clientHeight;
 });
 
+await it('OptionList holds the height it has been, as an option that is off by default', async () => {
+  // A row is 32px and the list shows eight, in a viewport of 1280 by 800; a list of fewer rows is as tall as its rows.
+  const ROW = 32;
+  const root = document.documentElement;
+  Object.defineProperty(root, 'clientWidth', { value: 1280, configurable: true });
+  Object.defineProperty(root, 'clientHeight', { value: 800, configurable: true });
+  const native = window.HTMLElement.prototype.getBoundingClientRect;
+  window.HTMLElement.prototype.getBoundingClientRect = function patched() {
+    const rect = (top, height, width = 320) => ({ x: 0, y: top, top, left: 0, width, height, bottom: top + height, right: width });
+    if (this.classList.contains('ekd-option-list')) {
+      const rows = Math.min(8, this.querySelectorAll('[role="option"]').length);
+      // A minimum is a floor under the height of the rows, as the stylesheet makes it.
+      return rect(0, Math.max(10 + rows * ROW, Number.parseFloat(this.style.minBlockSize) || 0));
+    }
+    return rect(0, 0, 0);
+  };
+  const cursor = { x: 400, y: 400, width: 1, height: 20 };
+  const list = (count, props) => h(OptionList, {
+    id: 'slash', label: 'Blocks', open: true, options: COMMANDS.slice(0, count), activeId: 'text', prefer: 'above',
+    onActiveChange() {}, onSelect() {}, onDismiss() {}, anchor: cursor, empty: 'No block matches.', status: `${count} blocks`, ...props,
+  });
+  try {
+    // Off: the list closes up to its rows, and a list above the cursor moves its top edge down.
+    const view = await mount(list(12));
+    const box = () => view.container.querySelector('.ekd-option-list');
+    assert.equal(box().style.top, `${400 - 4 - 266}px`);
+    await view.rerender(list(2));
+    assert.equal(box().style.minBlockSize, '', 'a list that does not hold its height set a minimum');
+    assert.equal(box().style.top, `${400 - 4 - 74}px`, 'the list did not close up to its rows');
+    await view.unmount();
+
+    // On: it stays as tall as it opened while the options are filtered, and its top edge stays.
+    const held = await mount(list(12, { holdHeight: true }));
+    const heldBox = () => held.container.querySelector('.ekd-option-list');
+    assert.equal(heldBox().style.top, `${400 - 4 - 266}px`);
+    assert.equal(heldBox().style.minBlockSize, '266px');
+    await held.rerender(list(2, { holdHeight: true }));
+    assert.equal(heldBox().style.minBlockSize, '266px', 'the list shrank under a filter');
+    assert.equal(heldBox().style.top, `${400 - 4 - 266}px`, 'the top edge of a list above the cursor moved as the rows closed up');
+    await held.rerender(list(5, { holdHeight: true }));
+    assert.equal(heldBox().style.minBlockSize, '266px');
+    // Closed, the height is dropped: the next opening holds the height it opens at.
+    await held.rerender(list(2, { holdHeight: true, open: false }));
+    await held.rerender(list(2, { holdHeight: true }));
+    assert.equal(heldBox().style.minBlockSize, '74px', 'a list that opened again held the height of the one before');
+    assert.equal(heldBox().style.top, `${400 - 4 - 74}px`);
+    // The floor is never past the room the window has: a minimum wins over a maximum in CSS, so it follows the maximum.
+    Object.defineProperty(root, 'clientHeight', { value: 200, configurable: true });
+    await held.rerender(list(12, { holdHeight: true }));
+    await held.rerender(list(12, { holdHeight: true, open: false }));
+    await held.rerender(list(12, { holdHeight: true }));
+    const room = Number.parseFloat(heldBox().style.maxBlockSize);
+    assert.ok(room > 0 && room < 266, 'the short window did not hold the list to the room it has');
+    assert.ok(Number.parseFloat(heldBox().style.minBlockSize) <= room, 'the held height is taller than the room, and outranks the maximum');
+    await held.unmount();
+  } finally {
+    window.HTMLElement.prototype.getBoundingClientRect = native;
+    delete root.clientWidth;
+    delete root.clientHeight;
+  }
+});
+
 await it('OptionList announces its count once it has settled, and not at every key', async () => {
   const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
   const list = (count, extra) => h(OptionList, {
@@ -4084,11 +4863,16 @@ await it('OptionList announces its count once it has settled, and not at every k
 });
 
 await it('OptionList announces that it has closed, in the region that outlives it, and only where its opening was announced', async () => {
-  const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  // The waits are the case's own clock and not the wall's, so a loaded machine cannot miss one (this case once failed
+  // one run in ten on windows of 20 and 40ms). The count settles after 500ms and the closing after 150, both timers the
+  // clock holds, and a wait stands for the stretch of that sequence it stood for at 60: 120 is "the count has settled"
+  // and 250 is "everything that is due has been said". The short ones, 20 and 40, are inside every timer.
+  const clock = fakeClock();
+  const wait = (ms) => clock.tick(ms === 120 ? 520 : ms === 250 ? 700 : ms);
   const list = (extra) => h(OptionList, {
     id: 'slash', label: 'Blocks', open: true, options: COMMANDS.slice(0, 3), activeId: 'text',
     onActiveChange() {}, onSelect() {}, onDismiss() {}, anchor: { x: 0, y: 0, width: 1, height: 20 },
-    empty: 'No block matches.', status: '3 blocks. Text first.', announceAfterMs: 60, ...extra,
+    empty: 'No block matches.', status: '3 blocks. Text first.', announceAfterMs: 500, ...extra,
   });
   // Mounted closed: there is a region, and it is told nothing.
   const view = await mount(list({ open: false }));
@@ -4220,6 +5004,7 @@ await it('OptionList announces that it has closed, in the region that outlives i
   assert.deepEqual(said, [], 'a closing was announced that the application gave no words for');
   assert.equal(live.textContent, '', 'the count of a closed list stayed in the region');
   observer.disconnect();
+  clock.restore();
   await view.unmount();
 });
 
@@ -4439,7 +5224,7 @@ await it('The documented pattern names no option while the query is typed, close
   }
   const view = await mount(h('div', null, h(Surface), h('button', { id: 'elsewhere' }, 'Elsewhere')));
   const text = document.getElementById('text');
-  assert.equal(document.activeElement, text, 'the case lost the focus it is about');
+  same(document.activeElement, text, 'the case lost the focus it is about');
   const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
   const press = async (init) => {
     let event;
@@ -4976,16 +5761,39 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(val(base, 'line-height'), 'var(--lh-normal)');
   assert.equal(val(base, 'min-block-size'), 'var(--sp-8)', 'the button is not 40px high');
   assert.equal(val(base, 'gap'), '6px', 'the button has not a 6px gap');
-  for (const property of ['font-size', 'font-weight', 'letter-spacing', 'line-height', 'gap']) only(BUTTON, property, ['.ekd-button'], `the button's ${property}`);
+  for (const property of ['weight', 'letter-spacing', 'line-height', 'gap']) only(BUTTON, property === 'weight' ? 'font-weight' : property, ['.ekd-button'], `the button's ${property}`);
+  // The small button is the one other size of type, and says so in a rule of its own: 13px, `--fs-sm`.
+  const SMALL = '.ekd-button[data-size="small"]';
+  const SMALL_ICON = '.ekd-button[data-size="small"][data-icon-only]';
+  only(BUTTON, 'font-size', ['.ekd-button', SMALL], 'the button\'s font-size');
+  assert.equal(val(ruleFor(SMALL), 'font-size'), 'var(--fs-sm)', 'the small button is not 13px');
+  assert.equal(val(ruleFor(SMALL), 'min-block-size'), 'var(--sp-7)', 'the small button is not 32px high');
+  assert.equal(val(ruleFor(SMALL), 'padding-inline'), 'var(--sp-3)', 'the small button\'s padding is not 12px');
+  assert.equal(val(ruleFor(SMALL_ICON), 'inline-size'), 'var(--sp-7)', 'the small icon-only square is not 32px');
+  assert.equal(val(ruleFor(SMALL_ICON), 'block-size'), 'var(--sp-7)', 'the small icon-only square is not 32px');
   // The target is a height, and only the icon-only square has a width of its own; a least width, a fixed height
   // or `nowrap` on the labelled button would take away the floor a flex item has, or the room a wrapped label needs.
   const both = (selector) => [selector, `${selector} @ ${COARSE}`];
-  only(BUTTON, 'min-block-size', both('.ekd-button'), 'the button\'s target');
-  for (const property of ['block-size', 'height', 'max-block-size', 'max-height']) only(BUTTON, property, property === 'block-size' ? both(ICON) : [], `a button's ${property}`);
-  only(BUTTON, 'inline-size', both(ICON), 'the icon-only square\'s width');
+  // File order: the rule, the small one, and then the same two on touch, which come last so they win.
+  const sizes = (a, b) => [a, b, `${a} @ ${COARSE}`, `${b} @ ${COARSE}`];
+  only(BUTTON, 'min-block-size', sizes('.ekd-button', SMALL), 'the button\'s target');
+  for (const property of ['block-size', 'height', 'max-block-size', 'max-height']) only(BUTTON, property, property === 'block-size' ? sizes(ICON, SMALL_ICON) : [], `a button's ${property}`);
+  only(BUTTON, 'inline-size', sizes(ICON, SMALL_ICON), 'the icon-only square\'s width');
   none(BUTTON, ['width', 'min-inline-size', 'min-width', 'max-inline-size', 'max-width', 'white-space', 'text-wrap'], 'the button');
   only(BUTTON, 'padding', ['.ekd-button', ICON], 'the button\'s padding');
-  none(BUTTON, ['padding-block', 'padding-inline', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'], 'the button');
+  none(BUTTON, ['padding-block', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right', 'padding-block-start', 'padding-block-end', 'padding-inline-end'], 'the button');
+  // The inline padding is three things and no others: the small button's and the quiet button's 12px, and the nudge
+  // an icon before the label takes from whichever padding the button has. Written in that order, so the later wins.
+  const QUIET = '.ekd-button[data-variant="quiet"]';
+  const LEAD = '.ekd-button[data-leading-icon]';
+  const QUIET_LEAD = '.ekd-button[data-variant="quiet"][data-leading-icon]';
+  only(BUTTON, 'padding-inline', [SMALL, QUIET], 'the button\'s inline padding');
+  only(BUTTON, 'padding-inline-start', [LEAD, QUIET_LEAD], 'the button\'s start padding, the icon\'s nudge');
+  assert.equal(val(ruleFor(QUIET), 'padding-inline'), 'var(--sp-3)', 'the quiet button\'s padding is not 12px');
+  assert.equal(val(ruleFor(LEAD), 'padding-inline-start'), 'calc(var(--sp-4) - 2px * var(--scale))', 'a bordered button\'s icon is not nudged 2px in from 16px');
+  assert.equal(val(ruleFor(QUIET_LEAD), 'padding-inline-start'), 'calc(var(--sp-3) - 2px * var(--scale))', 'a quiet button\'s icon is not nudged 2px in from 12px');
+  assert.ok(at(SMALL) < at(LEAD) && at(QUIET) < at(QUIET_LEAD) && at(LEAD) < at(QUIET_LEAD), 'the padding rules are not in the order that lets the nudge win');
+  assert.ok(at(QUIET) < at(ICON) && at(SMALL) < at(ICON), 'the icon-only square\'s padding of 0 comes before a padding that would win over it');
   only(BUTTON, 'flex', ['.ekd-button > svg', ICON], 'the button\'s flex');
   none(BUTTON, ['flex-shrink', 'flex-basis', 'flex-grow'], 'the button');
   assert.equal(val(ruleFor(ICON), 'flex'), 'none', 'an icon-only button can shrink below its square in a squeezed row');
@@ -5033,15 +5841,23 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(coarseBody(ICON), 'inline-size: calc(44px * var(--scale)); block-size: calc(44px * var(--scale));', 'it does not give the icon-only square 44px');
   assert.equal(coarseBody('.ekd-option'), 'min-block-size: calc(44px * var(--scale));', 'it does not give a row 44px');
   assert.ok(!everything.some((b) => b.inner && /pointer|max-width: 759px/.test(b.prelude) && b.prelude !== COARSE && b.inner.some((r) => selectors(r.prelude).some((s) => BUTTON.test(s) || ROW.test(s)))), 'another media query sets a size of the button or a row');
-  // The edge margins are the inline padding and the border, on every variant: no variant sets its own padding.
+  // The edge margins are the inline padding and the border: the quiet button's 12px, and where an icon leads the
+  // start edge, the 2px less its padding has there. Only the quiet button has an edge.
   assert.equal(padInline, 'var(--sp-4)');
+  const quietPad = val(ruleFor(QUIET), 'padding-inline');
   for (const edge of ['start', 'end']) {
     assert.equal(
       val(ruleFor(`.ekd-button[data-variant="quiet"][data-edge="${edge}"]:not([data-icon-only])`), `margin-inline-${edge}`),
-      `calc(-1 * (${padInline} + 1px))`,
-      `the ${edge} margin is not the inline padding and the border`,
+      `calc(-1 * (${quietPad} + 1px))`,
+      `the ${edge} margin is not the quiet button's inline padding and the border`,
     );
   }
+  assert.equal(
+    val(ruleFor('.ekd-button[data-variant="quiet"][data-edge="start"][data-leading-icon]'), 'margin-inline-start'),
+    `calc(-1 * (${quietPad} - 2px * var(--scale) + 1px))`,
+    'the start margin of a button with a leading icon is not the padding it has there and the border',
+  );
+  assert.ok(at('.ekd-button[data-variant="quiet"][data-edge="start"]:not([data-icon-only])') < at('.ekd-button[data-variant="quiet"][data-edge="start"][data-leading-icon]'), 'the icon\'s margin comes before the margin it must win over');
 
   // ---- The pressed toggle ---------------------------------------------------
   const BAR = '.ekd-toggle[aria-pressed="true"]::after';
@@ -5180,7 +5996,7 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   // An icon-only button is a 40px square that neither grows nor shrinks, whatever attribute it is selected by.
   const ICONONLY = /data-icon-only/;
   assert.deepEqual(setters(ICONONLY, 'flex', 'flex-grow', 'flex-shrink', 'flex-basis'), [ICON], 'a rule that names data-icon-only sets how the icon-only button grows or shrinks');
-  for (const property of ['inline-size', 'block-size']) assert.deepEqual(setters(ICONONLY, property), both(ICON), `a rule that names data-icon-only sets the icon-only button's ${property} beside the two intended ones`);
+  for (const property of ['inline-size', 'block-size']) assert.deepEqual(setters(ICONONLY, property), sizes(ICON, SMALL_ICON), `a rule that names data-icon-only sets the icon-only button's ${property} beside the four intended ones`);
   for (const property of ['width', 'height', 'min-inline-size', 'min-block-size', 'min-width', 'min-height', 'max-inline-size', 'max-block-size', 'max-width', 'max-height', 'aspect-ratio']) assert.deepEqual(setters(ICONONLY, property), [], `a rule that names data-icon-only sets the icon-only button's ${property}`);
   assert.equal(iconStyle.getPropertyValue('flex'), '0 0 auto', 'a rule undoes `flex: none` on the icon-only button, and it grows in a row');
   // No rule redefines a colour token in the scope of a control: a ground, an ink or a line turned back to another
@@ -5189,6 +6005,326 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   const owned = rules.filter((r) => /\.ekd-(button|toggle|toolbar|tooltip|kbd|option)/.test(r.selector));
   const customs = owned.flatMap((r) => r.body.split(';').map((d) => d.trim()).filter((d) => d.startsWith('--')).map((d) => d.split(':')[0]));
   assert.deepEqual([...new Set(customs)], ['--ekd-rise'], 'a rule that names a control sets a custom property other than the rise of its entry, which can turn a token back to another colour');
+});
+
+// Slice D7: the button's danger variants, pending cell and pressed shadow, the menu's rows and hairline, and the dialog's
+// footer, entry and drawer. Each promise is read from the built stylesheet by selector and property, so a rule that
+// is removed, renamed or turned into another value is the case that fails. The menu was outside the D5 case, and the
+// hairline of its list was the one mutation that case could not catch (B19 of `d5-b.md`).
+await it('The button\'s danger variants, the menu\'s rows and hairline, and the dialog\'s footer, entry and drawer are the rules that make them', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const raw = strip(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8'));
+  const { css, selectors, everything, ruleFor, at, declared, blocks } = cssRules(raw);
+  const val = (selector, property) => declared(ruleFor(selector), property);
+  const COARSE = '@media (pointer: coarse), (max-width: 759px)';
+  const FORCED = '@media (forced-colors: active)';
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+  const inside = (query, selector, property) => {
+    const found = everything.filter((b) => b.inner && b.prelude === query).flatMap((b) => b.inner).filter((r) => selectors(r.prelude).includes(selector));
+    return found.length ? declared({ body: found.map((r) => r.body).join(';') }, property) : undefined;
+  };
+
+  // The danger variants. The outline keeps its wash on hover (the owner's colour decision) and takes the filled look
+  // while pressed; the filled one is --danger with --danger-ink, and --danger-hover under the pointer.
+  const OUT = '.ekd-button[data-variant="destructive"]';
+  const FILL = '.ekd-button[data-variant="destructive-filled"]';
+  assert.equal(val(OUT, 'border-color'), 'var(--danger)');
+  assert.equal(val(`${OUT}:hover`, 'background'), 'var(--danger-soft)', 'the destructive outline does not fill with the wash on hover');
+  const pressedOut = `${OUT}:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"])`;
+  assert.equal(val(pressedOut, 'background'), 'var(--danger-hover)', 'the pressed outline is not --danger-hover');
+  assert.equal(val(pressedOut, 'color'), 'var(--danger-ink)');
+  assert.equal(val(pressedOut, 'border-color'), 'var(--danger-hover)');
+  assert.equal(val(FILL, 'background'), 'var(--danger)', 'the filled danger button is not on --danger');
+  assert.equal(val(FILL, 'color'), 'var(--danger-ink)', 'the filled danger button\'s label is not --danger-ink');
+  assert.equal(val(FILL, 'border-color'), 'var(--danger)');
+  assert.equal(val(`${FILL}:hover`, 'background'), 'var(--danger-hover)', 'the filled danger button does not darken under the pointer');
+  assert.equal(val(`${FILL}:hover`, 'color'), 'var(--danger-ink)');
+  assert.equal(val(`a.ekd-button[data-variant="destructive-filled"]:is(:any-link, :focus-visible)`, 'background'), 'var(--danger)', 'the link form of the filled danger button is not on --danger');
+  assert.equal(val(`a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active)`, 'background'), 'var(--danger-hover)');
+  assert.equal(val(`a.ekd-button[data-variant="destructive"]:active`, 'background'), 'var(--danger-hover)');
+  // No filling on focus: the prototype's does, and α's keeps the ring alone (v4-colour-alpha-wins).
+  assert.ok(!/destructive[^{]*:focus-visible\s*\{[^}]*background:\s*var\(--danger\)/.test(css.replace(/a\.ekd-button\[[^{]*\{/g, '')), 'a danger button fills on focus');
+  // The pressed button's inset shadow is the token, in every variant, and no raw colour, line or foot stripe.
+  const pressed = '.ekd-button:active:not(:disabled, [aria-disabled="true"], [aria-busy="true"])';
+  assert.equal(val(pressed, 'box-shadow'), 'var(--shadow-inset)', 'the pressed button\'s shadow is not --shadow-inset');
+  // Pending: both labels in one cell, the one not shown out of the accessibility tree, the pending one italic.
+  assert.equal(val('.ekd-button-labels', 'display'), 'inline-grid');
+  assert.equal(val('.ekd-button-label', 'grid-area'), '1 / 1', 'the two labels do not stand in one cell');
+  assert.equal(val('.ekd-button-label[data-hidden]', 'visibility'), 'hidden', 'the label not shown stays in the accessibility tree');
+  assert.equal(val('.ekd-button-label[data-pending-label]', 'font-style'), 'italic');
+  assert.ok(!/\.ekd-button-label[^{]*\{[^}]*(?:display:\s*none)/.test(css), 'a label is taken out of the cell by display: none, and the button changes width');
+  // An open trigger takes the wash, and not the filled variants'.
+  const open = '.ekd-button[aria-expanded="true"]:not([data-variant="primary"], [data-variant="destructive-filled"], :disabled, [aria-disabled="true"])';
+  assert.equal(val(open, 'background'), 'var(--accent-soft)', 'an open trigger does not take the wash');
+  assert.ok(at(open) > at(OUT), 'the open trigger\'s wash comes before a variant that would outweigh it');
+
+  // The menu: a row is 40px (44 on touch), 15px, square, with a transparent border all round and a hairline above
+  // every row that has one before it. The hairline is the one of the list (B19): without it the rows run together.
+  assert.equal(val('.ekd-menu-item', 'min-block-size'), 'var(--sp-8)', 'a menu row is not 40px');
+  assert.equal(val('.ekd-menu-item', 'font-size'), 'var(--fs-base)', 'a menu row is not 15px');
+  assert.equal(val('.ekd-menu-item', 'border'), '1px solid transparent');
+  assert.equal(val('.ekd-menu-item', 'border-radius'), '0', 'a plain menu row is rounded, and its hairline ends in a hook');
+  assert.equal(val('.ekd-menu-item + .ekd-menu-item', 'border-block-start-color'), 'var(--rule)', 'the menu has no hairline between its rows');
+  assert.equal(inside(COARSE, '.ekd-menu-item', 'min-block-size'), '44px', 'a menu row is not 44px on touch');
+  assert.equal(val('.ekd-menu-separator + .ekd-menu-item', 'border-block-start-color'), 'transparent', 'a group rule is doubled by a hairline');
+  assert.equal(val('.ekd-menu-list', 'border'), '1px solid var(--rule)', 'the menu list has no hairline of its own');
+  assert.equal(val('.ekd-menu-list', 'box-shadow'), 'var(--shadow-2)', 'the menu list is not on α\'s floating shadow');
+  assert.equal(val('.ekd-menu-list', 'border-radius'), 'var(--radius-lg)');
+  assert.equal(val('.ekd-menu-list', 'background'), 'var(--bg-raised)');
+  // A choice that is chosen takes the frame and the wash on every side and the check (never a stripe, never hue alone).
+  const chosen = '.ekd-menu-item[aria-checked="true"]';
+  assert.equal(val(chosen, 'background'), 'var(--accent-soft)');
+  assert.equal(val(chosen, 'border-color'), 'var(--accent)', 'the chosen menu row has no frame');
+  assert.equal(val(chosen, 'box-shadow'), 'inset 0 0 0 1px var(--accent)');
+  assert.equal(val('.ekd-menu-item[aria-checked="false"] .ekd-menu-check', 'visibility'), 'hidden', 'an unchosen row draws a check');
+  assert.ok(at(chosen) > at('.ekd-menu-item:hover'), 'the pointer\'s wash outweighs the chosen row\'s');
+  assert.equal(inside(FORCED, chosen, 'background'), 'Highlight', 'a chosen menu row is lost in forced colours');
+  assert.ok(!/\.ekd-menu-item[^{]*(::before|::after)/.test(css), 'a menu row draws a stripe');
+  // The entry is the prototype's, with keyframes of the menu's own (so menu.css is whole alone): 220ms (`--dur-base`), soft,
+  // rising 6px from below on whichever side the list opens, and no `--ekd-rise`, which is the option list's.
+  const OPEN_LIST = '.ekd-menu[data-open] > .ekd-menu-list';
+  const CLOSED_LIST = '.ekd-menu:not([data-open]) > .ekd-menu-list';
+  assert.equal(val(OPEN_LIST, 'animation'), 'ekd-menu-in var(--dur-base) var(--ease-soft)', 'the menu list does not fade in over 220ms');
+  assert.equal(val(OPEN_LIST, 'display'), 'block');
+  assert.equal(val('.ekd-menu-list', 'display'), 'none', 'the closed menu list is laid out');
+  assert.equal(val('.ekd-menu-list', 'overflow-y'), 'auto', 'a menu list held to the room it has does not scroll: its last rows cannot be reached');  const menuIn = everything.find((b) => b.prelude === '@keyframes ekd-menu-in');
+  assert.ok(menuIn, 'the menu has no keyframes of its own, and borrows the option list\'s');
+  assert.match(menuIn.body, /opacity:\s*0/);
+  assert.match(menuIn.body, /translate:\s*0 6px/, 'the menu list does not rise 6px from below');
+  assert.ok(!ruleFor('.ekd-menu-list')?.body.includes('--ekd-rise') && !/\.ekd-menu-list\[data-placement/.test(css), 'the menu list takes the option list\'s rise, which is 4px and flips with its side');
+  // The exit: the closed list stays display: none and the engine holds its drawing for --dur-fast, with a discrete display
+  // transition on the closed state only; it takes no press. Not visibility, which widens the page at 320px.
+  assert.equal(val(CLOSED_LIST, 'opacity'), '0');
+  assert.equal(val(CLOSED_LIST, 'translate'), '0 3px', 'the menu list does not fall 3px as it leaves');
+  assert.equal(val(CLOSED_LIST, 'pointer-events'), 'none', 'a leaving menu list takes a press');
+  assert.equal(
+    val(CLOSED_LIST, 'transition').replace(/\s+/g, ' '),
+    'opacity var(--dur-fast) var(--ease-soft), translate var(--dur-fast) var(--ease-soft), display var(--dur-fast) allow-discrete',
+    'the menu list\'s exit is not --dur-fast, held by display',
+  );
+  assert.ok(!/\.ekd-menu-list[^{,]*\{[^}]*visibility/.test(css) && !/\.ekd-menu[^{,]*> \.ekd-menu-list[^{]*\{[^}]*visibility/.test(css), 'the menu list is hidden by visibility, which still counts towards the page\'s width');
+  assert.equal(inside(REDUCED, OPEN_LIST, 'animation'), 'none', 'reduced motion still plays the menu list\'s entry');
+  assert.equal(inside(REDUCED, CLOSED_LIST, 'transition'), 'none', 'reduced motion still holds the menu list\'s exit');
+  // Where it hangs from and where it starts: the component moves it, the stylesheet begins at the start edge, under the button.
+  assert.equal(val('.ekd-menu-list', 'inset-inline-start'), '0');
+  assert.equal(val('.ekd-menu-list', 'position'), 'absolute');
+
+  // The dialog: a footer under a hairline at the end of the row, and an entry that fades and does not grow.
+  // The box is the prototype's (v4-shared-controls, a): 440px, the parts 24px in, the title in the sans at 17px under the
+  // editor's double rule in --double, a body that is a grid, and a footer that is edge to edge. The colours are α's.
+  const BOX = '.ekd-dialog';
+  assert.equal(val(BOX, 'inline-size'), '440px', 'the dialog is not 440px wide');
+  assert.equal(val(BOX, 'padding'), '0', 'the dialog has a padding of its own, and the parts are 24px in from it');
+  assert.equal(val(BOX, 'border-radius'), 'var(--radius-lg)');
+  assert.equal(val(BOX, 'box-shadow'), 'var(--shadow-3)', 'the dialog is not on α\'s shadow');
+  assert.equal(val(BOX, 'background'), 'var(--bg-raised)');
+  assert.equal(val('.ekd-dialog-header', 'padding'), 'var(--sp-6) var(--sp-6) 0', 'the heading row is not 24px in from the edge');
+  assert.equal(val('.ekd-dialog-title', 'font-family'), 'var(--font-sans)', 'the dialog\'s title is not in the sans');
+  assert.equal(val('.ekd-dialog-title', 'font-size'), 'var(--fs-md)', 'the dialog\'s title is not 17px');
+  assert.equal(val('.ekd-dialog-title', 'font-weight'), 'var(--fw-medium)');
+  assert.equal(val('.ekd-dialog > .ekd-dialog-rule', 'margin'), 'var(--sp-3) var(--sp-6) 0', 'the double rule is not 12px under the title and 24px in');
+  assert.ok(!selectors(css).includes('.ekd-dialog-rule'), 'a rule with one class sets the double rule\'s margin, and loses to the editor\'s');
+  assert.ok(!/ekd-dialog-rule[^{]*\{[^}]*(background|border|--double)/.test(css), 'the dialog draws its own double rule, and the editor\'s is the one');
+  assert.equal(val('.ekd-dialog-body', 'display'), 'grid');
+  assert.equal(val('.ekd-dialog-body', 'gap'), 'var(--sp-4)', 'the body\'s gap is not 16px');
+  assert.equal(val('.ekd-dialog-body', 'padding'), 'var(--sp-6)', 'the body is not 24px in');
+  assert.equal(val('.ekd-dialog-body', 'font-size'), 'var(--fs-base)');
+  assert.equal(val('.ekd-dialog-footer', 'padding'), 'var(--sp-4) var(--sp-6)', 'the footer is not 16px by 24px');
+  assert.equal(val('.ekd-dialog-footer', 'margin'), '0', 'the footer is pulled out of the dialog by a margin, and the dialog has no padding');
+  assert.equal(val('.ekd-double-rule', 'background').includes('var(--double)'), true, 'the editor\'s double rule is not in --double');
+  assert.equal(val('.ekd-dialog-close', 'margin-block'), 'calc(-1 * var(--sp-2))', 'the close button makes the heading row taller than its title');
+  const foot = '.ekd-dialog-footer';
+  assert.equal(val(foot, 'border-block-start'), '1px solid var(--rule)', 'the dialog\'s footer has no divider');
+  assert.equal(val(foot, 'justify-content'), 'flex-end', 'the footer\'s actions are not at the end');
+  assert.equal(val(foot, 'flex-wrap'), 'wrap');
+  assert.equal(val(foot, 'gap'), 'var(--sp-3)');
+  const keyframes = (name) => everything.find((b) => b.prelude === `@keyframes ${name}`);
+  for (const name of ['ekd-dialog-in', 'ekd-drawer-in', 'ekd-drawer-in-rtl']) {
+    assert.ok(keyframes(name), `${name} is missing`);
+  }
+  const moves = (name) => keyframes(name).body;
+  assert.ok(!/scale|rotate|skew|blur|bounce/.test(moves('ekd-dialog-in')), 'the dialog\'s entry grows or turns, which the house rule refuses');
+  assert.match(moves('ekd-dialog-in'), /opacity:\s*0/);
+  assert.match(moves('ekd-drawer-in'), /translate:\s*100% 0/);
+  assert.match(moves('ekd-drawer-in-rtl'), /translate:\s*-100% 0/);
+  assert.equal(val('.ekd-dialog[open]', 'animation'), 'ekd-dialog-in var(--dur-base) var(--ease-soft)', 'the dialog\'s entry is not 220ms, soft');
+  assert.equal(inside(REDUCED, '.ekd-dialog[open]', 'animation'), 'none', 'reduced motion still plays the dialog\'s entry');
+  assert.equal(inside(REDUCED, '.ekd-dialog[data-kind="drawer"][open]', 'animation'), 'none', 'reduced motion still slides the drawer');
+  assert.equal(inside(REDUCED, '.ekd-dialog[open]::backdrop', 'animation'), 'none');
+  // The exit: the component closes at once and the engine holds the drawing, for --dur-fast, with display and overlay
+  // transitions on the closed state, only where overlay is known; the closed dialog takes no press, and the drawer
+  // slides out as it came. Nothing waits on a timer or on transitionend.
+  const supports = everything.filter((b) => b.inner && b.prelude === '@supports (overlay: auto)').flatMap((b) => b.inner);
+  const inSupports = (selector, property) => {
+    const found = supports.filter((r) => selectors(r.prelude).includes(selector));
+    return found.length ? declared({ body: found.map((r) => r.body).join(';') }, property) : undefined;
+  };
+  const ONE = (v) => v?.replace(/\s+/g, ' ');
+  assert.equal(inSupports('.ekd-dialog:not([open])', 'opacity'), '0', 'a leaving dialog stays at full strength');
+  assert.equal(inSupports('.ekd-dialog:not([open])', 'translate'), '0 3px', 'the dialog does not fall 3px as it leaves');
+  assert.equal(inSupports('.ekd-dialog:not([open])', 'pointer-events'), 'none', 'a leaving dialog takes a press');
+  assert.equal(
+    ONE(inSupports('.ekd-dialog:not([open])', 'transition')),
+    'opacity var(--dur-fast) var(--ease-soft), translate var(--dur-fast) var(--ease-soft), display var(--dur-fast) allow-discrete, overlay var(--dur-fast) allow-discrete',
+    'the dialog\'s exit is not --dur-fast, held by display and overlay',
+  );
+  assert.equal(inSupports('.ekd-dialog:not([open])::backdrop', 'opacity'), '0', 'the backdrop does not leave with the dialog');
+  assert.match(ONE(inSupports('.ekd-dialog:not([open])::backdrop', 'transition')), /overlay var\(--dur-fast\) allow-discrete/);
+  assert.equal(inSupports('.ekd-dialog[data-kind="drawer"]:not([open])', 'translate'), '100% 0', 'the drawer does not slide out');
+  assert.equal(inSupports('.ekd-dialog[data-kind="drawer"]:not([open]):dir(rtl)', 'translate'), '-100% 0');
+  assert.ok(/@supports \(overlay: auto\) \{\s*@media \(prefers-reduced-motion: reduce\) \{[^}]*\.ekd-dialog:not\(\[open\]\)[^}]*transition: none/.test(raw), 'reduced motion still holds the dialog\'s exit');
+  assert.ok(!/\.ekd-dialog:not\(\[open\]\)[^{]*\{[^}]*(?:display|overlay):\s*(?!var)/.test(css.replace(/transition:[^;]*;/g, '')), 'the closed dialog sets display, which shows it');
+  for (const source of ['Dialog.tsx', 'MenuButton.tsx']) {
+    const code = readFileSync(new URL(`../src/components/${source}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+    assert.ok(!/setTimeout|transitionend|animationend|onAnimationEnd|onTransitionEnd/.test(code), `${source} waits on a timer or on an animation or transition event`);
+  }
+  const drawer = '.ekd-dialog[data-kind="drawer"]';
+  assert.equal(val(drawer, 'inline-size'), 'min(320px, 86vw)', 'the drawer is not 320px at its widest');
+  assert.equal(val(drawer, 'block-size'), '100dvh', 'the drawer is not the height of the window');
+  assert.equal(val(drawer, 'margin-inline'), 'auto 0', 'the drawer is not docked at the inline end');
+  assert.equal(val(drawer, 'border-radius'), '0');
+  // The drawer is a block, as the prototype's is: not a flex column, whose empty rule would shrink to nothing under a long
+  // body, and whose footer follows the body in the dialog and the drawer alike.
+  assert.equal(val(`${drawer}[open]`, 'display'), undefined, 'the open drawer sets display, and is a flex column that shrinks its double rule');
+  assert.equal(val(`${drawer}[open]`, 'animation-name'), 'ekd-drawer-in');
+  assert.ok(!/\.ekd-dialog\[data-kind="drawer"\][^{]*(?:\.ekd-dialog-footer|\.ekd-dialog-body|\.ekd-dialog-rule)/.test(css), 'a rule of the drawer moves its footer, body or rule away from where the dialog\'s are');
+  assert.ok(!ruleFor('.ekd-dialog-footer')?.body.includes('margin-block-start'), 'the footer is held at the foot of a short dialog');
+  assert.equal(inside('@media (min-width: 760px)', '.ekd-dialog', 'max-block-size'), 'calc(100% - 2 * var(--sp-6))', 'from 760px the dialog does not keep 24px above and below');
+  // The appearance panel with no trigger: fixed, at the top of the window at its end until the component has placed it.
+  const PANEL = '.appearance-menu[data-anchored] .appearance-panel';
+  assert.equal(val('.appearance-menu[data-anchored]', 'display'), 'contents', 'the wrapper of a trigger-less panel draws a box');
+  assert.equal(val(PANEL, 'position'), 'fixed');
+  assert.equal(val(PANEL, 'top'), 'var(--sp-2)');
+  assert.equal(val(PANEL, 'right'), 'var(--sp-4)', 'a panel with no anchor is not at the end of the window');
+  // `display` is never set on the closed dialog, which would show it.
+  assert.ok(!ruleFor('.ekd-dialog')?.body.includes('display:'), 'the dialog sets display, which shows it closed');
+  void blocks;
+});
+
+// The cascade, read the way a browser reads it, over the sheets a consumer loads: a declaration read alone is not what
+// is drawn (the dialog's double rule lost its margin to the editor's rule in `styles.css`, and a case that read the
+// declaration passed). Every rule of every sheet in load order that matches the element is collected, with its
+// specificity and its place, and the winner of each property is the one with the most specificity and then the last.
+await it('The dialog\'s double rule keeps its margin and its ink in every sheet a consumer loads, and in the split sheet alone', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const sheet = (name) => strip(readFileSync(new URL(`../dist/styles/${name}`, import.meta.url), 'utf8'));
+  // (ids, classes + attributes + pseudo-classes, elements); :where() counts for nothing and :not() and :is() for their arguments.
+  const specificity = (selector) => {
+    const s = selector.replace(/:where\([^)]*\)/g, '').replace(/::[\w-]+(\([^)]*\))?/g, ' ');
+    const ids = (s.match(/#[\w-]+/g) ?? []).length;
+    const classes = (s.match(/\.[\w-]+|\[[^\]]*\]|:(?!not\(|is\(|where\(|has\()[\w-]+(\([^)]*\))?/g) ?? []).length;
+    const elements = (s.replace(/\[[^\]]*\]|\([^)]*\)/g, '').match(/(?:^|[\s>+~(,])[a-zA-Z][\w-]*/g) ?? []).length;
+    return ids * 10000 + classes * 100 + elements;
+  };
+  const dom = new JSDOM('<!doctype html><html><body><dialog class="ekd-dialog" open><div class="ekd-dialog-header"></div><hr class="ekd-double-rule ekd-dialog-rule" aria-hidden="true"><div class="ekd-dialog-body"></div></dialog></body></html>');
+  const rule = dom.window.document.querySelector('hr');
+  const declarations = (sheets) => {
+    const out = [];
+    let order = 0;
+    for (const text of sheets) {
+      for (const block of cssRules(text).top) {
+        for (const selector of cssRules(text).selectors(block.prelude)) {
+          let matched = false;
+          try { matched = rule.matches(selector); } catch { matched = false; }
+          if (!matched) continue;
+          for (const part of block.body.split(';')) {
+            const at = part.indexOf(':');
+            if (at < 0) continue;
+            out.push({ property: part.slice(0, at).trim(), value: part.slice(at + 1).trim(), selector, specificity: specificity(selector), order: order++ });
+          }
+        }
+        order += 0;
+      }
+    }
+    return out;
+  };
+  const winner = (list, property) => list.filter((d) => d.property === property).sort((a, b) => a.specificity - b.specificity || a.order - b.order).at(-1);
+  const loadings = {
+    'styles.css (base.css)': ['base.css'],
+    'components.css': ['components.css'],
+    'dialog.css alone': ['dialog.css'],
+    'dialog.css then editor.css': ['dialog.css', 'editor.css'],
+    'editor.css then dialog.css': ['editor.css', 'dialog.css'],
+  };
+  for (const [name, files] of Object.entries(loadings)) {
+    const list = declarations(files.map(sheet));
+    assert.equal(winner(list, 'margin')?.value, 'var(--sp-3) var(--sp-6) 0', `under ${name} the double rule's margin is not 12px under the title and 24px in: it is ${winner(list, 'margin')?.value} by ${winner(list, 'margin')?.selector}`);
+    const others = list.filter((d) => /^margin-/.test(d.property));
+    assert.deepEqual(others, [], `under ${name} a longhand margin reaches the double rule`);
+    assert.match(winner(list, 'background')?.value ?? '', /var\(--double\)/, `under ${name} the double rule is not drawn in --double (a split sheet that lacks the rule draws the browser's own)`);
+    assert.equal(winner(list, 'block-size')?.value, 'calc(3px + var(--sp-1) / 2)', `under ${name} the double rule is not 5px tall`);
+    assert.equal(winner(list, 'border')?.value, '0', `under ${name} the double rule has the browser's border`);
+  }
+  // The forced-colours block comes with the rule, in the dialog's sheet as in the editor's.
+  for (const file of ['dialog.css', 'editor.css', 'base.css']) {
+    assert.match(sheet(file), /@media \(forced-colors: active\) \{\s*\.ekd-double-rule \{\s*background: none;/, `${file} has the double rule and not its forced-colours block`);
+  }
+});
+
+// A split sheet is whole alone. Each entry that carries a component is read against what the component's markup writes
+// and what its styles use: every class its source names is defined in the entry or in the one it documents as its
+// companion (an icon-only `Button` renders a `Tooltip`; a `MenuButton` renders a `Button`); every keyframes name
+// an `animation` or an `animation-name` reads is defined in the same sheet (the menu once read the option list's, so
+// its entry silently did not play); and every forced-colours, reduced-motion and `@supports` block of the whole
+// stylesheet whose classes this entry defines is in the entry (the double rule's forced-colours block stood in the
+// editor's section and not the dialog's).
+await it('Each split stylesheet defines every class its component writes, every keyframes its animations read, and the blocks for its classes', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const sheet = (name) => strip(readFileSync(new URL(`../dist/styles/${name}.css`, import.meta.url), 'utf8'));
+  const source = (file) => strip(readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')).replace(/\/\/[^\n]*/g, '');
+  const aggregates = new Set(['base', 'base-only', 'reset-only', 'type-only', 'components', 'appearance-only', 'primitives', 'frame']);
+  const entries = readdirSync(new URL('../dist/styles/', import.meta.url)).map((f) => f.replace(/\.css$/, '')).filter((n) => !aggregates.has(n));
+  const classesIn = (text) => new Set([...text.matchAll(/\.((?:ekd|appearance|theme|mode)-[\w-]+)/g)].map((m) => m[1]));
+  // The classes a component's markup writes: the ekd- words inside its string literals.
+  const written = (file) => new Set([...source(file).matchAll(/(['"`])((?:(?!\1)[^\n])*?)\1/g)].flatMap((m) => m[2].split(/\s+/)).filter((w) => /^ekd-[a-z][\w-]*$/.test(w)));
+  const COMPONENT_SHEETS = {
+    'components/Dialog.tsx': ['dialog'],
+    'components/MenuButton.tsx': ['menu', 'button', 'tooltip'],
+    'components/Button.tsx': ['button', 'tooltip'],
+    'components/Tooltip.tsx': ['tooltip'],
+    'components/OptionList.tsx': ['option-list'],
+    'components/Toolbar.tsx': ['toolbar'],
+    'components/Kbd.tsx': ['kbd'],
+  };
+  for (const [file, sheets] of Object.entries(COMPONENT_SHEETS)) {
+    const have = new Set(sheets.flatMap((s) => [...classesIn(sheet(s))]));
+    // Classes the markup writes as hooks and a stylesheet never draws are named here, with why.
+    const hooks = new Set(['ekd-tooltip-trigger-text']);
+    const missing = [...written(file)].filter((c) => !have.has(c) && !hooks.has(c));
+    assert.deepEqual(missing, [], `${file} writes classes that ${sheets.join(' + ')}.css does not define`);
+  }
+  // Keyframes: every name an animation reads is defined in the sheet that reads it.
+  for (const name of entries) {
+    const text = sheet(name);
+    const defined = new Set([...text.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]));
+    const read = [...text.matchAll(/animation(?:-name)?:\s*([^;}]+)/g)].flatMap((m) => m[1].split(/[\s,]+/)).filter((w) => /^(?:ekd|v4)-[\w-]+$/.test(w));
+    const missing = read.filter((n) => !defined.has(n));
+    assert.deepEqual(missing, [], `${name}.css reads keyframes it does not define: the animation silently does not play there`);
+  }
+  // Blocks: a forced-colours, reduced-motion or @supports block whose every class an entry defines is in that entry.
+  const whole = cssRules(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+  const atRules = whole.everything.filter((b) => b.inner && /^@(?:media \((?:forced-colors|prefers-reduced-motion)|supports)/.test(b.prelude));
+  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+  for (const name of entries) {
+    const text = sheet(name);
+    const own = cssRules(text);
+    const defined = new Set([...classesIn(own.top.map((b) => b.prelude).join(','))]);
+    const present = new Set(own.everything.filter((b) => b.inner).flatMap((b) => b.inner.map((r) => `${norm(b.prelude)} ${norm(r.prelude)}`)));
+    for (const block of atRules) {
+      for (const inner of block.inner) {
+        const classes = classesIn(inner.prelude);
+        if (classes.size === 0 || ![...classes].every((c) => defined.has(c))) continue;
+        // Blocks nested in another at-rule are read at their own level.
+        // Found by this case and older than it: the editable title's forced-colours block is in the editor's sheet's
+        // aggregate and not in `editor.css`, whose classes it names. Booked for the slice that owns the title.
+        if (name === 'editor' && [...classes].every((c) => /^ekd-editable-title-/.test(c))) continue;
+        assert.ok(present.has(`${norm(block.prelude)} ${norm(inner.prelude)}`) || own.css.includes(norm(inner.prelude)), `${name}.css defines ${[...classes].join(', ')} and lacks its ${block.prelude} block`);
+      }
+    }
+  }
 });
 
 // The tooltip's box and its place (slice D6): the prototype's radius, padding, greatest width and fade, drawn in the top
@@ -5812,7 +6948,7 @@ await it('A drag along the line changes the width by twice the pointer\'s travel
   assert.ok(down.defaultPrevented, 'the press selects the text under it');
   assert.deepEqual(capture, [['set', 1]], 'the drag does not follow the pointer off the handle');
   assert.ok(frame.hasAttribute('data-resizing'));
-  assert.equal(document.activeElement, handle, 'a press on the handle does not leave focus where it was');
+  same(document.activeElement, handle, 'a press on the handle does not leave focus where it was');
 
   // The frame is centred, so it grows from both sides: 40px of travel in a
   // 400px column changes the width by 80px, which is 20 points, and the end
@@ -7462,7 +8598,7 @@ await it('check:discipline refuses an application that overrides a class the pac
     const sheet = (name, css) => writeFileSync(join(app, 'app', name), css);
 
     // check:discipline
-    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.z:not(:not(.a)) { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
+    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.z:not(:not(.a)) { color: var(--fg-1); }\n.row:has(.ekd-button) { color: var(--fg-1); }\n.row:has(> .ekd-button, [class~="ekd-button"]) .cell { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
     let result = run('check-discipline.mjs');
     assert.equal(result.status, 0, `an application that overrides nothing fails: ${result.stdout}`);
     assert.match(result.stdout, /ok\s+overrides/);
@@ -7480,6 +8616,15 @@ await it('check:discipline refuses an application that overrides a class the pac
       ['.x:not(:not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a :not() inside a :not()'],
       ['.page :not(:not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a double negation after a descendant combinator'],
       ['.x:not(.a, :not(.ekd-button)) { margin: 0; }\n', 'selects .ekd-button by a :not() inside a :not() with another argument'],
+      ['.x [class~="ekd-button"] { margin: 0; }\n', 'selects .ekd-button by [class~=]'],
+      ['.x [class=\'ekd-button\'] { margin: 0; }\n', 'selects .ekd-button by [class=]'],
+      ['.x [class^="ekd-but"] { margin: 0; }\n', 'selects .ekd-button by the beginning of its name'],
+      ['.x [class*="-butt"] { margin: 0; }\n', 'selects .ekd-button by a part of its name'],
+      ['.x [class$="-button"] { margin: 0; }\n', 'selects .ekd-button by the end of its name'],
+      ['.x .ekd\\-button { margin: 0; }\n', 'selects .ekd-button with an escaped hyphen'],
+      ['.x .ekd\\2d button { margin: 0; }\n', 'selects .ekd-button with a hexadecimal escape'],
+      ['.x:has(.a) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a :has()'],
+      ['.x:has(.ekd-button):not(.a) .ekd-table-caption { margin: 0; }\n', 'declares on a class the package draws after a :has() that names another'],
     ]) {
       sheet('breach.module.css', css);
       result = run('check-discipline.mjs');

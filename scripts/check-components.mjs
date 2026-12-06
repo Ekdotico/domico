@@ -811,6 +811,41 @@ await it('AppearanceMenu opens from a control of the application\'s own: no trig
   await own.unmount();
 });
 
+await it('AppearanceMenu: one Escape asks the application to close once, even when its answer moves focus out of the panel at once', async () => {
+  const changes = [];
+  const anchor = React.createRef();
+  function App() {
+    const [open, setOpen] = React.useState(false);
+    return h('div', null,
+      h('button', { id: 'anchor-d', ref: anchor, onClick: () => setOpen(true) }, 'Appearance'),
+      h('button', { id: 'elsewhere-d' }, 'Elsewhere'),
+      // The application hands focus on in the same call that closes the panel: the panel's focus leaves for a control
+      // outside it, and that blur must not ask again. jsdom gives a focus() no relatedTarget, so the focusout a browser
+      // sends is dispatched as the Tab-out case dispatches it.
+      h(AppearanceMenu, {
+        open,
+        onOpenChange: (next) => {
+          changes.push(next);
+          setOpen(next);
+          if (!next) document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: document.getElementById('elsewhere-d') }));
+        },
+        anchorRef: anchor,
+        id: 'pd',
+      }));
+  }
+  const view = await mount(h(App));
+  try {
+    // Focus is on the control first, as a reader's is, so that it is the control the panel opened from (and not the body).
+    document.getElementById('anchor-d').focus();
+    await act(async () => document.getElementById('anchor-d').click());
+    assert.ok(document.getElementById('pd').contains(document.activeElement), 'focus did not move into the panel');
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.deepEqual(changes, [false], 'one Escape asked the application to close more than once');
+  } finally {
+    await view.unmount();
+  }
+});
+
 await it('AppearanceMenu: the application\'s own toggle closes what it opened, Escape falls back to the anchor, and a container\'s scroll places it again', async () => {
   const getRect = window.Element.prototype.getBoundingClientRect;
   const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });

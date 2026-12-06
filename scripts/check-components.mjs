@@ -896,6 +896,15 @@ await it('AppearanceMenu: the application\'s own toggle closes what it opened, E
     $('opener-btn').focus();
     await act(async () => $('opener-btn').click());
     assert.equal(state(), 'true');
+    // Opened from a control that is not the anchor, a press on either is a press inside: the anchor because the
+    // application's toggle is there, the opener because it is where the reader left (neither alone covers the other).
+    await act(async () => $('opener-btn').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.equal(state(), 'true', 'a press on the control the panel opened from closed it');
+    await act(async () => $('anchor-btn').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.equal(state(), 'true', 'a press on the anchor closed a panel that was opened from another control');
+    await act(async () => { document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: $('anchor-btn') })); });
+    assert.equal(state(), 'true', 'focus moving to the anchor closed a panel that was opened from another control');
+    assert.deepEqual(changes, [], 'a press inside asked for something');
     await act(async () => api.removeOpener());
     assert.ok(!$('opener-btn'), 'the case did not remove the opener');
     await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
@@ -3322,8 +3331,14 @@ await it('MenuButton: icons, choices that are told by a check, the chosen one fi
   const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
   let triggerAt = { left: 700, top: 100 };
   let listHeight = 200;
+  // What the list carries when it is measured: it is measured as the stylesheet draws it, without the place or the
+  // height the last placement gave it, or a second opening measures the first one's.
+  const measured = [];
   window.Element.prototype.getBoundingClientRect = function fake() {
-    if (this.classList?.contains('ekd-menu-list')) return rect(0, 0, 220, listHeight);
+    if (this.classList?.contains('ekd-menu-list')) {
+      measured.push({ left: this.style.left, right: this.style.right, top: this.style.top, maxBlockSize: this.style.maxBlockSize });
+      return rect(0, 0, 220, listHeight);
+    }
     if (this.tagName === 'BUTTON' && this.getAttribute('aria-haspopup') === 'menu') return rect(triggerAt.left, triggerAt.top, 100, 40);
     if (this.classList?.contains('ekd-menu')) return rect(triggerAt.left, triggerAt.top, 100, 40);
     if (this.id === 'status-bar') return rect(0, 640, 1000, 160);
@@ -3402,6 +3417,10 @@ await it('MenuButton: icons, choices that are told by a check, the chosen one fi
     await act(async () => button.click());
     assert.equal(list.dataset.placement, 'above', 'the list opened over a bar the page marks data-page-bar');
     await act(async () => key(document.activeElement, { key: 'Escape' }));
+    assert.ok(measured.length > 4, 'the list was not measured as often as it was placed');
+    for (const [index, seen] of measured.entries()) {
+      assert.deepEqual(seen, { left: '', right: '', top: '', maxBlockSize: '' }, `measurement ${index + 1} of the list carried the last placement's ${JSON.stringify(seen)}`);
+    }
   } finally {
     window.Element.prototype.getBoundingClientRect = getRect;
     delete document.documentElement.clientWidth;

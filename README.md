@@ -305,7 +305,14 @@ window at its end. It is the same disclosure: no focus trap and no `aria-modal`,
 focus lands on the theme in use, Escape closes it and puts focus back on the
 control that had it (the menu button the item was in; `anchorRef` where that is
 gone), a press outside or Tab out closes it, and neither takes focus from where
-the reader went. The state is the one the component has always used, the
+the reader went. The anchor, and the control the panel was opened from, count
+as inside: the application's own toggle (a button with `aria-expanded`) closes
+the panel by its own click, and a press on it, or focus moving to it, does not
+close it first and so open it again. The panel is `position: fixed` in the
+window and is not in the top layer: an ancestor with `transform`, `filter` or
+`backdrop-filter` becomes its containing block and the coordinates it writes
+are then wrong, so render it outside such an element; and inside an open modal
+`Dialog` it would be inert, so render it inside the dialog. The state is the one the component has always used, the
 provider's and the cookie's: there is no second store. The application sets
 `aria-expanded` and `aria-controls` (the `id` it gave the panel) on the control
 that opens it, and the panel names itself "Appearance" as a group, since there
@@ -802,10 +809,13 @@ a 32px square (44px).
 
 **Pending keeps its width.** With a `pendingLabel` both labels are in the
 button, one cell on top of the other, so the button is as wide as the longer
-and does not move when the operation starts. The one not shown is
-`visibility: hidden`, which takes it out of the accessibility tree as well, so
-the name is read once; the button is `aria-live="polite"` and `aria-busy`, and
-stays `aria-disabled` and not `disabled`, so it keeps focus and refuses a second
+and does not move when the operation starts, which means it is as wide at rest
+as its longer label, "Saving your changes…" or not. The one not shown is
+`visibility: hidden` and `aria-hidden`, which take it out of the accessibility
+tree whether or not the stylesheet is loaded, so the name is read once; its
+`textContent`, and so a matcher that reads it, is both labels ("Sign inSigning
+in…"). The button is `aria-live="polite"` and `aria-busy`, and stays
+`aria-disabled` and not `disabled`, so it keeps focus and refuses a second
 press. The pending label is italic at regular weight, and where the button has
 an icon it stands in both labels. Without a `pendingLabel` the label stays.
 
@@ -940,7 +950,11 @@ long body.
 ```
 
 Shown on hover and on keyboard focus, and tied to its trigger by
-`aria-describedby`. It meets WCAG 2.2 success criterion 1.4.13: Escape dismisses
+`aria-describedby`, except where its text is only the trigger's own accessible
+name (an icon-only button's label, a toggle's): that is a visual label and is
+not tied, since tied it would be read twice, "Account, menu button, … Account".
+A tooltip with more than the name (an explanation, or a key hint written in it)
+stays tied. It meets WCAG 2.2 success criterion 1.4.13: Escape dismisses
 it without moving the pointer or focus, the pointer can move onto the content,
 and nothing times it out. While it is showing, Escape is the tooltip's and does
 not reach a dialog behind it.
@@ -1701,7 +1715,22 @@ between them. The list hangs from the button's start edge, or its end edge with
 it fits on neither it takes the side with more room and scrolls. It stays
 inside the window and clear of every element the page marks `data-page-bar`, by
 the option list's rules (`placeOptionList`, in `menuPlacement.ts`), and is placed
-again on a resize. While the list is open the button takes the wash.
+again on a resize. While the list is open the button takes the wash. The list
+is 216px wide at least and 20rem at most (the prototype's has no greatest
+width), in a left-to-right page and a right-to-left one alike, and `align`
+defaults to `start` where the prototype's defaults to `end`: say `align="end"`
+for a menu at the end of a bar. Where none of the items is chosen, Down opens
+the list on the first and Up on the last (the pattern's), where the prototype
+opens it on the first for both; where one is chosen it takes focus either way.
+
+The list fades in and rises 6px from below on whichever side it opens, over
+220ms (`--dur-base`: the prototype's 280ms has no token), and leaves in 140ms
+(`--dur-fast`: its 180ms has none either), fading and falling 3px. The closed
+list stays `display: none` and the engine holds its drawing with a discrete
+`display` transition, so nothing waits on a timer or an event: it takes no press
+while it leaves and is `inert`, and focus is on the button at once. Firefox
+holds no `display` yet, so there the list closes at once. Reduced motion plays
+and holds nothing. The `menu.css` entry carries the keyframes.
 
 An action with `disabled` stays in the list and takes focus, with
 `aria-disabled`, so the list is the same list each time. The button is a

@@ -220,7 +220,9 @@ const COMPONENTS = [
   // the label, the hint and the message, and a form that renders one of them
   // renders the others.
   ['form', ['Form fields', 'Choices', 'Form fault'], 'the form controls and the form fault'],
-  ['dialog', ['Dialog'], 'the dialog'],
+  // The dialog draws the double rule under its title, and the editor draws it round a table: both entries carry it, so
+  // an application that imports one and not the other still has it.
+  ['dialog', ['Double rule', 'Dialog'], 'the dialog and its double rule'],
   ['tooltip', ['Tooltip'], 'the tooltip'],
   ['kbd', ['Key hint'], 'the key hint'],
   ['page-heading', ['Page heading'], 'the page heading'],
@@ -232,7 +234,7 @@ const COMPONENTS = [
   // Two entries with no component behind them. They style markup an editor
   // produces, and an application that shows code and has no editor takes the
   // second alone.
-  ['editor', ['Editor'], 'the editor surface'],
+  ['editor', ['Double rule', 'Editor'], 'the editor surface'],
   ['code', ['Code block'], 'the code block and its syntax colours'],
 ];
 

@@ -895,18 +895,34 @@ at its end edge, in the order written: the way out first, the way forward last
 (16px by 24px of padding, 12px between them).
 They wrap where the dialog is narrow. A submit button in it names the form with
 `form`. `origin` is the point the dialog comes from, in viewport pixels, such
-as the centre of the row the reader pressed: it fades in over 220ms from a few
-pixels toward that point (6px at most), and from 6px below without one. It
-does not grow, since the house rule refuses scale (the owner's answer on
-motion, `v4-motion`), and it leaves at once: a native dialog closes when told,
-and holding it up to fade it out would gate the close on a timer, which the
-reduced-motion rule forbids. Where reduced motion is asked for, it appears.
+as the centre of the row the reader pressed: it fades in over 220ms, 6px below
+its place (above it where the point is over the middle of the window), leaning
+toward the point by a fiftieth of the distance from the middle of the window
+across to it, uncapped, as the prototype's is (14px for a point at the end of a
+1440px window). Without one it rises 6px. It does not grow: the catalogue
+refuses scale in any context.
+
+It leaves in 140ms (`--dur-fast`), fading and falling 3px, the drawer sliding
+out as it slid in, and nothing waits for it: the component closes the dialog at
+once, focus is on the opener and the page is live in the same task, and only the
+drawing is held by the engine, with `display` and `overlay` transitions, inside
+`@supports (overlay: auto)`. The closed dialog takes no press and is `inert`,
+so it can be neither reached nor found while it leaves; a press in its last
+140ms reaches the page under it, as it does in the prototype. Firefox and WebKit
+have no `overlay` yet, so they close the dialog at once until they ship it. A
+dialog an application mounts only while it is open (`{open && <Dialog …/>}`) has
+no exit either, since React removes it at once. Where reduced motion is asked
+for, it appears and goes at once.
+
 `kind="drawer"` docks the same dialog at the inline end of the window, full
-height and 320px wide at most, and it slides in from that edge (left to right
-in a right-to-left page, and not at all under reduced motion). The drawer has
-the dialog's name, focus, Escape and return of focus, since it is the same
-element; it is for a panel read beside the page, and `NavDrawer` stays the
-navigation from the start edge.
+height and 320px wide at most, and it slides in from that edge (from the left
+in a right-to-left page). The drawer has the dialog's name, focus, Escape and
+return of focus, since it is the same element; it is for a panel read beside
+the page, and `NavDrawer` stays the navigation from the start edge. A long
+body scrolls the dialog, or the drawer, as a whole, footer included, and the
+footer follows the body: the prototype's does the same in both, and the drawer
+is a block, as the prototype's is, so its double rule keeps its height under a
+long body.
 
 ### The tooltip
 

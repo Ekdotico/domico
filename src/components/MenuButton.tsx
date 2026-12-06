@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -134,6 +135,14 @@ export function MenuButton({
     /** The edge of the button the list hangs from. The list's start edge by default. */
     align?: 'start' | 'end';
   }) {
+  // The prototype's icon-only menu trigger is the small square with an icon it asks for at 18 and draws at 15.75, so
+  // the 16px glyph, where a small button's own icon is 14 (its labelled form asks for 16 and draws 14). Kept here, and
+  // not in `Button`, so no other small icon-only button changes.
+  const triggerIcon = useMemo<ButtonIcon | undefined>(() => {
+    if (!icon || !iconOnly || size !== 'small') return icon;
+    const Icon = icon;
+    return (props) => <Icon {...props} size={16} />;
+  }, [icon, iconOnly, size]);
   const ownId = useId();
   const buttonId = id ?? ownId;
   const listId = `${buttonId}-menu`;
@@ -201,6 +210,7 @@ export function MenuButton({
     // Measured as the stylesheet draws it, without the place or the height the last placement gave it.
     const scrolled = list.scrollTop;
     list.style.left = '';
+    list.style.right = '';
     list.style.top = '';
     list.style.maxBlockSize = '';
     const size = list.getBoundingClientRect();
@@ -218,12 +228,24 @@ export function MenuButton({
     });
     // The list is absolute inside the wrapper, so it moves with the button; the offsets are the wrapper's.
     const origin = wrapper.getBoundingClientRect();
+    // `right` is the stylesheet's start edge in a right-to-left line (`inset-inline-start`), and a box with `left`,
+    // `right` and a width is over-constrained, in which case that line ignores `left`: so `right` is taken away first,
+    // and the list stands where it was put in either direction.
+    list.style.right = 'auto';
     list.style.left = `${placed.x - origin.left}px`;
     list.style.top = `${placed.y - origin.top}px`;
     list.style.maxBlockSize = placed.maxHeight == null ? '' : `${placed.maxHeight}px`;
     list.dataset.placement = placed.placement;
     list.scrollTop = scrolled;
   };
+
+  // The closed list is inert, and not while it is open: for as long as an engine that holds the drawing of its exit
+  // still draws it (the stylesheet's `display` transition), a screen reader's cursor cannot reach it and Tab does not
+  // land in it. Set through the DOM, as `NavDrawer` sets it, and not as a prop: React 18 and 19 read `inert`
+  // differently. Before the layout effect below, which moves focus into the list.
+  useBeforePaint(() => {
+    listRef.current?.toggleAttribute('inert', !open);
+  }, [open]);
 
   // Before paint: the list is placed, then focus moves into it, so it is
   // never seen in the wrong place or with focus still on the button.
@@ -306,7 +328,7 @@ export function MenuButton({
           keyboard focus (and which closes when the list opens), and drawn with no chevron. With words the button is
           the words after the icon, if there is one, and the chevron. */}
       {iconOnly ? (
-        <Button {...trigger_} icon={icon} label={label as string} />
+        <Button {...trigger_} icon={triggerIcon as ButtonIcon} label={label as string} />
       ) : (
         <Button {...trigger_} icon={icon}>
           {label}

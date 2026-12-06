@@ -94,9 +94,12 @@ export function AppearanceMenu({
   const controlled = controlledOpen !== undefined;
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlled ? controlledOpen : ownOpen;
-  // Read by the listeners and effects, which outlive a render.
+  // Read by the listeners and effects, which outlive a render. Written in a layout effect, when the render is
+  // committed, and not in the render: a render React throws away would otherwise leave a callback nobody committed.
   const latest = useRef({ controlled, onOpenChange });
-  latest.current = { controlled, onOpenChange };
+  useBeforePaint(() => {
+    latest.current = { controlled, onOpenChange };
+  });
   // The same request made twice in one task is made once: Escape closes the panel and puts focus back, and the
   // focus leaving the panel asks to close it again. An application that ignores a request is asked again by the next.
   const asked = useRef<boolean | null>(null);
@@ -118,6 +121,15 @@ export function AppearanceMenu({
   // The control the reader had when the panel opened: where an application that opens it from a control of its own
   // gets focus back. Written as the panel opens, before focus moves into it.
   const opener = useRef<HTMLElement | null>(null);
+
+  // Where a press or focus is not leaving the panel: in it, in the anchor the application gave, or in the control the
+  // reader opened it from. The application's own toggle is the last two: a press on it is the reader's way to close
+  // what it opened, by its own click, and must not close the panel first and then be read as a press that opens it.
+  const inside = useCallback(
+    (node: Node) =>
+      Boolean(wrapper.current?.contains(node) || anchorRef?.current?.contains(node) || opener.current?.contains(node)),
+    [anchorRef],
+  );
 
   /** Close, and put focus back where the reader left it. */
   const closeAndReturnFocus = useCallback(() => {
@@ -208,7 +220,7 @@ export function AppearanceMenu({
     // sit under the pointer through a drag.
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
-      if (target instanceof Node && wrapper.current?.contains(target)) return;
+      if (target instanceof Node && inside(target)) return;
       // No focus return here. Focus belongs wherever the reader just pressed.
       setOpen(false);
     };
@@ -219,7 +231,7 @@ export function AppearanceMenu({
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [open, closeAndReturnFocus]);
+  }, [open, closeAndReturnFocus, inside]);
 
   // Tab out closes. A non-modal popover that stays open after focus has left
   // it sits over whatever the reader tabs to next (WCAG 2.4.11), and a
@@ -228,7 +240,7 @@ export function AppearanceMenu({
   // blur — and neither of those is the reader leaving, so null is ignored.
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     const next = event.relatedTarget;
-    if (!(next instanceof Node) || wrapper.current?.contains(next)) return;
+    if (!(next instanceof Node) || inside(next)) return;
     setOpen(false);
   };
 

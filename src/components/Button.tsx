@@ -117,17 +117,17 @@ export function PendingButton({
 }: PendingButtonProps & HeldWidth) {
   const status = useFormStatus();
   const pending = pendingOverride ?? (type === 'submit' && status.pending);
-  // Both labels are drawn, one cell on top of the other. The one not shown is `visibility: hidden`, which takes it
-  // out of the accessibility tree as well as out of sight, so the name is read once and the live region says the
-  // change once.
+  // Both labels are drawn, one cell on top of the other. The one not shown is `visibility: hidden` and `aria-hidden`,
+  // each of which takes it out of the accessibility tree whatever the stylesheet is or is not loaded, so the name is
+  // read once and the live region says the change once.
   const body =
     holdWidth && pendingLabel != null ? (
       <span className="ekd-button-labels">
-        <span className="ekd-button-label" data-hidden={pending ? '' : undefined}>
+        <span className="ekd-button-label" data-hidden={pending ? '' : undefined} aria-hidden={pending ? true : undefined}>
           {lead}
           {children}
         </span>
-        <span className="ekd-button-label" data-pending-label="" data-hidden={pending ? undefined : ''}>
+        <span className="ekd-button-label" data-pending-label="" data-hidden={pending ? undefined : ''} aria-hidden={pending ? undefined : true}>
           {lead}
           {pendingLabel}
         </span>

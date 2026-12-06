@@ -77,7 +77,10 @@ import { PAGE_BAR } from './pageBar.js';
  * on the wrapper.
  *
  * The content is tied to the trigger by `aria-describedby`, so it is read with
- * the control whether or not it is showing, and it is `role="tooltip"`. It is
+ * the control whether or not it is showing, and it is `role="tooltip"`, except
+ * where it is only the trigger's own name (an icon-only button's label, a
+ * toggle's), which would be read twice: that one is a visual label and is not
+ * tied. A tooltip with more than the name stays tied. It is
  * text, and a key hint (`Kbd`) may stand in it: a link or a button inside it
  * could not be reached by the keyboard, and `ekdotico-check a11y` reports one.
  * A key hint is hidden from a screen reader, which hears the shortcut from
@@ -360,12 +363,21 @@ export function Tooltip({
     place();
   }, [open, content, placement]);
 
+  // A tooltip whose text is the trigger's own accessible name, the way an icon-only button's is, adds nothing a reader
+  // does not have: tied by `aria-describedby` it is read twice, "Account, menu button, … Account". It stays a visual
+  // label, shown on hover and on focus, and is not tied. A tooltip with more than the name stays tied: an
+  // explanation, or a key hint written in its text, which is spoken through `aria-keyshortcuts` and not through here.
+  // The name is the one the application gave the trigger, `aria-label` or a component's `label` (the toggle's).
+  const named = isValidElement(children)
+    ? ((children.props as { 'aria-label'?: unknown; label?: unknown })['aria-label'] ??
+      (children.props as { label?: unknown }).label)
+    : undefined;
+  const repeatsName = typeof content === 'string' && typeof named === 'string' && named === content;
   const trigger = isValidElement(children) ? (
     cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, {
-      'aria-describedby': describedBy(
-        (children as ReactElement<{ 'aria-describedby'?: string }>).props['aria-describedby'],
-        tipId,
-      ),
+      'aria-describedby': repeatsName
+        ? (children as ReactElement<{ 'aria-describedby'?: string }>).props['aria-describedby']
+        : describedBy((children as ReactElement<{ 'aria-describedby'?: string }>).props['aria-describedby'], tipId),
     })
   ) : (
     <button

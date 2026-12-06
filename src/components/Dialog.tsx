@@ -91,8 +91,10 @@ export function Dialog({
   footer?: ReactNode;
   /**
    * The point the dialog comes from, in viewport pixels: the centre of the row or the button the reader pressed. It
-   * fades in from a few pixels toward that point and not from nowhere. Read when the dialog opens; the point
-   * moves nothing else. Where reduced motion is asked for, it appears.
+   * fades in 6px below its place, leaning toward that point by a fiftieth of the distance from the middle of the
+   * window across to it (uncapped, as the prototype's is: 14px for a point at the end of a 1440px window), and from
+   * above where the point is over the middle. Read when the dialog opens; the point moves nothing else. Where
+   * reduced motion is asked for, it appears.
    */
   origin?: { x: number; y: number };
   /**
@@ -149,6 +151,8 @@ export function Dialog({
       dialog.style.removeProperty('--ekd-origin-x');
       dialog.style.removeProperty('--ekd-origin-sign');
     }
+    // Not inert while it is open. Set through the DOM and not as a prop: React 18 and 19 read `inert` differently.
+    dialog.toggleAttribute('inert', false);
     if (!dialog.open) dialog.showModal();
     focusRef.current?.current?.focus();
 
@@ -160,6 +164,9 @@ export function Dialog({
       const active = doc.activeElement;
       const stranded = !active || active === doc.body || dialog.contains(active);
       if (stranded && opener?.isConnected) opener.focus();
+      // Closed, it is inert, which matters for as long as an engine that holds the drawing of an exit still draws
+      // it: Tab cannot reach it and a screen reader does not find it. Focus is already on the opener.
+      dialog.toggleAttribute('inert', true);
     };
   }, [open, shown]);
 

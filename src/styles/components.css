@@ -2438,6 +2438,44 @@ textarea.ekd-field-input {
   text-decoration-skip-ink: none;
 }
 
+/* --- Double rule --------------------------------------------------------- */
+/* The double rule: a line 2px thick and, 4px below its top, a hairline. It
+   frames a table, closes a statement, stands under a section heading. It is an
+   element of its own (an `hr`, or an empty `div` with `aria-hidden`), 5px tall
+   with no margin; the space round it is the layout's. The ink is --double.
+
+   How it meets a 1px rule. It does not. A double rule stands where a hairline
+   would and replaces it: a rule that closes a block is one rule, never a
+   hairline over a double one, and nothing here draws the hairline beside it.
+   A component that has a hairline of its own at that edge leaves it out where
+   a double rule is drawn. It is a frame and not a divider, and a divider
+   between two parts stays a hairline (--rule). In forced colours a gradient
+   is not drawn, so it becomes the two borders it stands for, in the text
+   colour.
+
+   Under the interface scale the lines stay 2px and 1px, as every rule does,
+   and the gap between them scales: it is 2px at the scale of 1, so nothing
+   moves there, and the element is the two lines and the gap tall. The gap is
+   half of --sp-1, which carries the factor. */
+.ekd-double-rule {
+  display: block;
+  box-sizing: border-box;
+  block-size: calc(3px + var(--sp-1) / 2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background:
+    linear-gradient(var(--double), var(--double)) 0 0 / 100% 2px no-repeat,
+    linear-gradient(var(--double), var(--double)) 0 calc(2px + var(--sp-1) / 2) / 100% 1px no-repeat;
+}
+@media (forced-colors: active) {
+  .ekd-double-rule {
+    background: none;
+    border-block-start: 2px solid CanvasText;
+    border-block-end: 1px solid CanvasText;
+  }
+}
+
 /* --- Dialog -------------------------------------------------------------- */
 /* Dialog: the native element, so the top layer, the inert page and the
    centring are the platform's. `display` is left alone, because setting it
@@ -2478,17 +2516,19 @@ textarea.ekd-field-input {
 /* The backdrop inherits from the dialog, so the token resolves in whichever
    palette the document is in. */
 .ekd-dialog::backdrop { background: var(--overlay-scrim); }
-/* The entry, by the owner's answer on motion (v4-motion): a surface that comes
-   into the window may move as it does, and nothing already on screen does. The
-   dialog fades in over 220ms from a few pixels toward the point it was opened
-   from, or from below when it was opened from none, 6px at most, and does not
-   grow: the prototype's 1.5% scale is the one movement the house rule refuses
-   whatever the surface. It leaves at once, as a native dialog does: holding it
-   on screen to fade it out would be gating a close on a timer or an event, which
-   the reduced-motion rule forbids. The two offsets are private custom properties:
-   the stylesheet sets them to a rise from below, and the component writes them
-   on the dialog, inline, when it is given an origin. An application never sets
-   one. Reduced motion asks for none of it, and the dialog appears. */
+/* The entry and the exit, by the owner's answer on motion (v4-motion, a:
+   surfaces still enter and leave as in the prototype). The dialog fades in over
+   220ms (`--dur-base`, the prototype's `--t-surface`: a surface that appears in
+   place takes the base duration, and `--dur-slow` is for one that crosses the
+   window) from 6px below, or from a few pixels toward the point it was opened
+   from, and it does not grow: the prototype's 1.5% scale is refused whatever the
+   surface ("No bounce, spring, scale, or blur in any context", the catalogue's
+   motion token). The inline offset is a fiftieth of the distance from the
+   middle of the window across to the point, as the prototype's is, and the block
+   offset 6px, from below where the point is under the middle and from above
+   where it is over. The two offsets are private custom properties: the stylesheet
+   sets them to a rise from below, and the component writes them on the dialog,
+   inline, when it is given an origin. An application never sets one. */
 .ekd-dialog {
   --ekd-origin-x: 0px;
   --ekd-origin-sign: 1;
@@ -2508,6 +2548,38 @@ textarea.ekd-field-input {
 @keyframes ekd-dialog-backdrop-in {
   from { opacity: 0; }
 }
+/* The exit. The component closes the dialog at once, as before: focus is on the
+   opener and the page is live in the same task, and nothing waits on a timer or
+   on `transitionend`. Only the drawing is held, by the engine, for `--dur-fast`
+   (the prototype's 140ms): the closed dialog is drawn on in the top layer
+   while `display` and `overlay` change discretely, fading to nothing and
+   falling 3px (the drawer slides out the way it came), with the backdrop fading
+   with it. It takes no press (`pointer-events: none`) and is `inert`, which the
+   component sets, so it can be neither reached nor found while it leaves. Only
+   where `overlay` is known: an engine without it would draw the dialog out of
+   the top layer for the length of the exit, so it keeps closing at once, as
+   Firefox and WebKit do until they ship it. Reduced motion holds nothing. */
+@supports (overlay: auto) {
+  .ekd-dialog:not([open]) {
+    opacity: 0;
+    translate: 0 3px;
+    pointer-events: none;
+    transition:
+      opacity var(--dur-fast) var(--ease-soft),
+      translate var(--dur-fast) var(--ease-soft),
+      display var(--dur-fast) allow-discrete,
+      overlay var(--dur-fast) allow-discrete;
+  }
+  .ekd-dialog:not([open])::backdrop {
+    opacity: 0;
+    transition:
+      opacity var(--dur-fast) var(--ease-soft),
+      display var(--dur-fast) allow-discrete,
+      overlay var(--dur-fast) allow-discrete;
+  }
+  .ekd-dialog[data-kind="drawer"]:not([open]) { translate: 100% 0; }
+  .ekd-dialog[data-kind="drawer"]:not([open]):dir(rtl) { translate: -100% 0; }
+}
 @media (min-width: 760px) {
   .ekd-dialog { max-block-size: calc(100% - 2 * var(--sp-6)); }
 }
@@ -2526,9 +2598,10 @@ textarea.ekd-field-input {
 }
 /* The drawer: the same dialog, docked at the inline end of the window, full
    height and 320px wide at most (the prototype's), square, with its one line
-   on the side that faces the page. It is a column, so the footer stands at its
-   foot whatever the body holds, and the body scrolls with the rest. It slides
-   in from the edge it is on, which is a surface entering the window. */
+   on the side that faces the page. It is a block, as the prototype's is: a long
+   body scrolls the drawer, footer and all, and the footer follows the body, in
+   the dialog and in the drawer alike (measured on the prototype in both). It
+   slides in from the edge it is on, which is a surface entering the window. */
 .ekd-dialog[data-kind="drawer"] {
   inline-size: min(calc(320px * var(--scale)), 86vw);
   max-inline-size: none;
@@ -2540,13 +2613,7 @@ textarea.ekd-field-input {
   border-inline-start-width: 1px;
   border-radius: 0;
 }
-.ekd-dialog[data-kind="drawer"][open] {
-  display: flex;
-  flex-direction: column;
-  animation-name: ekd-drawer-in;
-}
-.ekd-dialog[data-kind="drawer"] .ekd-dialog-body { flex: 1 1 auto; }
-.ekd-dialog[data-kind="drawer"] .ekd-dialog-footer { margin-block-start: auto; }
+.ekd-dialog[data-kind="drawer"][open] { animation-name: ekd-drawer-in; }
 @keyframes ekd-drawer-in {
   from { translate: 100% 0; }
 }
@@ -2558,6 +2625,12 @@ textarea.ekd-field-input {
   .ekd-dialog[open],
   .ekd-dialog[data-kind="drawer"][open],
   .ekd-dialog[open]::backdrop { animation: none; }
+}
+@supports (overlay: auto) {
+  @media (prefers-reduced-motion: reduce) {
+    .ekd-dialog:not([open]),
+    .ekd-dialog:not([open])::backdrop { transition: none; }
+  }
 }
 .ekd-dialog-header {
   display: flex;
@@ -2575,8 +2648,12 @@ textarea.ekd-field-input {
   color: var(--fg-1);
 }
 /* The double rule under the title: 12px below it and 24px in from each side, the
-   prototype's, drawn by the editor's own `.ekd-double-rule` and never again here. */
-.ekd-dialog-rule { margin: var(--sp-3) var(--sp-6) 0; }
+   prototype's, drawn by the package's own `.ekd-double-rule` (the section above,
+   which this entry carries) and never again here. The selector has one more
+   class than `.ekd-double-rule`, whose margin is 0, so this wins wherever the
+   two are loaded and in whatever order: `components.css`, `styles.css`, the
+   editor's sheet and the dialog's. */
+.ekd-dialog > .ekd-dialog-rule { margin: var(--sp-3) var(--sp-6) 0; }
 /* The body: a grid with a 16px gap between what it holds, 15px text, and the
    prototype's 24px of padding on every side. */
 .ekd-dialog-body {
@@ -2986,18 +3063,45 @@ textarea.ekd-field-input {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
 }
-.ekd-menu[data-open] > .ekd-menu-list { display: block; }
-/* The entry, as the option list's: a surface that comes into the window fades
-   in over 220ms and drops 4px (rises 4px where it opens above its button), the
-   owner's answer on motion (v4-motion). It leaves at once, as the dialog does,
-   and reduced motion asks for neither. The keyframes are the option list's. */
-.ekd-menu-list {
-  --ekd-rise: calc(-4px * var(--scale));
-  animation: ekd-option-list-in var(--dur-base) var(--ease-soft);
+/* The entry and the exit, by the owner's answer on motion (v4-motion, a:
+   surfaces still enter and leave as in the prototype). The list rises 6px from
+   below as it fades in, on whichever side of its button it opens, as the
+   prototype's does, over `--dur-base`: the prototype's 280ms has no token, and
+   220 is 60 away where `--dur-slow` is 100; and a surface that appears in place
+   takes the base duration, `--dur-slow` being for one that crosses the window.
+   The keyframes are the menu's own, so this sheet is whole alone. The list
+   leaves by fading and falling 3px over `--dur-fast` (the prototype's 180ms has
+   no token and is 40 from both, so it takes the one the dialog's exit takes):
+   the closed list stays `display: none` and the engine holds its drawing with a
+   discrete `display` transition, which runs on the closed state only, so the
+   entry is not a transition. It takes no press while it leaves and is `inert`,
+   which the component sets, and focus is on the button at once. The closed list
+   is not `visibility: hidden`: a hidden list still counts towards the page's
+   width, and an end-aligned list at the window's end widened it at 320px.
+   Reduced motion holds nothing and plays nothing, in rules of the same weight
+   as the entry's and the exit's. */
+.ekd-menu[data-open] > .ekd-menu-list {
+  display: block;
+  animation: ekd-menu-in var(--dur-base) var(--ease-soft);
 }
-.ekd-menu-list[data-placement="above"] { --ekd-rise: calc(4px * var(--scale)); }
+@keyframes ekd-menu-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(6px * var(--scale));
+  }
+}
+.ekd-menu:not([data-open]) > .ekd-menu-list {
+  opacity: 0;
+  translate: 0 3px;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-soft),
+    translate var(--dur-fast) var(--ease-soft),
+    display var(--dur-fast) allow-discrete;
+}
 @media (prefers-reduced-motion: reduce) {
-  .ekd-menu-list { animation: none; }
+  .ekd-menu[data-open] > .ekd-menu-list { animation: none; }
+  .ekd-menu:not([data-open]) > .ekd-menu-list { transition: none; }
 }
 /* A row is a button with a transparent border on every side: the frame of a
    chosen row has room, and the hairline between rows is the border at the top
@@ -4094,43 +4198,6 @@ button.ekd-sync-control:hover {
    which is not in the text, keeps `.ekd-label`'s own size. The factor is the
    one the text takes, unset 1. */
 .ekd-editor :where(th) > :where(p) { font-size: calc(var(--fs-2xs) * var(--ekd-text-scale, 1)); }
-
-/* The double rule: a line 2px thick and, 4px below its top, a hairline. It
-   frames a table, closes a statement, stands under a section heading. It is an
-   element of its own (an `hr`, or an empty `div` with `aria-hidden`), 5px tall
-   with no margin; the space round it is the layout's. The ink is --double.
-
-   How it meets a 1px rule. It does not. A double rule stands where a hairline
-   would and replaces it: a rule that closes a block is one rule, never a
-   hairline over a double one, and nothing here draws the hairline beside it.
-   A component that has a hairline of its own at that edge leaves it out where
-   a double rule is drawn. It is a frame and not a divider, and a divider
-   between two parts stays a hairline (--rule). In forced colours a gradient
-   is not drawn, so it becomes the two borders it stands for, in the text
-   colour.
-
-   Under the interface scale the lines stay 2px and 1px, as every rule does,
-   and the gap between them scales: it is 2px at the scale of 1, so nothing
-   moves there, and the element is the two lines and the gap tall. The gap is
-   half of --sp-1, which carries the factor. */
-.ekd-double-rule {
-  display: block;
-  box-sizing: border-box;
-  block-size: calc(3px + var(--sp-1) / 2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background:
-    linear-gradient(var(--double), var(--double)) 0 0 / 100% 2px no-repeat,
-    linear-gradient(var(--double), var(--double)) 0 calc(2px + var(--sp-1) / 2) / 100% 1px no-repeat;
-}
-@media (forced-colors: active) {
-  .ekd-double-rule {
-    background: none;
-    border-block-start: 2px solid CanvasText;
-    border-block-end: 1px solid CanvasText;
-  }
-}
 
 /* The prompt in an empty block. The editor sets `data-placeholder` on a block
    while it is empty and removes it at the first character. --fg-3, the

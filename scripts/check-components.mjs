@@ -2091,7 +2091,10 @@ await it('Dialog takes a footer, an origin and a drawer, and keeps its name, its
   const opener = document.getElementById('opener');
   // The footer is after the body, in the order written, in the dialog's own box; the dialog is named by its heading.
   const kids = [...dialog.children].map((c) => c.className);
-  assert.deepEqual(kids, ['ekd-dialog-header', 'ekd-dialog-body', 'ekd-dialog-footer'], 'the footer is not the last thing in the dialog');
+  assert.deepEqual(kids, ['ekd-dialog-header', 'ekd-double-rule ekd-dialog-rule', 'ekd-dialog-body', 'ekd-dialog-footer'], 'the dialog is not a heading row, its double rule, a body and a footer, in that order');
+  const rule = dialog.querySelector('.ekd-dialog-rule');
+  assert.equal(rule.tagName, 'HR');
+  assert.equal(rule.getAttribute('aria-hidden'), 'true', 'the double rule is read out: it is a picture of a line');
   assert.deepEqual([...dialog.querySelectorAll('.ekd-dialog-footer button')].map((b) => b.textContent), ['Cancel', 'Save'], 'the footer\'s actions are not in the order written');
   assert.equal(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent, 'Rename document');
   assert.ok(!dialog.hasAttribute('data-kind'), 'a dialog is marked as a drawer');
@@ -3206,6 +3209,62 @@ await it('MenuButton: icons, choices that are told by a check, the chosen one fi
     window.Element.prototype.getBoundingClientRect = getRect;
     delete document.documentElement.clientWidth;
     delete document.documentElement.clientHeight;
+    await view.unmount();
+  }
+});
+
+await it('MenuButton with an icon alone is named by its label, shows it in a tooltip that goes when the list opens, and has no chevron', async () => {
+  const clock = fakeClock();
+  let keyboard = true;
+  const matches = window.Element.prototype.matches;
+  window.Element.prototype.matches = function patched(selector) {
+    if (selector === ':focus-visible') return keyboard && document.activeElement === this;
+    return matches.call(this, selector);
+  };
+  const ran = [];
+  const items = [{ label: 'Account settings', onSelect: () => ran.push('settings') }, { label: 'Sign out', onSelect: () => ran.push('out') }];
+  const view = await mount(h('div', null,
+    h(MenuButton, { id: 'account', iconOnly: true, icon: icons.SettingsIcon, label: 'Account', items, align: 'end', variant: 'quiet' }),
+    h(MenuButton, { id: 'words', icon: icons.SettingsIcon, label: 'Account words', items }),
+    h(MenuButton, { id: 'plain', label: 'Plain', items })));
+  try {
+    const $ = (id) => document.getElementById(id);
+    const only = $('account');
+    // Button's own icon-only form: named by the label, a square, the icon and nothing after it.
+    assert.equal(only.getAttribute('aria-label'), 'Account');
+    assert.equal(only.getAttribute('data-icon-only'), '');
+    assert.equal(only.querySelectorAll('svg').length, 1, 'an icon-only menu button draws a chevron');
+    assert.equal(only.textContent, '');
+    assert.equal(only.getAttribute('aria-haspopup'), 'menu');
+    assert.equal(only.getAttribute('aria-controls'), 'account-menu');
+    assert.equal(only.getAttribute('data-variant'), 'quiet');
+    const wrapper = only.closest('.ekd-tooltip');
+    assert.ok(wrapper, 'the icon-only trigger is not in the tooltip that repeats its name');
+    assert.equal(wrapper.querySelector('[role="tooltip"]').textContent, 'Account');
+    // A trigger with words keeps its chevron, and the icon before them.
+    assert.equal($('words').querySelectorAll('svg').length, 2);
+    assert.ok($('words').hasAttribute('data-leading-icon'));
+    assert.ok(!$('words').closest('.ekd-tooltip'), 'a button with words has a tooltip');
+    assert.equal($('plain').querySelectorAll('svg').length, 1);
+    // The tip shows on keyboard focus and goes when the list opens, which returns focus to the button on Escape.
+    await act(async () => only.focus());
+    assert.ok(wrapper.hasAttribute('data-open'), 'keyboard focus did not show the name');
+    await act(async () => only.click());
+    assert.equal(only.getAttribute('aria-expanded'), 'true');
+    assert.ok(!wrapper.hasAttribute('data-open'), 'the tooltip stayed over the list the button opened');
+    const list = $('account-menu');
+    assert.equal(list.closest('.ekd-menu').hasAttribute('data-open'), true);
+    assert.equal(document.activeElement.textContent, 'Account settings');
+    await act(async () => { key(document.activeElement, { key: 'Escape' }); });
+    assert.equal(document.activeElement, only, 'Escape did not return focus to the icon-only button, which the tooltip wraps');
+    // Down from the button opens it; choosing runs the action after focus is back.
+    await act(async () => { key(only, { key: 'ArrowDown' }); });
+    await act(async () => document.activeElement.click());
+    assert.deepEqual(ran, ['settings']);
+    assert.equal(document.activeElement, only);
+  } finally {
+    window.Element.prototype.matches = matches;
+    clock.restore();
     await view.unmount();
   }
 });
@@ -5808,6 +5867,28 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   assert.equal(val('.ekd-menu-list', 'position'), 'absolute');
 
   // The dialog: a footer under a hairline at the end of the row, and an entry that fades and does not grow.
+  // The box is the prototype's (v4-shared-controls, a): 440px, the parts 24px in, the title in the sans at 17px under the
+  // editor's double rule in --double, a body that is a grid, and a footer that is edge to edge. The colours are α's.
+  const BOX = '.ekd-dialog';
+  assert.equal(val(BOX, 'inline-size'), '440px', 'the dialog is not 440px wide');
+  assert.equal(val(BOX, 'padding'), '0', 'the dialog has a padding of its own, and the parts are 24px in from it');
+  assert.equal(val(BOX, 'border-radius'), 'var(--radius-lg)');
+  assert.equal(val(BOX, 'box-shadow'), 'var(--shadow-3)', 'the dialog is not on α\'s shadow');
+  assert.equal(val(BOX, 'background'), 'var(--bg-raised)');
+  assert.equal(val('.ekd-dialog-header', 'padding'), 'var(--sp-6) var(--sp-6) 0', 'the heading row is not 24px in from the edge');
+  assert.equal(val('.ekd-dialog-title', 'font-family'), 'var(--font-sans)', 'the dialog\'s title is not in the sans');
+  assert.equal(val('.ekd-dialog-title', 'font-size'), 'var(--fs-md)', 'the dialog\'s title is not 17px');
+  assert.equal(val('.ekd-dialog-title', 'font-weight'), 'var(--fw-medium)');
+  assert.equal(val('.ekd-dialog-rule', 'margin'), 'var(--sp-3) var(--sp-6) 0', 'the double rule is not 12px under the title and 24px in');
+  assert.ok(!/ekd-dialog-rule[^{]*\{[^}]*(background|border|--double)/.test(css), 'the dialog draws its own double rule, and the editor\'s is the one');
+  assert.equal(val('.ekd-dialog-body', 'display'), 'grid');
+  assert.equal(val('.ekd-dialog-body', 'gap'), 'var(--sp-4)', 'the body\'s gap is not 16px');
+  assert.equal(val('.ekd-dialog-body', 'padding'), 'var(--sp-6)', 'the body is not 24px in');
+  assert.equal(val('.ekd-dialog-body', 'font-size'), 'var(--fs-base)');
+  assert.equal(val('.ekd-dialog-footer', 'padding'), 'var(--sp-4) var(--sp-6)', 'the footer is not 16px by 24px');
+  assert.equal(val('.ekd-dialog-footer', 'margin'), '0', 'the footer is pulled out of the dialog by a margin, and the dialog has no padding');
+  assert.equal(val('.ekd-double-rule', 'background').includes('var(--double)'), true, 'the editor\'s double rule is not in --double');
+  assert.equal(val('.ekd-dialog-close', 'margin-block'), 'calc(-1 * var(--sp-2))', 'the close button makes the heading row taller than its title');
   const foot = '.ekd-dialog-footer';
   assert.equal(val(foot, 'border-block-start'), '1px solid var(--rule)', 'the dialog\'s footer has no divider');
   assert.equal(val(foot, 'justify-content'), 'flex-end', 'the footer\'s actions are not at the end');

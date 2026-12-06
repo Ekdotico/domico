@@ -202,6 +202,7 @@ export function Dialog({
           </button>
         ) : null}
       </div>
+      <hr className="ekd-double-rule ekd-dialog-rule" aria-hidden="true" />
       <div className="ekd-dialog-body">{children}</div>
       {footer != null ? <div className="ekd-dialog-footer">{footer}</div> : null}
     </dialog>

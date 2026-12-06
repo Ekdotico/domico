@@ -1067,8 +1067,9 @@ the viewport is. It is the one layout token in `rem`, and on purpose. A label
 and its field are text, and a reader who has raised their font size needs the
 column to widen with the type, or every label wraps sooner for exactly that
 reader. A page of prose does not have this problem, because `--measure` is in
-`ch` and already follows the type. At a 16px root it is 448px, a little under
-the `30rem` a `Dialog` is drawn at, so a form fits a dialog with its padding.
+`ch` and already follows the type. At a 16px root it is 448px. A `Dialog` is
+440px wide with 24px of padding in its body, so a form in one fills the dialog's
+392px column, which is narrower than the cap, and the cap never applies there.
 
 **Three of these are consumer-overridable defaults, and they are the only
 exception to the no-app-declares-a-token rule.** `--sidebar-w`, `--topbar-h`,

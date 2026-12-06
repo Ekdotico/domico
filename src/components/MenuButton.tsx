@@ -101,8 +101,19 @@ export interface MenuButtonItem {
   checked?: boolean;
 }
 
+/**
+ * The button's words, or an icon alone. With words, `label` is what the actions act on and an `icon` stands before
+ * it. With `iconOnly` the `icon` is the button, `label` is a string and names it (`aria-label`) and is its tooltip,
+ * and the chevron is not drawn.
+ */
+type MenuTrigger =
+  | { iconOnly: true; icon: ButtonIcon; label: string }
+  | { iconOnly?: false; icon?: ButtonIcon; label: ReactNode };
+
 export function MenuButton({
   label,
+  icon,
+  iconOnly,
   items,
   variant = 'secondary',
   size,
@@ -114,16 +125,15 @@ export function MenuButton({
   ...button
 }: Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
-  'type' | 'aria-haspopup' | 'aria-expanded' | 'aria-controls' | 'aria-disabled' | 'aria-busy'
-> & {
-  /** The button's words: what the actions act on. */
-  label: ReactNode;
-  items: readonly MenuButtonItem[];
-  variant?: ButtonVariant;
-  size?: ButtonSize;
-  /** The edge of the button the list hangs from. The list's start edge by default. */
-  align?: 'start' | 'end';
-}) {
+  'type' | 'children' | 'aria-haspopup' | 'aria-expanded' | 'aria-controls' | 'aria-disabled' | 'aria-busy'
+> &
+  MenuTrigger & {
+    items: readonly MenuButtonItem[];
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    /** The edge of the button the list hangs from. The list's start edge by default. */
+    align?: 'start' | 'end';
+  }) {
   const ownId = useId();
   const buttonId = id ?? ownId;
   const listId = `${buttonId}-menu`;
@@ -133,8 +143,36 @@ export function MenuButton({
   const enterAt = useRef<'first' | 'last'>('first');
   const [open, setOpen] = useState(false);
 
-  const trigger = () => wrapperRef.current?.querySelector<HTMLButtonElement>(':scope > button');
+  // The button that opens the list: the one that says it does. An icon-only button has a tooltip's wrapper round it,
+  // so it is not the wrapper's child.
+  const trigger = () => wrapperRef.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
   const actions = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]') ?? [])];
+  // What the button has besides its words: the ids, the variant and size, what it discloses, and what a press and
+  // Down and Up do. Written once for the two forms of it.
+  const trigger_ = {
+    ...button,
+    id: buttonId,
+    // The shape of Button's props wants one variant at a time with an edge or none; a menu button never has an edge.
+    variant: variant as 'quiet',
+    size,
+    'aria-haspopup': 'menu' as const,
+    'aria-expanded': open,
+    'aria-controls': listId,
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event);
+      if (event.defaultPrevented) return;
+      if (open) close(false);
+      else show('first');
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      onKeyDown?.(event);
+      if (event.defaultPrevented) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        show(event.key === 'ArrowUp' ? 'last' : 'first');
+      }
+    },
+  };
 
   const show = (at: 'first' | 'last') => {
     enterAt.current = at;
@@ -264,32 +302,17 @@ export function MenuButton({
         if (to instanceof Node && !wrapperRef.current?.contains(to)) setOpen(false);
       }}
     >
-      <Button
-        {...button}
-        id={buttonId}
-        variant={variant}
-        size={size}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={listId}
-        onClick={(event) => {
-          onClick?.(event);
-          if (event.defaultPrevented) return;
-          if (open) close(false);
-          else show('first');
-        }}
-        onKeyDown={(event) => {
-          onKeyDown?.(event);
-          if (event.defaultPrevented) return;
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            show(event.key === 'ArrowUp' ? 'last' : 'first');
-          }
-        }}
-      >
-        {label}
-        <ChevronDownIcon />
-      </Button>
+      {/* An icon alone is `Button`'s own icon-only form: named by `label`, which its tooltip repeats on hover and on
+          keyboard focus (and which closes when the list opens), and drawn with no chevron. With words the button is
+          the words after the icon, if there is one, and the chevron. */}
+      {iconOnly ? (
+        <Button {...trigger_} icon={icon} label={label as string} />
+      ) : (
+        <Button {...trigger_} icon={icon}>
+          {label}
+          <ChevronDownIcon />
+        </Button>
+      )}
       <div
         ref={listRef}
         id={listId}

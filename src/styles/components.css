@@ -2444,12 +2444,28 @@ textarea.ekd-field-input {
    would show a closed dialog.
 
    --bg-raised carries --fg-1 and --fg-2 as text. Not --fg-3, --accent or
-   --danger: see the notes on the button and the fields. */
+   --danger: see the notes on the button and the fields.
+
+   The box is the prototype's, by the owner's decision of 3 December 2026
+   (v4-shared-controls, option a: every app takes the prototype's values for
+   dialogs): 440px wide, where it was 480px, with no padding of its own. The
+   parts carry it: the heading row and the body 24px in from the edge, the title
+   in the sans at 17px under a double rule (the `.ekd-double-rule` of the
+   editor, in --double, which the owner approved in v4-double-rule), the body a
+   grid with a 16px gap, and the footer under its own hairline, edge to edge.
+   The colours stay α's: --bg-raised, a --rule line and --shadow-3. The title is
+   in the sans, at weight 500 and the line height 1.28 that the prototype's 1.3
+   snaps to (v4-type-scale). The window keeps 16px at its sides, and 24px above
+   and below from 760px wide. The prototype's spacing steps are not Domico's by
+   name: its `--sp-5` is 24px, and Domico's is 20px, so every length here is
+   the step that holds the prototype's value, measured and not read off its
+   name (a first version of this block took 20px from the name and was 4px
+   short of every edge). */
 .ekd-dialog {
-  inline-size: calc(30rem * var(--scale));
+  inline-size: calc(440px * var(--scale));
   max-inline-size: calc(100% - 2 * var(--sp-4));
   max-block-size: calc(100% - 2 * var(--sp-4));
-  padding: var(--sp-6);
+  padding: 0;
   overflow: auto;
   /* A scroll that reaches the end of the dialog stops there. */
   overscroll-behavior: contain;
@@ -2492,18 +2508,19 @@ textarea.ekd-field-input {
 @keyframes ekd-dialog-backdrop-in {
   from { opacity: 0; }
 }
-/* The actions, under a hairline and at the end of the row, in the order the
-   application writes them: the way out and then the way forward. The dialog's
-   padding is 24px on every side, so the footer takes it back at the sides and
-   the foot and gives the line the width of the dialog, and keeps the 24px for
-   the buttons themselves. The gap is the prototype's, 12px, and they wrap
-   where the dialog is narrow or the text is large. */
+@media (min-width: 760px) {
+  .ekd-dialog { max-block-size: calc(100% - 2 * var(--sp-6)); }
+}
+/* The actions, under a hairline the width of the dialog and at the end of the
+   row, in the order the application writes them: the way out and then the way
+   forward. The prototype's padding, 16px by 24px, and its gap of 12px; they
+   wrap where the dialog is narrow or the text is large. */
 .ekd-dialog-footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--sp-3);
-  margin: var(--sp-6) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6));
+  margin: 0;
   padding: var(--sp-4) var(--sp-6);
   border-block-start: 1px solid var(--rule);
 }
@@ -2547,20 +2564,37 @@ textarea.ekd-field-input {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--sp-4);
-  margin-block-end: var(--sp-4);
+  padding: var(--sp-6) var(--sp-6) 0;
 }
 .ekd-dialog-title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: var(--fs-xl);
-  font-weight: var(--fw-semi);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
   line-height: var(--lh-snug);
   color: var(--fg-1);
 }
+/* The double rule under the title: 12px below it and 24px in from each side, the
+   prototype's, drawn by the editor's own `.ekd-double-rule` and never again here. */
+.ekd-dialog-rule { margin: var(--sp-3) var(--sp-6) 0; }
+/* The body: a grid with a 16px gap between what it holds, 15px text, and the
+   prototype's 24px of padding on every side. */
+.ekd-dialog-body {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-6);
+  font-size: var(--fs-base);
+  hyphens: manual;
+}
+/* The close button overhangs its row by its own padding, so the row is as tall
+   as the title and the double rule stands where it does without one, and its
+   glyph, not its box, is 24px from the edge. */
 .ekd-dialog-close {
   flex: none;
   display: inline-grid;
   place-items: center;
+  margin-block: calc(-1 * var(--sp-2));
+  margin-inline-end: calc(-1 * var(--sp-2));
   padding: var(--sp-2);
   background: transparent;
   color: var(--fg-2);

@@ -22,6 +22,10 @@ controls, in Domico's colours. Nothing breaks, and nothing here is a new token.
   with the frame and wash of a chosen row and a check. The list opens under the
   button where it fits and above it where it does not, is held inside the window
   and clear of every `data-page-bar` element, and the chosen item takes focus.
+  `iconOnly` with an `icon` and a string `label` makes the trigger an icon
+  alone: named by the label, shown in a tooltip that goes when the list opens,
+  and no chevron; with words the trigger keeps its chevron and takes an `icon`
+  before them. A choice closes the menu, as the prototype's does.
 - `AppearanceMenu` takes `open`, `onOpenChange`, `anchorRef` and `id`: the
   application opens the panel from a control of its own (an item in its account
   menu), and the component draws only the panel, placed under the anchor.
@@ -50,6 +54,23 @@ controls, in Domico's colours. Nothing breaks, and nothing here is a new token.
   between them, where they were 32px and 13px with none; the list has a 10px
   radius and a minimum width of 216px; an icon-only trigger needs `aria-label`,
   as before. The menu's rows are square and the chosen one is framed.
+- **Every dialog changes.** A `Dialog` is 440px wide, where it was 480px, with
+  no padding of its own: its heading row and body are 24px in from the edge,
+  as they were, the padding having moved from the dialog to its parts. The
+  title is in the sans at 17px, where it was in the serif at 24px, and under it
+  stands a double rule in `--double`. The body is a grid with a 16px gap, at
+  15px, so what is in it is spaced by the grid (a wrapper that put a margin
+  between a paragraph and a form now adds to the gap). The close button
+  overhangs its row, so the title stands where it does without one. The
+  colours, the radius and the shadow are as they were. A form in a dialog has a
+  392px column, where it had 432px.
+- A `Button` with a `pendingLabel` has both labels in its markup, one cell on
+  top of the other, and the one not shown is `visibility: hidden`. Its accessible
+  name is the label shown, so `getByRole('button', { name })` and a screen reader
+  read one label. Its `textContent` and a matcher that reads it
+  (`toHaveText`, `getByText`) read **both**: "Sign inSigning in…". An
+  application's test that reads the button's text must read its accessible name,
+  or check the visible label. A button with no `pendingLabel` is as it was.
 - Every site that has an icon on a button sees it at 16px as before, and the
   small button's at 14px.
 - Tooltips: a trigger half out of its container keeps its tip; a container and

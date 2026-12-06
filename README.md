@@ -864,6 +864,19 @@ confirmation, and give the dialog a button of its own that calls `onClose`.
 `initialFocusRef` chooses where focus lands on opening, and `aria-describedby`
 passes through for a sentence that should be read with the dialog's name.
 
+**The box.** A dialog is 440px wide, with no padding of its own: the heading row
+and the body are 24px in from the edge, the title is in the sans at 17px (which
+carries Greek in every site, with or without the serif's Greek companion font),
+and under it stands the editor's double rule, 12px below the title and 24px in
+from each side, in `--double`. The body is a grid with a 16px gap between what
+it holds, at 15px, so a form's fields and a paragraph are spaced without a
+wrapper. The prototype's values, by the owner's decision of 3 December 2026
+(`v4-shared-controls`, a), taken by every site; the colours stay the package's
+(`--bg-raised`, a `--rule` line, `--shadow-3`), and the double rule's ink is
+`--double`, which `v4-double-rule` approved. The close button overhangs its
+row, so the title and the rule stand where they do without one. The window
+keeps 16px at the dialog's sides, and 24px above and below from 760px wide.
+
 **The footer, the origin and the drawer.**
 
 ```tsx
@@ -878,7 +891,8 @@ passes through for a sentence that should be read with the dialog's name.
 ```
 
 `footer` holds the actions, under a hairline that runs the width of the dialog,
-at its end edge, in the order written: the way out first, the way forward last.
+at its end edge, in the order written: the way out first, the way forward last
+(16px by 24px of padding, 12px between them).
 They wrap where the dialog is narrow. A submit button in it names the form with
 `form`. `origin` is the point the dialog comes from, in viewport pixels, such
 as the centre of the row the reader pressed: it fades in over 220ms from a few
@@ -1677,6 +1691,16 @@ An action with `disabled` stays in the list and takes focus, with
 `aria-disabled`, so the list is the same list each time. The button is a
 `Button`, `secondary` unless `variant` says otherwise, `size` passes to it, and
 its other attributes pass through.
+
+**An icon alone.** `iconOnly` with an `icon` and a string `label` is the button's
+own icon-only form: named by the label (`aria-label`), which its tooltip repeats
+on hover and on keyboard focus and which closes when the list opens, a square
+with the icon and no chevron. The account menu of a top bar is one. With words
+the button keeps its chevron, and an `icon` stands before them. Give the
+trigger a `label` string where it is icon-only: a `ReactNode` cannot name it.
+
+A choice closes the menu, as an action does, since the prototype's menu closes on
+every item.
 
 ### The sync status
 

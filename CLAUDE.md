@@ -64,5 +64,7 @@ not, it is a patch.
   it. **A stale `dist` means a stale check.** Run `pnpm build` after changing
   anything under `src/lint/` or `expression/`, or the hook keeps enforcing the
   previous rules.
-- `pnpm check` remains the repository-wide verdict, and CI runs it. The hook
-  reports one file and never the backlog.
+- `pnpm check` remains the repository-wide verdict. CI does not call it:
+  `.github/workflows/ci.yml` runs each of its parts as a named step, so a guard
+  added to the aggregate needs its step there too. The hook reports one file and
+  never the backlog.

@@ -10322,6 +10322,11 @@ await it('Listbox takes the authoring practice\'s keys: arrows, Home, End and Pa
     assert.ok(!(await press('ArrowDown', init)).defaultPrevented);
     assert.ok(!box.open());
   }
+  // Of Alt's chords, Down alone opens a closed box.
+  for (const key of ['Enter', ' ', 'Home', 'End', 'ArrowUp']) {
+    assert.ok(!(await press(key, { altKey: true })).defaultPrevented, `Alt and ${JSON.stringify(key)} was taken from the page`);
+    assert.ok(!box.open(), `Alt and ${JSON.stringify(key)} opened the list`);
+  }
   let released;
   await act(async () => { released = new window.KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }); button.dispatchEvent(released); });
   assert.ok(released.defaultPrevented, 'an engine that presses on the release of Space would open the list again');
@@ -10350,6 +10355,9 @@ await it('Listbox type-ahead moves among the options by what is typed, and choos
     await clock.tick(500);
     await box.press('g');
     assert.equal(box.active(), 'Greek', 'a disabled option was matched, or the word was not begun afresh');
+    // The next one in the list that starts with it is disabled.
+    await box.press('g');
+    assert.equal(box.active(), 'Greek', 'type-ahead moved to a disabled option');
     await box.press('q');
     assert.equal(box.active(), 'Greek', 'a letter that matches nothing moved the highlight');
     assert.deepEqual(box.chosen, []);
@@ -10459,6 +10467,26 @@ await it('Listbox opens under its box or above where there is no room, and is pl
     box = { x: 40, y: 540, width: 200, height: 40 };
     await act(async () => window.dispatchEvent(new window.Event('resize')));
     assert.equal(view.surface.style.top, '144px', 'a closed list is still placed on resize');
+
+    // A list two rows tall. Measuring the surface puts the list back at its head, as lifting its height limit does.
+    box = { x: 40, y: 100, width: 200, height: 40 };
+    Object.defineProperty(view.list, 'scrollTop', { value: 0, writable: true, configurable: true });
+    view.surface.getBoundingClientRect = () => {
+      view.list.scrollTop = 0;
+      return rect({ x: 0, y: 0, width: 220, height: 160 });
+    };
+    view.list.getBoundingClientRect = () => rect({ x: 0, y: 0, width: 220, height: 72 });
+    view.rows().forEach((row, i) => {
+      row.getBoundingClientRect = () => rect({ x: 0, y: i * 36 - view.list.scrollTop, width: 220, height: 36 });
+    });
+    await view.press('ArrowDown');
+    await view.press('End');
+    assert.equal(view.list.scrollTop, 108, 'the highlighted option was left out of sight');
+    await act(async () => window.dispatchEvent(new window.Event('resize')));
+    assert.equal(view.list.scrollTop, 108, 'placing the list again lost the reader\'s place in it');
+    box = { x: 40, y: 540, width: 200, height: 40 };
+    await act(async () => view.list.dispatchEvent(new window.Event('scroll')));
+    assert.equal(view.surface.style.top, '144px', 'the list\'s own scrolling placed it again');
   } finally {
     await view.unmount();
     delete document.documentElement.clientWidth;
@@ -10505,6 +10533,7 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
     const LIST = '.ekd-option-list.ekd-listbox-list';
     const ROW = '.ekd-listbox-list .ekd-option-list-options > .ekd-option';
     has('.ekd-listbox', { display: 'flex', 'min-block-size': '40px', cursor: 'pointer' });
+    has('.ekd-listbox[aria-expanded="true"]', { 'border-color': 'var(--accent)' });
     has('.ekd-listbox[data-variant="compact"]', { 'min-block-size': '28px', 'font-size': 'var(--fs-sm)', border: '1px solid var(--rule-control)' });
     has('.ekd-listbox[data-variant="quiet"]', { 'min-block-size': '24px', 'border-block-end': '1px solid transparent', font: 'inherit' });
     has('.ekd-listbox[data-variant="quiet"]:is(:hover, [aria-expanded="true"]):not(:disabled)', { 'border-block-end-color': 'var(--rule-control)' });

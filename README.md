@@ -301,7 +301,8 @@ const account = useRef<HTMLSpanElement>(null);
 The panel is placed under the element `anchorRef` names, its end edge on that
 element's, inside the window and clear of every `data-page-bar` element, and
 placed again on a resize and a scroll; with no anchor it stands at the top of the
-window at its end. It is the same disclosure: no focus trap and no `aria-modal`,
+window at its end. The end is the end of the line: the left of a right-to-left
+page. It is the same disclosure: no focus trap and no `aria-modal`,
 focus lands on the theme in use, and a press outside it, or focus landing outside
 it, closes it without taking focus from where the reader went. Escape closes it
 and puts focus back where it was when the panel opened (the menu button the item
@@ -313,8 +314,8 @@ focus a button on a click, so this is the way back there.
 The panel also closes when another control inside `anchorRef` turns
 `aria-expanded` to true, as the account button does when it opens its menu: the
 two would lie one over the other, and the menu is what the reader asked for. A
-control whose `aria-controls` names the panel's `id` is the panel's own and
-does not close it.
+control whose `aria-controls` lists the panel's `id`, alone or among others, is
+the panel's own and does not close it.
 
 The anchor counts as inside the panel, and so does the control it was opened
 from where that is a button, a `role="button"` or a `summary`: the application's
@@ -459,9 +460,10 @@ the platform's, and every attribute the native element takes passes through.
 | `PasswordField` | A password field with a button that shows what is typed | `styles/form.css` |
 | `OneTimeCodeField` | One field for a numeric code, six digits unless told otherwise | `styles/form.css` |
 | `TextArea` | A multi-line field, with a count against a maximum | `styles/form.css` |
-| `RadioGroup` | A fieldset of native radios, named by its legend | `styles/form.css` |
+| `RadioGroup` | A fieldset of native radios, named by its legend; `look="segmented"` draws them as one bar | `styles/form.css`, and `styles/tooltip.css` for a segment that is a drawing alone |
 | `Checkbox` | One native checkbox, inside its label | `styles/form.css` |
 | `Select` | The native select, for one choice from a list | `styles/form.css` |
+| `Listbox` | A button showing the chosen value, and a list of the package's own, for a toolbar or a panel | `styles/listbox.css`, with `styles/form.css` for the field and its label |
 | `FormFault` | The statement of a fault, at the head of a form or anywhere else on a page | `styles/form.css` |
 | `Dialog` | A modal dialog, on the native element | `styles/dialog.css` |
 | `Tooltip` | An explanation shown on hover and on focus | `styles/tooltip.css` |
@@ -586,8 +588,14 @@ the lines scroll with the words. `numbered` hangs a number beside every line.
 The numbers are decoration: hidden from a screen reader, and written by the
 stylesheet, so a selection or a copy never takes them. A numbered area does not
 wrap: a long line scrolls sideways, so that each number stays beside its line,
-and the area is as tall as its lines. `mono` sets the mono face, with its
-contextual alternates off, so `5x6` and `!=` are drawn as they were typed.
+and the area is as tall as its lines. Where the browser has `field-sizing`, a
+classic scrollbar under a long line adds its own height and covers no line.
+In a dialog or a `popover` the numbers take the hint's ink, because red is under
+4.5:1 on that ground in one theme; a raised box of an application's own cannot
+be told from the page, so keep a numbered area out of one. `mono` sets the mono
+face, with its contextual alternates off, so `5x6` and `!=` are drawn as they
+were typed. `TextField` takes `mono` too, for an identifier or a line of code;
+`PasswordField` and `OneTimeCodeField` do not.
 Read-only, a ruled or numbered area is drawn as a written page: no box and no
 writing lines, only a dashed rule under the words.
 
@@ -606,8 +614,79 @@ typing, and it needs no script. `labelHidden` keeps the label for a screen
 reader and takes it off the page, and `size="small"` is the size for the header
 of a block; both are for a select whose position already says what it chooses.
 
-Use a `Select` for a long list, or for a short one where there is no room. Use
-a `RadioGroup` for two to five answers a person should see at once.
+Use a `Select` for a long list in a form, or for a short one where there is no
+room. Use a `RadioGroup` for two to five answers a person should see at once.
+Use a `Listbox` where the list has to be the package's: in a toolbar or a panel,
+for a value drawn as a glyph, a glyph beside each option, or a box the height of
+the line it sits in.
+
+### The segmented look
+
+```tsx
+<RadioGroup name="role" legend="Role" look="segmented" defaultValue="editor"
+  options={[{ value: 'editor', label: 'Editor' }, { value: 'viewer', label: 'Viewer' }]} />
+
+<RadioGroup name="align" legend="Alignment" legendHidden look="segmented" size="small"
+  value={align} onChange={setAlign}
+  options={[
+    { value: 'start', label: 'Align start', icon: <StartGlyph />, iconOnly: true },
+    { value: 'end', label: 'Align end', icon: <EndGlyph />, iconOnly: true },
+  ]} />
+```
+
+The same radios drawn as one bar, with a raised face on the chosen one. It is a
+look and not another control: the arrow keys, the one Tab stop, the form value,
+`required`, `hint` and `error` are the group's as before. Two to five short
+choices; a long word wraps.
+
+| Prop | Meaning |
+|---|---|
+| `look` | `'segmented'`. Without it the group is drawn as a list, as before |
+| `size` | Unset, a form's bar: segments 36px. `'medium'` (28px) is for a panel, `'small'` (26px) for a bar over a block. By touch, or under 760px wide, every target is 44px |
+| `fill` | The bar takes the whole line and its segments share it. When it is narrow it gives up padding, then the glyphs that have a word beside them |
+| `legendHidden` | Keeps the legend for a screen reader and takes it off the page |
+| `options[].icon` | A glyph before the word, hidden from a screen reader |
+| `options[].iconOnly` | The glyph alone. The word stays for a screen reader, and a tooltip shows it on hover, on focus, or while a finger is held on it, which chooses nothing |
+
+The face changes place by a fade and does not slide. In forced colours the
+chosen segment is the system's highlight.
+
+### The listbox
+
+```tsx
+<Listbox label="Language" value={language} onChange={setLanguage}
+  options={[{ value: 'el', label: 'Greek' }, { value: 'en', label: 'English' }]} />
+
+<Tooltip content="Line style">
+  <Listbox label="Line style" labelHidden variant="quiet" valueAs="icon"
+    value={line} onChange={setLine}
+    options={[{ value: 'solid', label: 'Solid', icon: <SolidGlyph /> }, …]} />
+</Tooltip>
+```
+
+| Prop | Meaning |
+|---|---|
+| `label` | The name of the box and of its list. Required; `labelHidden` takes it off the page and keeps the name |
+| `options` | `{ value, label, icon?, disabled? }`. `label` is a string: it is what type-ahead matches and what a screen reader hears |
+| `value`, `onChange` | Controlled. `onChange` is called when a different option is chosen |
+| `variant` | `'field'` (default, a form field), `'compact'` (a small box), `'quiet'` (the words alone, in the type of what holds it) |
+| `valueAs` | `'icon'` draws the chosen option as its glyph; its words stay for a screen reader |
+| `hint`, `error` | As on every field |
+
+It is the Authoring Practices' select-only combobox. Focus stays on the button.
+Down, Up, Enter, Space and Alt+Down open it at the chosen option, Home and End
+at the first and last. Open, the arrows, Page Up, Page Down, Home and End move
+without wrapping; Enter, Space and Alt+Up choose; Escape closes the list only,
+so a dialog around it stays; Tab closes without choosing. Typing moves to the
+option that starts with what was typed and chooses nothing.
+
+The list is a manual popover in the top layer: no dialog or scrolling panel
+clips it. It opens under the box, or above where there is no room, clear of
+every `data-page-bar` element, and is placed again on a scroll or a resize. In a
+`Toolbar` it is one of the toolbar's controls: Left and Right pass a closed box.
+
+**It submits nothing with a form**, and has no `required`. In a form that is
+sent as a form, use `Select`.
 
 ### The width of a form
 
@@ -3449,6 +3528,10 @@ word), 0.655em tall on the word's
 baseline, at 20px. `compact` hides the word under 520px and keeps the mark. The
 logo's name is read the same in every form, so where it is a link the
 application wraps it, and the link needs no second name.
+
+On the ink lockup, a `size` that is passed is the wordmark's font size in px at
+a scale of 1: `<Logo variant="ink" size={40} />` on a title page. With none it
+stands at 20px. The tile lockup takes its size from the stylesheet, as before.
 
 ### The opening sequence
 

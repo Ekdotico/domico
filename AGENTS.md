@@ -92,7 +92,8 @@ rise or drop as they come in, which the stylesheet sets for itself, and so are
 which the stylesheet sets and the dialog writes itself when it is given an
 `origin`, and so are `--ekd-area-line`, the line of a ruled or numbered text
 area, and `--ekd-area-rows`, its least height in lines, which the component
-writes. An application never sets one of them. A table's lines are chosen with
+writes, and so is `--ekd-logo-size`, which `Logo` writes from its `size`. An
+application never sets one of them. A table's lines are chosen with
 `data-frame`, `data-line-style` and `data-borders`, which the editor writes. A
 table's states are attributes too, and the editor writes them and the package
 draws them: `data-table-current` on the figure of the table that has the

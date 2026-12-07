@@ -69,10 +69,12 @@ export interface AppearanceMenuProps {
   open?: boolean;
   /**
    * Called when the reader closes the panel: Escape, a press outside it, focus
-   * landing outside it. Set `open` to false in it. Escape puts focus back where
-   * it was when the panel opened; where it was nowhere (the body, as after a
-   * click on a button in WebKit) or that is gone, on `anchorRef`, or on the
-   * first control in it where the element itself takes no focus.
+   * landing outside it, or another control inside `anchorRef` turning
+   * `aria-expanded` to true (an account menu opened over the panel). Set `open`
+   * to false in it. Escape puts focus back where it was when the panel opened;
+   * where it was nowhere (the body, as after a click on a button in WebKit), or
+   * that is gone or no longer takes focus, on `anchorRef`, or on the first
+   * control in it where the element itself takes no focus.
    */
   onOpenChange?: (open: boolean) => void;
   /**
@@ -146,9 +148,11 @@ export function AppearanceMenu({
       trigger.current.focus();
       return;
     }
-    if (cameFrom.current?.isConnected) {
-      cameFrom.current.focus();
-      return;
+    // `focus()` on what can no longer take it (disabled, hidden, in a closed menu) does nothing, silently.
+    const from = cameFrom.current;
+    if (from?.isConnected) {
+      from.focus();
+      if (document.activeElement === from) return;
     }
     const anchor = anchorRef?.current;
     anchor?.focus();
@@ -220,6 +224,22 @@ export function AppearanceMenu({
     };
   }, [open, controlled, place]);
 
+  // Another control of the anchor opens something of its own, an account menu say: two surfaces would lie one over
+  // the other, and the second is the one the reader asked for. Focus stays where that control puts it.
+  useEffect(() => {
+    const anchor = anchorRef?.current;
+    if (!open || !controlled || !anchor) return;
+    const watch = new MutationObserver((changes) => {
+      const another = changes.some(({ target }) => {
+        const control = target as Element;
+        return control.getAttribute('aria-expanded') === 'true' && control.getAttribute('aria-controls') !== panelId;
+      });
+      if (another) setOpen(false);
+    });
+    watch.observe(anchor, { attributes: true, attributeFilter: ['aria-expanded'], subtree: true });
+    return () => watch.disconnect();
+  }, [open, controlled, anchorRef, panelId, setOpen]);
+
   // Focus the CHECKED theme, not the first one. The group is a single tab stop
   // parked on the selected option, so opening onto the first button would both
   // misreport which theme is active and make the next arrow press move from the
@@ -260,16 +280,27 @@ export function AppearanceMenu({
     // that goes to the body (a click on the panel's own label, a window blur)
     // lands nowhere, and is not the reader leaving.
     const onFocusIn = (event: FocusEvent) => {
-      if (!pressedOutside && event.target instanceof Node && !inside(event.target)) setOpen(false);
+      if (pressedOutside) {
+        pressedOutside = false;
+        return;
+      }
+      if (event.target instanceof Node && !inside(event.target)) setOpen(false);
+    };
+    // A press that moved no focus is over at its click. An application that kept the panel open is asked again by
+    // the next way out.
+    const onClick = () => {
+      pressedOutside = false;
     };
 
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('click', onClick, true);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('click', onClick, true);
     };
   }, [open, closeAndReturnFocus, inside]);
 

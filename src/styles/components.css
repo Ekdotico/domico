@@ -1129,6 +1129,31 @@
   color: var(--fg-1);
 }
 
+/* The ink lockup: the epsilon alone as the capital E, in the text's colour and
+   with no tile, as the prototype's top bar sets it. The glyph is cropped to its
+   own box, stands on the baseline at the height of a capital of Crimson Pro
+   (0.655em), and takes that capital's side space (0.018em). The word is the
+   medium weight. 20px: the prototype's 22px falls midway between two steps of
+   the scale, and the smaller is taken. Ink and not gilt: this is the link to the
+   reader's documents, and gilt is not for what can be pressed. */
+.logo--ink { font-size: var(--fs-lg); }
+.logo--ink .logo-mark {
+  width: calc(0.655em * 210.86 / 218.57);
+  height: 0.655em;
+  margin-inline-end: 0.018em;
+  transform: none;
+  overflow: visible;
+}
+.logo--ink .logo-wordmark {
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--tr-normal);
+}
+/* On a phone a bar's tools need the width: the epsilon stands alone. The word
+   was already hidden from a screen reader, which hears the name beside it. */
+@media (max-width: 519px) {
+  .logo--compact .logo-wordmark { display: none; }
+}
+
 /* --- Access gate --------------------------------------------------------- */
 /* The passcode page AccessGate renders. From deree's stylesheet, which the
    documentation site's matched but for three fixes it had not taken:
@@ -2170,6 +2195,119 @@ textarea.ekd-field-input {
   display: block;
   resize: vertical;
 }
+/* The ruled and the numbered text area. One line is the text's 17px on the
+   prose line, 28px, which the writing lines, the least height and the numbers
+   all count in. */
+textarea.ekd-field-input[data-ruled],
+.ekd-field-numbered {
+  --ekd-area-line: calc(var(--fs-md) * var(--lh-prose));
+}
+textarea.ekd-field-input[data-ruled] {
+  min-block-size: calc(var(--ekd-area-rows) * var(--ekd-area-line) + 2 * var(--sp-1) + 2px);
+  font-size: var(--fs-md);
+  line-height: var(--ekd-area-line);
+  /* It grows with what is written, where the engine can; elsewhere it scrolls,
+     and the lines scroll with the words. No grip: a dragged height would cut a
+     line in half. */
+  field-sizing: content;
+  resize: none;
+}
+/* The lines, clipped to the content box so no stray line stands above the first
+   one. */
+textarea.ekd-field-input[data-ruled] {
+  padding-block: var(--sp-1);
+  background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(var(--ekd-area-line) - 1px),
+      var(--rule) calc(var(--ekd-area-line) - 1px) var(--ekd-area-line)
+    ),
+    none;
+  background-position: 0 var(--sp-1);
+  background-attachment: local;
+  background-clip: content-box, border-box;
+}
+/* Read-only, a written page and not a field to fill, as the prototype draws it:
+   no box, a dashed rule under the words, and no writing lines, which the
+   read-only rule's `background` shorthand takes away. */
+textarea.ekd-field-input[data-ruled][readonly]:not(:disabled),
+.ekd-field-numbered > textarea.ekd-field-input[readonly]:not(:disabled) {
+  padding-inline: 0;
+  border-color: transparent;
+  border-block-end: 1px dashed var(--rule-control);
+  border-radius: 0;
+}
+textarea.ekd-field-input[data-mono] {
+  font-family: var(--font-mono);
+  font-size: var(--fs-base);
+  letter-spacing: var(--tr-wide);
+  font-variant-numeric: slashed-zero;
+}
+/* Numbered: the numbers and the area share one box, which carries the area's
+   boundary, ground and focus ring. */
+.ekd-field-numbered {
+  display: grid;
+  grid-template-columns: minmax(calc(36px * var(--scale)), max-content) minmax(0, 1fr);
+  background: var(--bg-inset);
+  border: 1px solid var(--rule-control);
+  border-radius: var(--radius-md);
+}
+.ekd-field-numbered > textarea.ekd-field-input {
+  padding-block: var(--sp-1);
+  padding-inline-start: 0;
+  background-color: transparent;
+  border: 0;
+  line-height: var(--ekd-area-line);
+  resize: none;
+}
+/* The ring is the box's; the area's own is made transparent, which forced
+   colours still ink. */
+.ekd-field-numbered > textarea.ekd-field-input:focus-visible { outline-color: transparent; }
+.ekd-field-numbered:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ekd-field-numbered:has(> [aria-invalid="true"]) { border-color: var(--danger); }
+.ekd-field-numbered:has(> :disabled) { background: var(--bg-surface-2); }
+.ekd-field-numbered:has(> [readonly]:not(:disabled)) {
+  background: transparent;
+  border-color: transparent;
+}
+.ekd-field-numbered:has(> [readonly]:not(:disabled)):focus-within { outline-offset: 2px; }
+/* The numbers: the stylesheet's counter, so they are in no selection and no
+   copy. The figure is the serif, in the rubric's red; the column it stands in is
+   set in the area's own face and size, so the baseline of each number is the
+   baseline of its line. */
+.ekd-field-numbers {
+  counter-reset: ekd-line;
+  display: grid;
+  grid-auto-rows: var(--ekd-area-line);
+  align-content: start;
+  padding-block: var(--sp-1);
+  padding-inline: var(--sp-1) var(--sp-3);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--ekd-area-line);
+  font-variant-numeric: oldstyle-nums tabular-nums;
+  text-align: end;
+  color: var(--burgundy);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ekd-field-numbers > span { counter-increment: ekd-line; }
+.ekd-field-numbers > span::before {
+  content: counter(ekd-line);
+  font-family: var(--font-serif);
+  font-size: var(--fs-base);
+}
+.ekd-field-numbered:has(> [data-mono]) > .ekd-field-numbers {
+  font-family: var(--font-mono);
+  font-size: var(--fs-base);
+}
+/* A dialog's ground is the raised one, where the red is 4.27:1 in parchment
+   dark: there the numbers take the hint's ink. The element and not the
+   dialog's class, which this entry does not draw. */
+dialog .ekd-field-numbers { color: var(--fg-2); }
 /* Select: the native element, so the list, the keyboard and the type-ahead are
    the platform's, on every device. `appearance: none` leaves the closed
    control to the tokens, as it does for the choices; the chevron is the icon
@@ -2270,6 +2408,7 @@ textarea.ekd-field-input {
   /* The tints are flattened to system colours, so the invalid field and the
      pressed toggle each keep a signal that is not colour. */
   .ekd-field-input[aria-invalid="true"],
+  .ekd-field-numbered:has(> [aria-invalid="true"]),
   .ekd-field-toggle[aria-pressed="true"] { border-width: 2px; }
   /* The platform's own select is the one this mode knows how to paint, arrow
      included. */
@@ -2554,9 +2693,10 @@ textarea.ekd-field-input {
    (the prototype's 140ms), on `--ease-crisp`, which is the prototype's curve
    for it: the closed dialog is drawn on in the top layer while `display` and
    `overlay` change discretely, fading to nothing and falling 3px (the drawer
-   slides out the way it came, at full strength), with the backdrop fading. It takes no press (`pointer-events: none`) and is `inert`, which the
-   component sets, so it can be neither reached nor found while it leaves. Only
-   where `overlay` is known: an engine without it would draw the dialog out of
+   slides out the way it came, at full strength), with the backdrop fading. It
+   takes no press (`pointer-events: none`) and is `inert`, which the component
+   sets, so it can be neither reached nor found while it leaves. Only where
+   `overlay` is known: an engine without it would draw the dialog out of
    the top layer for the length of the exit, so it keeps closing at once, as
    Firefox and WebKit do until they ship it. Reduced motion holds nothing. */
 @supports (overlay: auto) {
@@ -2803,6 +2943,17 @@ textarea.ekd-field-input {
 @media (prefers-reduced-motion: reduce) {
   .ekd-tooltip[data-open] > .ekd-tooltip-content { animation: none; }
 }
+/* A finger held on a button shows its tooltip (the component's long press), so
+   the browser's own long press over it starts nothing: no selection, and no
+   callout over a link drawn as a button. These three only, which are the ones
+   the component names: a plain link and a field keep the platform's. */
+@media (pointer: coarse) {
+  .ekd-tooltip > :is(button, [role="button"], .ekd-button) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
 
 /* --- Key hint ------------------------------------------------------------ */
 /* Kbd: a shortcut as a small ruled key, beside a control's name. The prototype's
@@ -2827,8 +2978,8 @@ textarea.ekd-field-input {
 
    The glyphs of the mono face sit a hair low in their em, so the chip's text
    is lifted by the one pixel of bottom padding. A touch screen with no hover
-   has no keys to show, and the chip is not drawn there; the tooltip it stood in
-   is not opened there either. */
+   has no keys to show, and the chip is not drawn there; a long press still
+   opens the tooltip it stood in, for the control's name. */
 .ekd-kbd {
   display: inline-flex;
   align-items: center;
@@ -3512,7 +3663,7 @@ textarea.ekd-field-input {
 
 /* --- Sync status --------------------------------------------------------- */
 /* SyncStatus: whether the document on screen is the document on the server.
-   Three states, and each is a mark and words together. The words are the
+   Four states, and each is a mark and words together. The words are the
    application's and say the state; the mark's shape says it again; the hue is
    the third carrier and never the only one.
 
@@ -3557,6 +3708,18 @@ button.ekd-sync-control:hover {
 .ekd-sync[data-state="syncing"] .ekd-sync-mark {
   animation: ekd-sync-pulse calc(var(--dur-slow) * 3) var(--ease-crisp) infinite alternate;
 }
+/* Waiting: held, and not on its way. The dashed ring stands still in the muted
+   ink, and the words are italic, which is the carrier that is neither the
+   shape nor the hue. */
+.ekd-sync[data-state="waiting"] .ekd-sync-mark { color: var(--fg-3); }
+.ekd-sync[data-state="waiting"] .ekd-sync-label { font-style: italic; }
+/* A button is 44px where it is touched, and on a narrow window. */
+@media (pointer: coarse), (max-width: 759px) {
+  button.ekd-sync-control {
+    min-block-size: calc(44px * var(--scale));
+    min-inline-size: calc(44px * var(--scale));
+  }
+}
 /* The error is the one state a reader must not miss, so its words take the
    primary ink and a weight as well as the mark taking --danger. */
 .ekd-sync[data-state="error"] .ekd-sync-control {
@@ -3598,8 +3761,8 @@ button.ekd-sync-control:hover {
    rule for the slot it names. The letters are set in the sans: the serif has
    no Greek (rule 4).
 
-   The circle is a minimum, not a size. It is at least --sp-6, --sp-7 or
-   --sp-8 across and square (aspect-ratio), and it grows with its letters, so
+   The circle is a minimum, not a size. It is at least --sp-5, --sp-6, --sp-7
+   or --sp-8 across and square (aspect-ratio), and it grows with its letters, so
    a reader who raises the text size gets a larger picture and not letters cut
    off at the edge (WCAG 1.4.4). At the default size the letters are narrower
    than the circle and every picture in a row is the same size.
@@ -3640,6 +3803,17 @@ button.ekd-sync-control:hover {
 }
 .ekd-avatar--sm { --ekd-avatar-size: var(--sp-6); font-size: var(--fs-2xs); }
 .ekd-avatar--lg { --ekd-avatar-size: var(--sp-8); font-size: var(--fs-sm); }
+/* The smallest, for a person beside a line of text: 20px, its letters at 11px
+   on a line of their own height, and no ring of the surface. The ring is made
+   transparent and not taken away: the ground paints under it, and forced
+   colours still ink it, which is the circle's only edge there. */
+.ekd-avatar--xs {
+  --ekd-avatar-size: var(--sp-5);
+  border-color: transparent;
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  letter-spacing: var(--tr-wide);
+}
 .ekd-avatar-slot-1  { --ekd-avatar-solid: var(--collab-1);  --ekd-avatar-ink: var(--collab-1-ink); }
 .ekd-avatar-slot-2  { --ekd-avatar-solid: var(--collab-2);  --ekd-avatar-ink: var(--collab-2-ink); }
 .ekd-avatar-slot-3  { --ekd-avatar-solid: var(--collab-3);  --ekd-avatar-ink: var(--collab-3-ink); }

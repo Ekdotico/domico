@@ -98,6 +98,9 @@
   "QuoteIcon": {
     "drawn": "after mingcute quote-left-line, filled heads"
   },
+  "CircleDashedIcon": {
+    "tabler": "circle-dashed"
+  },
   "CircleCheckIcon": {
     "tabler": "circle-check"
   },

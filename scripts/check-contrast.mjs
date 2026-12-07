@@ -162,6 +162,14 @@ const PAIRS = [
   ['warn', 'warn-soft', 4.5],
   ['danger', 'danger-soft', 4.5],
   ['burgundy', 'burgundy-soft', 4.5],
+  // The line numbers of a numbered text area: on its own ground while it is
+  // edited, and on whatever the form stands on once it is read-only. Not on
+  // --bg-raised: burgundy is 4.27:1 there in parchment dark, so in a dialog the
+  // numbers are --fg-2, which is held above.
+  ['burgundy', 'bg-inset', 4.5],
+  ['burgundy', 'bg-surface', 4.5],
+  ['burgundy', 'bg-surface-2', 4.5],
+  ['burgundy', 'bg-canvas', 4.5],
   // The mark of the synced state, where the indicator sits on a card or is
   // hovered as a button. A graphical object beside its words, so 3:1.
   ['ok', 'bg-surface', 3],

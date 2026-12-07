@@ -183,22 +183,39 @@ const TOKENS = definedTokens(APP);
 // `:not(:has(.ekd-button))` goes whole and not up to its first closing one.
 // A `:not()` inside a `:not()` puts back what it leaves out, so `.x:not(:not(.ekd-button))` selects the class
 // and is read as naming it: what a negation holds counts only when it is negated an even number of times.
+// A quoted value is text, whatever it reads like: `[data-label=":has("]` holds no `:has()` and closes no parenthesis.
+// These two give the index just past the string, and just past the `)` that closes the `(`, which stands at `open`.
+function pastQuote(selector, open) {
+  const end = selector.indexOf(selector[open], open + 1);
+  return end < 0 ? selector.length : end + 1;
+}
+const isQuote = (char) => char === '"' || char === "'";
+function pastParen(selector, open) {
+  let depth = 0;
+  let j = open;
+  do {
+    if (isQuote(selector[j])) {
+      j = pastQuote(selector, j);
+      continue;
+    }
+    if (selector[j] === '(') depth++;
+    else if (selector[j] === ')') depth--;
+    j++;
+  } while (depth > 0 && j < selector.length);
+  return j;
+}
+
 function withoutNot(selector, negated = false) {
   let out = '';
   for (let i = 0; i < selector.length;) {
     if (selector.startsWith(':not(', i)) {
-      let depth = 0;
-      let j = i + 4;
-      do {
-        if (selector[j] === '(') depth++;
-        else if (selector[j] === ')') depth--;
-        j++;
-      } while (depth > 0 && j < selector.length);
+      const j = pastParen(selector, i + 4);
       out += ` ${withoutNot(selector.slice(i + 5, j - 1), !negated)} `;
       i = j;
     } else {
-      if (!negated) out += selector[i];
-      i++;
+      const j = isQuote(selector[i]) ? pastQuote(selector, i) : i + 1;
+      if (!negated) out += selector.slice(i, j);
+      i = j;
     }
   }
   return out;
@@ -211,18 +228,12 @@ function withoutHas(selector) {
   let out = '';
   for (let i = 0; i < selector.length;) {
     if (selector.startsWith(':has(', i)) {
-      let depth = 0;
-      let j = i + 4;
-      do {
-        if (selector[j] === '(') depth++;
-        else if (selector[j] === ')') depth--;
-        j++;
-      } while (depth > 0 && j < selector.length);
       out += ' ';
-      i = j;
+      i = pastParen(selector, i + 4);
     } else {
-      out += selector[i];
-      i++;
+      const j = isQuote(selector[i]) ? pastQuote(selector, i) : i + 1;
+      out += selector.slice(i, j);
+      i = j;
     }
   }
   return out;
@@ -230,10 +241,11 @@ function withoutHas(selector) {
 
 // A class written with CSS escapes names the same class: `.ekd\-button` and `.ekd\2d button` are `.ekd-button`.
 // A backslash and one to six hex digits (and the space that may end them) is a code point, and a backslash and any
-// other character is that character.
+// other character is that character. The space is CSS's own white space: a no-break space is part of the name. An
+// escaped quote is dropped, since no class of the package holds one and bare it would read as the start of a string.
 function unescapeCss(selector) {
-  return selector.replace(/\\(?:([0-9a-fA-F]{1,6})\s?|([\s\S]))/g, (_, hex, char) => {
-    if (char !== undefined) return char;
+  return selector.replace(/\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|([\s\S]))/g, (_, hex, char) => {
+    if (char !== undefined) return isQuote(char) ? '' : char;
     const code = Number.parseInt(hex, 16);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '�';
   });
@@ -241,12 +253,14 @@ function unescapeCss(selector) {
 
 // The package classes a selector names through the `class` attribute, which is a way to select one with another
 // spelling: `[class~="ekd-button"]` and `[class="ekd-button"]` name it, and `[class^="ekd-"]`, `[class*="-button"]`
-// and `[class$="-button"]` select every class the value begins, contains or ends. Case-insensitive flag aside.
+// and `[class$="-button"]` select every class the value begins, contains or ends. With the `i` flag the value matches
+// in any case, so it is read in lower case, which the package's classes are written in.
 function classesByAttribute(selector, packageClasses) {
   const names = [];
-  for (const m of selector.matchAll(/\[\s*class\s*([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))/g)) {
-    const [, op, a, b, c] = m;
-    const value = a ?? b ?? c ?? '';
+  for (const m of selector.matchAll(/\[\s*class\s*([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))(\s*[iI](?=\s*\]))?/g)) {
+    const [, op, a, b, c, insensitive] = m;
+    const raw = a ?? b ?? c ?? '';
+    const value = insensitive ? raw.toLowerCase() : raw;
     if (!value) continue;
     const test = {
       '=': (name) => name === value,

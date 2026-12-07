@@ -82,7 +82,8 @@ export type AvatarStackProps = Omit<
   people: readonly AvatarStackPerson[];
   /** The most people drawn before the rest are counted. 4 unless set. */
   max?: number;
-  size?: AvatarSize;
+  /** `xs` has no ring to tell overlapping pictures apart, and a stack does not take it. */
+  size?: Exclude<AvatarSize, 'xs'>;
   /** The words for the people not drawn, given their number. */
   more: (hidden: number) => string;
 };

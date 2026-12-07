@@ -27,7 +27,8 @@ export const slotZero = <Avatar name="Maria" collaboratorSlot={0} decorative />;
 export const slotText = <Avatar name="Maria" collaboratorSlot="3" decorative />;
 // @ts-expect-error the letters are not children
 export const children = <Avatar name="Maria" collaboratorSlot={1} decorative children="x" />;
-// @ts-expect-error a size is one of three
+export const smallest = <Avatar name="Maria" collaboratorSlot={1} decorative size="xs" />;
+// @ts-expect-error a size is one of four
 export const huge = <Avatar name="Maria" collaboratorSlot={1} decorative size="xl" />;
 // @ts-expect-error the role is the component's
 export const roled = <Avatar name="Maria" collaboratorSlot={1} decorative role="button" />;
@@ -65,6 +66,8 @@ export const slotless: AvatarStackPerson = { id: 'u3', name: 'Nikos', collaborat
 export const flagged: AvatarStackPerson = { id: 'u3', name: 'Nikos', collaboratorSlot: 2, you: true };
 // @ts-expect-error the stack names its own role
 export const roledStack = <AvatarStack label="People" people={[maria]} more={more} role="group" />;
+// @ts-expect-error a stack tells its pictures apart by the ring, which `xs` has not
+export const ringless = <AvatarStack label="People" people={[maria]} more={more} size="xs" />;
 // @ts-expect-error `more` returns words
 export const wordless = <AvatarStack label="People" people={[maria]} more={(hidden: number) => hidden} />;
 

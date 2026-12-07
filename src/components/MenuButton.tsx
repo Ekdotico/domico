@@ -193,12 +193,13 @@ export function MenuButton({
   };
 
   // Where the list goes: the side with room, kept in the window, clear of the bars. Written to the element and not
-  // through React, so a resize places it again without a render.
-  const place = () => {
+  // through React, so a resize or a scroll places it again without a render.
+  const place = (event?: Event) => {
     const list = listRef.current;
     const wrapper = wrapperRef.current;
     const from = trigger();
-    if (!list || !wrapper || !from) return;
+    // The list's own scrolling moves nothing.
+    if (!list || !wrapper || !from || (event?.target instanceof Node && list.contains(event.target))) return;
     const view = list.ownerDocument.defaultView;
     const root = list.ownerDocument.documentElement;
     const scale = Number.parseFloat(view?.getComputedStyle(list).getPropertyValue('--scale') ?? '') || 1;
@@ -265,9 +266,12 @@ export function MenuButton({
     };
     document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('resize', place);
+    // Captured: a container's scroll does not bubble, and it moves the button as the page's does.
+    window.addEventListener('scroll', place, { capture: true, passive: true });
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, { capture: true });
     };
     // `place` reads the latest props through the render it was made in, and the effect runs again when `open` does.
     // eslint-disable-next-line react-hooks/exhaustive-deps

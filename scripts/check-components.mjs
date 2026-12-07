@@ -1115,6 +1115,138 @@ await it('AppearanceMenu is measured without its last height cap, keeps its scro
   }
 });
 
+await it('AppearanceMenu: a press that was ignored stops counting once it is over, focus falls back to the anchor, and a menu opened beside the panel closes it', async () => {
+  const changes = [];
+  const anchor = React.createRef();
+  const api = { ignore: false };
+  function App() {
+    const [open, setOpen] = React.useState(false);
+    api.setOpen = setOpen;
+    return h('div', null,
+      h('button', { id: 'opener4' }, 'Opener'),
+      h('span', { ref: anchor },
+        h('button', { id: 'toggle4', 'aria-controls': 'p4', 'aria-expanded': open }, 'Appearance'),
+        h(MenuButton, { id: 'account4', label: 'Account', items: [{ label: 'Sign out', onSelect() {} }] })),
+      h(AppearanceMenu, { open, onOpenChange: (next) => { changes.push(next); if (!api.ignore) setOpen(next); }, anchorRef: anchor, id: 'p4' }),
+      h('button', { id: 'out4' }, 'Out'),
+      h('button', { id: 'later4' }, 'Later'));
+  }
+  const view = await mount(h(App));
+  try {
+    const $ = (id) => document.getElementById(id);
+    const state = () => view.container.querySelector('.appearance-menu').getAttribute('data-open');
+    const send = (id, type) => act(async () => $(id).dispatchEvent(new window.Event(type, { bubbles: true })));
+    const land = (id) => act(async () => $(id).focus());
+    const openFrom = async (id) => {
+      await act(async () => api.setOpen(false));
+      await land(id);
+      changes.length = 0;
+      await act(async () => api.setOpen(true));
+      assert.equal(state(), 'true');
+    };
+
+    // The application ignores the close: the press and the focus it moves ask once, and a focus the application
+    // moves later, from no key and no press, asks again.
+    api.ignore = true;
+    await openFrom('opener4');
+    await send('out4', 'pointerdown');
+    await land('out4');
+    await send('out4', 'click');
+    assert.deepEqual(changes, [false], 'one press asked twice');
+    await land('later4');
+    assert.deepEqual(changes, [false, false], 'after an ignored press, focus moving outside no longer asks');
+    // The same where the press moved no focus.
+    await openFrom('opener4');
+    await send('out4', 'pointerdown');
+    await send('out4', 'click');
+    await land('later4');
+    assert.deepEqual(changes, [false, false], 'a press that moved no focus left the flag standing');
+    // And where the press ends in no click, as a drag does: the focus it moved was its one.
+    await openFrom('opener4');
+    await send('out4', 'pointerdown');
+    await land('out4');
+    await land('later4');
+    assert.deepEqual(changes, [false, false], 'a press with no click took every later focus for its own');
+    api.ignore = false;
+
+    // The element the panel was opened from can no longer take focus: Escape goes on to the anchor.
+    await openFrom('opener4');
+    $('opener4').disabled = true;
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    same(document.activeElement, $('toggle4'), 'focus was left behind on a control that no longer takes it');
+    $('opener4').disabled = false;
+
+    // The application's own toggle says it is expanded because the panel is: that closes nothing.
+    await openFrom('opener4');
+    await act(async () => $('toggle4').setAttribute('aria-expanded', 'false'));
+    await act(async () => $('toggle4').setAttribute('aria-expanded', 'true'));
+    assert.equal(state(), 'true', 'the panel\'s own toggle closed it');
+    // Another control that says it is closed has opened nothing.
+    await act(async () => $('account4').setAttribute('aria-expanded', 'false'));
+    assert.equal(state(), 'true', 'a control saying it is closed closed the panel');
+    // Another control of the anchor opens something of its own: the panel gives way, and focus is that menu's.
+    await send('account4', 'pointerdown');
+    await act(async () => $('account4').click());
+    assert.equal($('account4').getAttribute('aria-expanded'), 'true', 'the case did not open the menu');
+    assert.equal(state(), 'false', 'the account menu opened over a panel that stayed open');
+    assert.deepEqual(changes, [false]);
+    assert.ok(document.activeElement?.getAttribute('role') === 'menuitem', 'closing the panel took focus from the menu');
+  } finally {
+    await view.unmount();
+  }
+});
+
+await it('MenuButton places its open list again when the page or a container scrolls, and not at the list\'s own scroll', async () => {
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  let triggerTop = 100;
+  let measured = 0;
+  window.Element.prototype.getBoundingClientRect = function fake() {
+    if (this.classList?.contains('ekd-menu-list')) {
+      measured++;
+      return rect(0, 0, 220, 200);
+    }
+    if (this.getAttribute?.('aria-haspopup') === 'menu' || this.classList?.contains('ekd-menu')) return rect(100, triggerTop, 100, 40);
+    return rect(0, 0, 0, 0);
+  };
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 800, configurable: true });
+  const view = await mount(h('div', { id: 'scroller' }, h(MenuButton, { id: 'scrolled', label: 'Account', items: [{ label: 'Sign out', onSelect() {} }] })));
+  try {
+    const button = document.getElementById('scrolled');
+    const list = view.container.querySelector('[role="menu"]');
+    const scroll = (target) => act(async () => target.dispatchEvent(new window.Event('scroll')));
+    await act(async () => button.click());
+    assert.equal(list.dataset.placement, 'below');
+    triggerTop = 700;
+    await scroll(document.getElementById('scroller'));
+    assert.equal(list.dataset.placement, 'above', 'a container\'s scroll left the list under a button now at the foot');
+    triggerTop = 100;
+    await scroll(window);
+    assert.equal(list.dataset.placement, 'below', 'the page\'s scroll left the list where it was');
+    const before = measured;
+    await scroll(list);
+    assert.equal(measured, before, 'the list\'s own scroll placed it again');
+    // Closed, it listens no more.
+    await act(async () => key(document.activeElement, { key: 'Escape' }));
+    await scroll(window);
+    assert.equal(measured, before, 'a closed menu is still being placed');
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+    await view.unmount();
+  }
+});
+
+await it('The appearance panel with no anchor is held to the height of the window', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const file of ['appearance-only.css', 'components.css']) {
+    const { ruleFor, declared } = cssRules(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+    assert.equal(declared(ruleFor('.appearance-menu[data-anchored] .appearance-panel'), 'max-block-size'), 'calc(100dvh - 2 * var(--sp-2))', `${file}: a panel taller than the window cannot be scrolled to its end`);
+  }
+});
+
 await it('AppearanceMenu names the theme group by its visible label', async () => {
   const view = await mount(h('div', null, h(AppearanceMenu), h(ThemeSwitcher)));
   const groups = view.container.querySelectorAll('.theme-switcher[role="radiogroup"]');
@@ -1591,9 +1723,10 @@ await it('ButtonLink', async () => {
   await view.unmount();
 });
 
-await it('the icon set exports its 83 names', () => {
+await it('the icon set exports its 84 names', () => {
   const names = Object.keys(icons).filter((name) => name.endsWith('Icon'));
-  assert.equal(names.length, 83);
+  assert.equal(names.length, 84);
+  assert.ok(names.includes('CircleDashedIcon'), 'the waiting mark is not exported');
   for (const name of [
     'PilcrowIcon', 'Heading1Icon', 'Heading2Icon', 'Heading3Icon', 'ListIcon', 'ListNumbersIcon',
     'PhotoIcon', 'CopyIcon', 'UsersIcon', 'TrashIcon', 'BellIcon', 'SettingsIcon',
@@ -1670,9 +1803,12 @@ await it('A tooltip whose text is its trigger\'s name sets no aria-describedby, 
       h(Tooltip, { id: 'own', content: 'Bold' }, h('button', { id: 'own-b', 'aria-label': 'Bold', 'aria-describedby': 'hint' }, 'B')),
       h('span', { id: 'hint' }, 'The application\'s own hint'),
       h(Tooltip, { id: 'unnamed', content: 'Bold' }, h('button', { id: 'unnamed-b' }, 'B')),
+      h(Tooltip, { id: 'labelled', content: 'Bold' }, h('button', { id: 'labelled-b', 'aria-label': 'Bold', 'aria-labelledby': 'hint' }, 'B')),
     ),
   );
   const $ = (id) => document.getElementById(id);
+  // `aria-labelledby` wins over `aria-label`: the name is the other element's, and "Bold" is then news.
+  assert.equal($('labelled-b').getAttribute('aria-describedby'), 'labelled', 'a trigger named by another element lost its tooltip');
   // The name and the text are one: a label, not a description.
   assert.ok(!$('same-b').hasAttribute('aria-describedby'), 'a tooltip that is only the name is read twice');
   assert.ok(!$('toggle-b').hasAttribute('aria-describedby'), 'a toggle\'s name is read twice by its tooltip');
@@ -5209,7 +5345,10 @@ await it('OptionList announces that it has closed, in the region that outlives i
 });
 
 await it('OptionList says the active option in the same region only when asked to, and gives the count and the option as one text where both are due', async () => {
-  const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  // The case's own clock and not the wall's, as in the case before: the component's timers (150ms and up) are held by
+  // it, so a loaded machine can neither miss one nor outlast the stretch a wait stands for.
+  const clock = fakeClock();
+  const wait = (ms) => clock.tick(ms);
   const calls = [];
   const announceActive = (option, index, count) => {
     calls.push([option.id, index, count]);
@@ -5225,13 +5364,12 @@ await it('OptionList says the active option in the same region only when asked t
   const HEADINGS = ['h1', 'h2', 'h3'];
   const view = await mount(list(HEADINGS, 'h1'));
   const regions = () => view.container.querySelectorAll('[role="status"]');
-  // Every text the one region is given, with when: what a screen reader hears, in order.
+  // Every text the one region is given: what a screen reader hears, in order.
   const said = [];
-  const started = Date.now();
   let last = '';
   const observer = new window.MutationObserver(() => {
     const text = regions()[0]?.textContent ?? '';
-    if (text && text !== last) said.push({ text, at: Date.now() - started });
+    if (text && text !== last) said.push({ text });
     last = text;
   });
   observer.observe(view.container, { childList: true, subtree: true, characterData: true });
@@ -5253,13 +5391,12 @@ await it('OptionList says the active option in the same region only when asked t
 
   // An arrow: the active option, by itself, soon. The count is not said again.
   said.length = 0;
-  let moved = Date.now();
   await view.rerender(list(HEADINGS, 'h2'));
   await wait(60);
   assert.deepEqual(texts(), [], 'the option was said before the key could have been held');
+  // 220ms in all, short of the count's 400: what is said here is the option's own timer.
   await wait(160);
   assert.deepEqual(texts(), ['Heading 2, 2 of 3']);
-  assert.ok(Date.now() - moved < 400, 'the case took longer than the count takes, and proves nothing about which timer ran');
   // A held arrow: one announcement, of where it stopped.
   said.length = 0;
   for (const id of ['h3', 'h2', 'h1', 'h2', 'h3']) {
@@ -5330,6 +5467,7 @@ await it('OptionList says the active option in the same region only when asked t
   await wait(500);
   assert.deepEqual(texts(), ['2 blocks'], 'the active option was announced without being asked for');
   observer.disconnect();
+  clock.restore();
   await view.unmount();
 });
 
@@ -6040,7 +6178,10 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(coarseBody('.ekd-button'), 'min-block-size: calc(44px * var(--scale));', 'a coarse pointer, or a narrow window, does not give the button a 44px target');
   assert.equal(coarseBody(ICON), 'inline-size: calc(44px * var(--scale)); block-size: calc(44px * var(--scale));', 'it does not give the icon-only square 44px');
   assert.equal(coarseBody('.ekd-option'), 'min-block-size: calc(44px * var(--scale));', 'it does not give a row 44px');
-  assert.ok(!everything.some((b) => b.inner && /pointer|max-width: 759px/.test(b.prelude) && b.prelude !== COARSE && b.inner.some((r) => selectors(r.prelude).some((s) => BUTTON.test(s) || ROW.test(s)))), 'another media query sets a size of the button or a row');
+  // The tooltip's long press (slice D8) names a button under a coarse pointer to keep the browser's own long press off
+  // it. A rule that declares only those three properties sets no size; one that declares anything else is still caught.
+  const sizesNothing = (r) => r.body.split(';').map((d) => d.split(':')[0].trim()).filter(Boolean).every((p) => /^(?:-webkit-)?user-select$|^-webkit-touch-callout$/.test(p));
+  assert.ok(!everything.some((b) => b.inner && /pointer|max-width: 759px/.test(b.prelude) && b.prelude !== COARSE && b.inner.some((r) => !sizesNothing(r) && selectors(r.prelude).some((s) => BUTTON.test(s) || ROW.test(s)))), 'another media query sets a size of the button or a row');
   // The edge margins are the inline padding and the border: the quiet button's 12px, and where an icon leads the
   // start edge, the 2px less its padding has there. Only the quiet button has an edge.
   assert.equal(padInline, 'var(--sp-4)');
@@ -6501,11 +6642,17 @@ await it('Each split stylesheet defines every class its component writes, every 
     'components/OptionList.tsx': ['option-list'],
     'components/Toolbar.tsx': ['toolbar'],
     'components/Kbd.tsx': ['kbd'],
+    'components/SyncStatus.tsx': ['sync-status'],
+    'components/Avatar.tsx': ['avatar'],
+    'components/AvatarStack.tsx': ['avatar'],
+    'components/TextArea.tsx': ['form'],
+    'components/Choice.tsx': ['form'],
   };
   for (const [file, sheets] of Object.entries(COMPONENT_SHEETS)) {
     const have = new Set(sheets.flatMap((s) => [...classesIn(sheet(s))]));
     // Classes the markup writes as hooks and a stylesheet never draws are named here, with why.
-    const hooks = new Set(['ekd-tooltip-trigger-text']);
+    // The avatar's letters and a choice's words: spans their parents place, with nothing of their own to draw.
+    const hooks = new Set(['ekd-tooltip-trigger-text', 'ekd-avatar-letters', 'ekd-choice-label']);
     const missing = [...written(file)].filter((c) => !have.has(c) && !hooks.has(c));
     assert.deepEqual(missing, [], `${file} writes classes that ${sheets.join(' + ')}.css does not define`);
   }
@@ -6525,6 +6672,9 @@ await it('Each split stylesheet defines every class its component writes, every 
     : b.inner ? flat(b.inner, `${path}${norm(b.prelude)} / `)
       : [{ path, prelude: norm(b.prelude), body: norm(b.body) }]));
   const key = (r) => `${r.path}${r.prelude} { ${r.body} }`;
+  // Each missing rule with the at-rule it stands in, so a lost reduced-motion block or forced-colours line is named in
+  // the failure and nobody has to compare two sheets to find it.
+  const lost = (missing) => missing.map((m) => `\n    ${m}`).join('');
   const rulesOf = (name) => flat(cssRules(sheet(name)).everything);
   const whole = rulesOf('components');
   const onlyOf = (rule, classes) => {
@@ -6536,7 +6686,7 @@ await it('Each split stylesheet defines every class its component writes, every 
     const present = new Set(sheets.flatMap((name) => rulesOf(name).map(key)));
     const mine = written(file);
     const missing = whole.filter((r) => onlyOf(r, mine) && !present.has(key(r))).map(key);
-    assert.deepEqual(missing, [], `${sheets.join(' + ')}.css lacks rules for the classes ${file} writes`);
+    assert.deepEqual(missing, [], `${sheets.join(' + ')}.css lacks rules for the classes ${file} writes:${lost(missing)}`);
   }
   // And every entry has, of the forced-colours, reduced-motion and `@supports` rules, those for the classes it draws
   // outside any at-rule.
@@ -6551,7 +6701,7 @@ await it('Each split stylesheet defines every class its component writes, every 
       if (name === 'editor' && [...classesIn(r.prelude)].every((c) => /^ekd-editable-title-/.test(c))) return false;
       return onlyOf(r, drawn) && !present.has(key(r));
     }).map(key);
-    assert.deepEqual(missing, [], `${name}.css draws these classes and lacks their rules`);
+    assert.deepEqual(missing, [], `${name}.css draws these classes and lacks their rules:${lost(missing)}`);
   }
 });
 
@@ -8826,7 +8976,7 @@ await it('check:discipline refuses an application that overrides a class the pac
     const sheet = (name, css) => writeFileSync(join(app, 'app', name), css);
 
     // check:discipline
-    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.z:not(:not(.a)) { color: var(--fg-1); }\n.row:has(.ekd-button) { color: var(--fg-1); }\n.row:has(> .ekd-button, [class~="ekd-button"]) .cell { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n');
+    sheet('clean.module.css', '.page { margin: var(--sp-4); }\n.page :not(.ekd-button) { color: var(--fg-1); }\n.x:not(:has(.ekd-button)) { color: var(--fg-1); }\n.y:not(:is(.a, :has(.ekd-button, .b)), .c) { color: var(--fg-1); }\n.z:not(:not(.a)) { color: var(--fg-1); }\n.row:has(.ekd-button) { color: var(--fg-1); }\n.row:has(> .ekd-button, [class~="ekd-button"]) .cell { color: var(--fg-1); }\n.ekd-flash { animation: none; }\n.page { --ekd-sheet-margin: 240px; --ekd-image-width: 50%; }\n.row:has([data-label=")"] .ekd-button) { color: var(--fg-1); }\n.x .ekd\\2d button { color: var(--fg-1); }\n.x [class~="EKD-BUTTON"] { color: var(--fg-1); }\n');
     let result = run('check-discipline.mjs');
     assert.equal(result.status, 0, `an application that overrides nothing fails: ${result.stdout}`);
     assert.match(result.stdout, /ok\s+overrides/);
@@ -8853,6 +9003,10 @@ await it('check:discipline refuses an application that overrides a class the pac
       ['.x .ekd\\2d button { margin: 0; }\n', 'selects .ekd-button with a hexadecimal escape'],
       ['.x:has(.a) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a :has()'],
       ['.x:has(.ekd-button):not(.a) .ekd-table-caption { margin: 0; }\n', 'declares on a class the package draws after a :has() that names another'],
+      ['.row[data-label=":has("] .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a quoted value that reads like :has('],
+      ['.row[data-label=":not("] .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a quoted value that reads like :not('],
+      ['.row:has([data-label="("]) .ekd-button { margin: 0; }\n', 'declares on .ekd-button after a :has() with a quoted parenthesis in it'],
+      ['.x [class~="EKD-BUTTON" i] { margin: 0; }\n', 'selects .ekd-button by a value in another case, with the flag that allows it'],
     ]) {
       sheet('breach.module.css', css);
       result = run('check-discipline.mjs');
@@ -8993,6 +9147,757 @@ await it('the serif stack names Crimson Pro, then Gentium Book Plus, by family n
   assert.equal(fontLicences[fontFamilies.greekSerif], 'OFL-1.1');
   const notices = readFileSync(new URL('../THIRD-PARTY-NOTICES.md', import.meta.url), 'utf8');
   assert.ok(notices.includes(fontFamilies.greekSerif), 'THIRD-PARTY-NOTICES.md does not name the companion');
+});
+
+// --- The long press on touch (slice D8) --------------------------------------
+// A finger has no hover, so a button with a tooltip had no way to say its name (owner, 7 December 2026,
+// `v4d6-touch-name`: "A long press on the button shows its name").
+/** A finger, and what a browser sends after it, for the long press's cases. */
+function fingers() {
+  const send = async (target, event) => {
+    await act(async () => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  };
+  return {
+    pointer: (target, type, init = {}) =>
+      send(target, new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10, ...init })),
+    click: (target) => send(target, new window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })),
+    menu: (target) => send(target, new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  };
+}
+
+await it('A long press on a button with a tooltip shows its name, and lifting the finger does not press the button', async () => {
+  const clock = fakeClock();
+  let pressed = 0;
+  const view = await mount(
+    h('div', null,
+      h(Button, { icon: TrashIcon, label: 'Delete', onClick: () => pressed++ }),
+      h(Tooltip, { content: 'Why it is not recorded' }, 'Not recorded'),
+      h(Tooltip, { content: 'Opens in the list' }, h('a', { href: '#x' }, 'A link')),
+      h(Tooltip, { content: 'A field of its own' }, h('input', { 'aria-label': 'Title' })),
+      h(Tooltip, { content: 'A button by its role' }, h('span', { role: 'button', tabIndex: 0, 'aria-label': 'Pin' }, h('svg'))),
+      h(Tooltip, { content: 'A link drawn as a button' }, h('a', { className: 'ekd-button', href: '#y', 'aria-label': 'Open' }, h('svg'))),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+    ),
+  );
+  try {
+    const [wrapper, texted, linked, fielded, roled, drawn] = view.container.querySelectorAll('.ekd-tooltip');
+    const button = wrapper.querySelector('button');
+    const elsewhere = document.getElementById('elsewhere');
+    const isOpen = (w = wrapper) => w.hasAttribute('data-open');
+    const { pointer, click, menu } = fingers();
+    const away = async () => {
+      await pointer(elsewhere, 'pointerdown');
+      await pointer(elsewhere, 'pointerup');
+      await clock.tick(1000);
+    };
+
+    // A short tap is the press it always was.
+    await pointer(button, 'pointerdown');
+    await clock.tick(200);
+    await pointer(button, 'pointerup');
+    await click(button);
+    assert.equal(pressed, 1, 'a tap no longer presses the button');
+    await clock.tick(1000);
+    assert.ok(!isOpen(), 'a tap showed the tooltip');
+
+    // Held: nothing before 500ms, the name at 500, no menu, and the lift presses nothing.
+    await pointer(button, 'pointerdown');
+    await clock.tick(499);
+    assert.ok(!isOpen(), 'the tooltip opened before the press was long');
+    await clock.tick(1);
+    assert.ok(isOpen(), 'a long press did not show the tooltip');
+    assert.ok((await menu(button)).defaultPrevented, 'the context menu opened over a long press');
+    await pointer(button, 'pointerup');
+    // The browser's click follows the lift by a moment, not always in the same task.
+    await clock.tick(300);
+    const lifted = await click(button);
+    assert.equal(pressed, 1, 'lifting the finger after a long press pressed the button');
+    assert.ok(lifted.defaultPrevented, 'the click of a long press kept its default action');
+    await clock.tick(5000);
+    assert.ok(isOpen(), 'the name did not stay once the finger had lifted');
+    // The next touch elsewhere closes it.
+    await away();
+    assert.ok(!isOpen(), 'a touch elsewhere left the tooltip up');
+
+    // A second tap on the same button presses it and puts the name away.
+    await pointer(button, 'pointerdown');
+    await clock.tick(500);
+    await pointer(button, 'pointerup');
+    await click(button);
+    await pointer(button, 'pointerdown');
+    assert.ok(!isOpen(), 'a new press on the button left the name up');
+    await pointer(button, 'pointerup');
+    await click(button);
+    assert.equal(pressed, 2, 'the tap after a long press was swallowed');
+    await clock.tick(1000);
+
+    // A finger that moves is scrolling or has thought again. A tremor is neither.
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointermove', { clientX: 10, clientY: 40 });
+    await clock.tick(1000);
+    assert.ok(!isOpen(), 'a finger that moved 30px still opened the tooltip');
+    await pointer(button, 'pointerup', { clientY: 40 });
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointermove', { clientX: 14, clientY: 13 });
+    await clock.tick(500);
+    assert.ok(isOpen(), 'a tremor of 5px cancelled the long press');
+    await pointer(button, 'pointerup');
+    await away();
+    // Taken by the browser for a scroll, or lifted early: nothing opens.
+    await pointer(button, 'pointerdown');
+    await clock.tick(200);
+    await pointer(button, 'pointercancel');
+    await clock.tick(1000);
+    assert.ok(!isOpen(), 'a cancelled press opened the tooltip');
+    await pointer(button, 'pointerdown');
+    await clock.tick(200);
+    await pointer(button, 'pointerup');
+    await clock.tick(1000);
+    assert.ok(!isOpen(), 'a press lifted early opened the tooltip');
+
+    // A system whose own long press is shorter asks for its menu first: that is the long press.
+    await pointer(button, 'pointerdown');
+    await clock.tick(400);
+    assert.ok((await menu(button)).defaultPrevented, 'an early context menu was let through');
+    assert.ok(isOpen(), 'an early context menu did not show the name');
+    await pointer(button, 'pointerup');
+    await click(button);
+    assert.equal(pressed, 2, 'lifting after an early context menu pressed the button');
+    await away();
+
+    // An engine that sends no click after a long press must not eat a later one: a screen reader's activation
+    // arrives as a click alone, and a key as a key and a click.
+    await pointer(button, 'pointerdown');
+    await clock.tick(500);
+    await pointer(button, 'pointerup');
+    await clock.tick(1000);
+    await click(button);
+    assert.equal(pressed, 3, 'a click long after the long press was swallowed');
+    await away();
+    await pointer(button, 'pointerdown');
+    await clock.tick(500);
+    await pointer(button, 'pointerup');
+    await act(async () => {
+      key(button, { key: 'Enter' });
+    });
+    await click(button);
+    assert.equal(pressed, 4, 'a key press after a long press was swallowed');
+    assert.ok(!(await menu(button)).defaultPrevented, 'the context-menu key is blocked after the finger has gone');
+    await away();
+
+    // A mouse and a pen hold nothing: they press and right-click as before.
+    for (const pointerType of ['mouse', 'pen']) {
+      await pointer(button, 'pointerdown', { pointerType });
+      await clock.tick(2000);
+      assert.ok(!isOpen(), `a held ${pointerType} press opened the tooltip`);
+      assert.ok(!(await menu(button)).defaultPrevented, `the context menu of a ${pointerType} is blocked`);
+      await pointer(button, 'pointerup', { pointerType });
+    }
+    await click(button);
+    assert.equal(pressed, 5);
+
+    // A long press whose click never came, and a tap at once after it: the tap is its own press.
+    await away();
+    await pointer(button, 'pointerdown');
+    await clock.tick(500);
+    await pointer(button, 'pointerup');
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointerup');
+    await click(button);
+    assert.equal(pressed, 6, 'a tap right after a long press was taken for its lift');
+    await away();
+
+    // Only the one click is the lift's: the next, with no pointer of its own, is a screen reader's.
+    await pointer(button, 'pointerdown');
+    await clock.tick(500);
+    await pointer(button, 'pointerup');
+    await click(button);
+    await click(button);
+    assert.equal(pressed, 7, 'a second activation after the lift was swallowed too');
+    await away();
+
+    // What is a button by its role, or drawn as one, is held as a button is.
+    for (const [other, selector] of [[roled, '[role="button"]'], [drawn, 'a.ekd-button']]) {
+      const target = other.querySelector(selector);
+      await pointer(target, 'pointerdown');
+      await clock.tick(500);
+      assert.ok(isOpen(other), `a long press on ${selector} showed nothing`);
+      await pointer(target, 'pointerup');
+      assert.ok((await click(target)).defaultPrevented, `lifting from ${selector} activated it`);
+      await away();
+    }
+
+    // The package's own text trigger has its words on it: the long press is the platform's, and the press pins as it did.
+    const words = texted.querySelector('.ekd-tooltip-trigger');
+    await pointer(words, 'pointerdown');
+    await clock.tick(1000);
+    assert.ok(!isOpen(texted), 'a long press on words took the platform\'s own');
+    assert.ok(!(await menu(words)).defaultPrevented, 'the context menu of a worded trigger is blocked');
+    await pointer(words, 'pointerup');
+    assert.ok(!(await click(words)).defaultPrevented);
+    assert.ok(isOpen(texted), 'a press no longer pins the text trigger\'s tooltip');
+    await away();
+
+    // A link keeps the platform's long press (open in a new tab), and a field its own (paste).
+    for (const [other, selector] of [[linked, 'a'], [fielded, 'input']]) {
+      const target = other.querySelector(selector);
+      await pointer(target, 'pointerdown');
+      await clock.tick(1000);
+      assert.ok(!isOpen(other), `a long press on a plain ${selector} took the platform's own`);
+      assert.ok(!(await menu(target)).defaultPrevented, `the context menu of a plain ${selector} is blocked`);
+      await pointer(target, 'pointerup');
+    }
+  } finally {
+    clock.restore();
+    await view.unmount();
+  }
+});
+
+await it('A button under a tooltip opens no selection and no callout on a touch screen, in every sheet that has the tooltip', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const file of ['tooltip.css', 'components.css']) {
+    const { media, selectors, declared } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    const rule = media
+      .filter((b) => b.prelude === '@media (pointer: coarse)')
+      .flatMap((b) => b.inner)
+      .find((r) => selectors(r.prelude).includes('.ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button)'));
+    assert.ok(rule, `${file} does not hold a button's long press for its tooltip`);
+    for (const property of ['user-select', '-webkit-user-select', '-webkit-touch-callout']) {
+      assert.equal(declared(rule, property), 'none', `${file}: ${property} is not none`);
+    }
+    // A control with words keeps its selection and the platform's callout.
+    const every = media
+      .flatMap((b) => b.inner)
+      .some((r) => selectors(r.prelude).includes('.ekd-tooltip > :is(button, [role="button"], .ekd-button)'));
+    assert.ok(!every, `${file}: a worded control under a tooltip loses its selection`);
+  }
+});
+
+await it('After a long press has shown a name, the next press on that control presses, however long it is held', async () => {
+  const clock = fakeClock();
+  let pressed = 0;
+  const followed = [];
+  const view = await mount(
+    h('div', null,
+      h(Button, { icon: TrashIcon, label: 'Delete', onClick: () => pressed++ }),
+      h(ButtonLink, { icon: TrashIcon, label: 'Settings', href: '#settings', onClick: (event) => followed.push(event.defaultPrevented) }),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+    ),
+  );
+  try {
+    const { pointer, click, menu } = fingers();
+    const [wrapper, linking] = view.container.querySelectorAll('.ekd-tooltip');
+    const button = wrapper.querySelector('button');
+    const isOpen = (w = wrapper) => w.hasAttribute('data-open');
+    // The first long press, as an engine sends it: no click after the lift.
+    const showName = async (target = button, w = wrapper) => {
+      await pointer(target, 'pointerdown');
+      await clock.tick(500);
+      assert.ok(isOpen(w), 'a long press did not show the name');
+      await pointer(target, 'pointerup');
+      await clock.tick(1000);
+    };
+
+    // Past its own delay a browser asks for the menu and sends no click at all: the component presses.
+    await showName();
+    assert.equal(pressed, 0);
+    await pointer(button, 'pointerdown');
+    assert.ok(!isOpen(), 'a second press left the name up');
+    await clock.tick(500);
+    assert.ok(!isOpen(), 'a second press showed the name again instead of pressing');
+    assert.ok((await menu(button)).defaultPrevented, 'the context menu opened on the second press');
+    await clock.tick(200);
+    await pointer(button, 'pointerup');
+    await clock.tick(399);
+    assert.equal(pressed, 0, 'the component pressed before the browser could');
+    await clock.tick(1);
+    assert.equal(pressed, 1, 'a second press of 700ms did not press');
+
+    // A browser that sends neither a menu nor a click for a held finger.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointerup');
+    await clock.tick(400);
+    assert.equal(pressed, 2, 'a slow second press with no menu did not press');
+
+    // A system whose delay is shorter than 500ms takes a 450ms press for a long one.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(400);
+    await menu(button);
+    await clock.tick(50);
+    await pointer(button, 'pointerup');
+    await clock.tick(400);
+    assert.equal(pressed, 3, 'a second press the system took for a long one did not press');
+
+    // A browser that does send the click: once, not twice.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointerup');
+    await clock.tick(100);
+    assert.ok(!(await click(button)).defaultPrevented, 'the click of a slow second press was swallowed');
+    await clock.tick(1000);
+    assert.equal(pressed, 4, 'a slow second press pressed twice');
+
+    // The component presses only for a press the browser took away: not a tap, a scroll or a thought again.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(100);
+    await pointer(button, 'pointerup');
+    await clock.tick(1000);
+    assert.equal(pressed, 4, 'a tap with no click was pressed by the component');
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointercancel');
+    await clock.tick(1000);
+    assert.equal(pressed, 4, 'a press the browser took for a scroll was pressed');
+    await showName();
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointermove', { clientY: 40 });
+    await clock.tick(700);
+    await pointer(button, 'pointerup', { clientY: 40 });
+    await clock.tick(1000);
+    assert.equal(pressed, 4, 'a finger that moved away was pressed');
+
+    // A new touch before the component's own press takes its place: one press, not two.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointerup');
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointerup');
+    await click(button);
+    await clock.tick(1000);
+    assert.equal(pressed, 5, 'a touch right after a slow press was pressed twice');
+    // The same where the new touch leaves no click of its own: it scrolls.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointerup');
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointermove', { clientY: 40 });
+    await pointer(button, 'pointercancel');
+    await clock.tick(1000);
+    assert.equal(pressed, 5, 'a press still owed was made after a new touch had begun');
+
+    // With the name put away again, a held finger shows it again.
+    await pointer(button, 'pointerdown');
+    await clock.tick(500);
+    assert.ok(isOpen(), 'the next long press showed no name');
+    await pointer(button, 'pointerup');
+    await click(button);
+    assert.equal(pressed, 5);
+
+    // A link drawn as a button is followed.
+    const link = linking.querySelector('a');
+    await showName(link, linking);
+    await pointer(link, 'pointerdown');
+    await clock.tick(700);
+    await menu(link);
+    await pointer(link, 'pointerup');
+    await clock.tick(400);
+    assert.deepEqual(followed, [false], 'a slow second press did not follow the link');
+    // jsdom follows a fragment a task later; a timer this short is the real one.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    assert.equal(window.location.hash, '#settings');
+  } finally {
+    window.history.replaceState(null, '', window.location.pathname);
+    clock.restore();
+    await view.unmount();
+  }
+});
+
+await it('The component presses nothing that is no longer there to press', async () => {
+  const clock = fakeClock();
+  const view = await mount(h('div', null, h('div', { id: 'home' }, h(Button, { icon: TrashIcon, label: 'Delete' }))));
+  try {
+    const { pointer } = fingers();
+    const button = view.container.querySelector('.ekd-tooltip button');
+    const home = button.parentElement;
+    let pressed = 0;
+    // The component's own press, counted at the method: jsdom itself ignores one on a disabled button, and the page
+    // hears one on a button that has left it.
+    button.click = () => pressed++;
+    // jsdom has no checkVisibility. This one answers as a browser does for the two ways a page hides a control, and
+    // looks at visibility only where it is asked to.
+    button.checkVisibility = (options) => {
+      const style = window.getComputedStyle(button);
+      if (style.display === 'none') return false;
+      return !((options?.visibilityProperty || options?.checkVisibilityCSS) && style.visibility === 'hidden');
+    };
+    // A long press shows the name, then a slow second press is lifted, and the page changes before the component acts.
+    const slowPress = async (change, undo) => {
+      await pointer(button, 'pointerdown');
+      await clock.tick(500);
+      await pointer(button, 'pointerup');
+      await clock.tick(1000);
+      await pointer(button, 'pointerdown');
+      await clock.tick(700);
+      await pointer(button, 'pointerup');
+      change();
+      await clock.tick(400);
+      undo();
+    };
+
+    await slowPress(() => {}, () => {});
+    assert.equal(pressed, 1, 'a control that is still there was not pressed');
+    await slowPress(() => (button.disabled = true), () => (button.disabled = false));
+    assert.equal(pressed, 1, 'a control disabled after the lift was pressed');
+    await slowPress(() => (button.style.display = 'none'), () => (button.style.display = ''));
+    assert.equal(pressed, 1, 'a control no longer displayed was pressed');
+    await slowPress(() => (button.style.visibility = 'hidden'), () => (button.style.visibility = ''));
+    assert.equal(pressed, 1, 'a control made invisible was pressed');
+    await slowPress(() => button.remove(), () => home.prepend(button));
+    assert.equal(pressed, 1, 'a control taken out of the page was pressed');
+  } finally {
+    clock.restore();
+    await view.unmount();
+  }
+});
+
+await it('The long press is for a control whose name is not written on it', async () => {
+  const clock = fakeClock();
+  const tip = (content, control) => h(Tooltip, { content }, control);
+  const own = (name, ...children) => h('button', { type: 'button', 'aria-label': name }, ...children);
+  const wordless = {
+    'an icon-only Button': h(Button, { icon: TrashIcon, label: 'Delete' }),
+    'a toggle with an icon, in the application\'s own tooltip': tip('Bold', h(ToggleButton, { label: 'Bold', pressed: false }, h('svg'))),
+    'a plain button with a label and an icon': tip('Insert', own('Insert', h(TrashIcon))),
+    'a letter standing for a command': tip('Bold', own('Bold', 'B')),
+    'words for a screen reader alone': tip('Search', h('button', null, h('svg'), h('span', { className: 'sr-only' }, 'Search'))),
+    'words not drawn': tip('Documents', h('button', null, h('svg'), h('span', { style: { display: 'none' } }, 'Documents'))),
+    'words made invisible': tip('Documents', h('button', null, h('svg'), h('span', { style: { visibility: 'hidden' } }, 'Documents'))),
+    'words clipped to a pixel': tip('Documents', h('button', null, h('span', { style: { position: 'absolute', width: '1px' } }, 'Documents'))),
+    'a picture of initials': tip('Account', own('Account', h('span', { role: 'img', 'aria-label': 'Eleni Markou' }, 'EM'))),
+    'decoration in letters': tip('Account', own('Account', h('span', { 'aria-hidden': true }, 'EM'))),
+    'a drawing that titles itself': tip('Help', own('Help', h('svg', null, h('title', null, 'Help')))),
+    'letters inside a drawing': tip('Text size', own('Text size', h('svg', null, h('text', null, 'Aa')))),
+    'an icon with a count': tip('Notifications', own('Notifications', h('svg'), h('span', null, '12'))),
+  };
+  const worded = {
+    'a button with words': tip('Opens the past versions', h(Button, { variant: 'quiet' }, 'History')),
+    'an icon with words': tip('Starts again', h(Button, { icon: TrashIcon }, 'Reset')),
+    'Greek words': tip('Νέο έγγραφο', h('button', null, 'Νέο')),
+    'words beside a fuller name': tip('Delete document', own('Delete document', h('span', null, 'Delete'))),
+    'words in a row not yet shown': h('div', { style: { visibility: 'hidden' } }, tip('Sort by date', h('button', null, h('span', null, 'Sort')))),
+  };
+  const view = await mount(
+    h('div', null,
+      ...Object.entries({ ...wordless, ...worded }).map(([what, element]) => h('div', { key: what, 'data-what': what }, element)),
+      tip('Documents', h('button', { id: 'narrowing' }, h('svg'), h('span', { id: 'narrowed' }, 'Documents'))),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+    ),
+  );
+  try {
+    const { pointer, click, menu } = fingers();
+    const elsewhere = document.getElementById('elsewhere');
+    const away = async () => {
+      await pointer(elsewhere, 'pointerdown');
+      await pointer(elsewhere, 'pointerup');
+      await clock.tick(1000);
+    };
+    const hold = async (what) => {
+      const wrapper = view.container.querySelector(`[data-what="${what.replace(/"/g, '\\"')}"] .ekd-tooltip`);
+      const control = wrapper.querySelector('button, a');
+      const marked = wrapper.hasAttribute('data-wordless');
+      await pointer(control, 'pointerdown');
+      await clock.tick(500);
+      const shown = wrapper.hasAttribute('data-open');
+      const held = (await menu(control)).defaultPrevented;
+      await pointer(control, 'pointerup');
+      const swallowed = (await click(control)).defaultPrevented;
+      await away();
+      return { marked, shown, held, swallowed };
+    };
+    for (const what of Object.keys(wordless)) {
+      assert.deepEqual(await hold(what), { marked: true, shown: true, held: true, swallowed: true }, `${what} is not held`);
+    }
+    for (const what of Object.keys(worded)) {
+      assert.deepEqual(await hold(what), { marked: false, shown: false, held: false, swallowed: false }, `${what} lost the platform's long press`);
+    }
+
+    // Words the page stops drawing with no render, as a narrower window does: read again at the touch.
+    const narrowing = document.getElementById('narrowing');
+    const wrapper = narrowing.closest('.ekd-tooltip');
+    assert.ok(!wrapper.hasAttribute('data-wordless'));
+    document.getElementById('narrowed').style.display = 'none';
+    await pointer(narrowing, 'pointerdown');
+    assert.ok(wrapper.hasAttribute('data-wordless'), 'the stylesheet was not told at the touch');
+    await clock.tick(500);
+    assert.ok(wrapper.hasAttribute('data-open'), 'a button whose words went was not read again');
+    await pointer(narrowing, 'pointerup');
+    await away();
+  } finally {
+    clock.restore();
+    await view.unmount();
+  }
+});
+
+// --- The small props (slice D8) ----------------------------------------------
+await it('Avatar xs is the 20px picture with its letters and no ring of the surface', async () => {
+  const { readFileSync } = await import('node:fs');
+  const view = await mount(h(Avatar, { name: 'Maria Papadopoulou', collaboratorSlot: 2, size: 'xs', decorative: true }));
+  assert.equal(view.container.firstElementChild.className, 'ekd-avatar ekd-avatar--xs ekd-avatar-slot-2');
+  assert.equal(view.container.textContent, 'MP');
+  await view.unmount();
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const file of ['avatar.css', 'components.css']) {
+    const { ruleFor, declared, at } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    const rule = ruleFor('.ekd-avatar--xs');
+    assert.equal(declared(rule, '--ekd-avatar-size'), 'var(--sp-5)', `${file}: the xs picture is not 20px`);
+    assert.equal(declared(rule, 'border-color'), 'transparent', `${file}: the xs picture keeps the ring`);
+    assert.equal(declared(rule, 'border-width'), undefined, `${file}: with no border, forced colours would draw no edge`);
+    assert.equal(declared(rule, 'font-size'), 'var(--fs-2xs)');
+    assert.equal(declared(rule, 'line-height'), '1');
+    assert.equal(declared(rule, 'letter-spacing'), 'var(--tr-wide)');
+    assert.ok(at('.ekd-avatar--xs') > at('.ekd-avatar'), `${file}: the size is declared before the rule it changes`);
+  }
+});
+
+await it('Logo draws the tile by default, the glyph in the ink when asked, and says the name once either way', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { Logo } = await import('../dist/src/components/index.js');
+  const parse = (props) => {
+    const box = document.createElement('div');
+    box.innerHTML = renderToStaticMarkup(h(Logo, props));
+    return box.firstElementChild;
+  };
+  const said = (root) => [...root.childNodes].filter((n) => n.getAttribute('aria-hidden') !== 'true').map((n) => n.textContent).join('');
+
+  const tile = parse({});
+  assert.equal(tile.className, 'logo', 'the default lockup changed its classes');
+  assert.ok(tile.querySelector('svg.logo-mark--tile rect'), 'the default lockup lost its tile');
+
+  const ink = parse({ variant: 'ink' });
+  const mark = ink.querySelector('svg');
+  assert.equal(ink.className, 'logo logo--ink');
+  assert.equal(mark.getAttribute('class'), 'logo-mark', 'the ink mark is drawn as a tile');
+  assert.equal(mark.querySelector('rect'), null, 'the ink lockup has a tile');
+  assert.equal(mark.getAttribute('viewBox'), '74.57 70.71 210.86 218.57', 'the glyph is not cropped to its own box');
+  assert.equal(mark.querySelector('path').getAttribute('d'), tile.querySelector('path').getAttribute('d'), 'the epsilon was redrawn');
+  assert.equal(mark.querySelector('path').getAttribute('style'), 'fill:currentColor', 'the glyph is not drawn in the text\'s colour');
+  assert.equal(mark.getAttribute('aria-hidden'), 'true');
+  assert.equal(ink.querySelector('.logo-wordmark').textContent, 'kdotico');
+  assert.equal(said(ink), 'Ekdotico');
+  assert.equal(said(tile), 'Ekdotico');
+  assert.equal(parse({ compact: true }).className, 'logo logo--compact');
+  assert.equal(parse({ variant: 'ink', compact: true }).className, 'logo logo--ink logo--compact');
+
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const file of ['logo.css', 'components.css']) {
+    const { ruleFor, declared, media, selectors } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    assert.equal(declared(ruleFor('.logo--ink'), 'font-weight'), undefined, `${file}: the weight is the word's own`);
+    assert.equal(declared(ruleFor('.logo--ink'), 'font-size'), 'var(--fs-lg)', `${file}: the lockup is not 20px`);
+    const glyph = ruleFor('.logo--ink .logo-mark');
+    assert.equal(declared(glyph, 'height'), '0.655em', `${file}: the glyph is not 0.655em tall`);
+    assert.equal(declared(glyph, 'width'), 'calc(0.655em * 210.86 / 218.57)');
+    assert.equal(declared(glyph, 'margin-inline-end'), '0.018em');
+    assert.equal(declared(glyph, 'transform'), 'none', `${file}: the glyph keeps the tile's drop below the line`);
+    const word = ruleFor('.logo--ink .logo-wordmark');
+    assert.equal(declared(word, 'font-weight'), 'var(--fw-medium)');
+    assert.equal(declared(word, 'letter-spacing'), 'var(--tr-normal)');
+    // Hidden from sight only: the name a screen reader hears is the other span.
+    const narrow = media.filter((b) => b.prelude === '@media (max-width: 519px)').flatMap((b) => b.inner);
+    const hidden = narrow.find((r) => selectors(r.prelude).includes('.logo--compact .logo-wordmark'));
+    assert.equal(declared(hidden, 'display'), 'none', `${file}: a compact lockup keeps the word on a phone`);
+    // The mark's own colour keeps the page's ink under a system's palette: dark on black, or light on white.
+    const forced = media.filter((b) => b.prelude === '@media (forced-colors: active)').flatMap((b) => b.inner);
+    const inked = forced.find((r) => selectors(r.prelude).includes('.logo--ink .logo-mark'));
+    assert.ok(inked, `${file}: in forced colours the ink mark keeps the page's colour`);
+    assert.equal(declared(inked, 'color'), 'inherit', `${file}: in forced colours the ink mark keeps the page's colour`);
+  }
+});
+
+await it('RadioGroup draws its hint under the legend, named by the group, before the choices', async () => {
+  const view = await mount(
+    h(RadioGroup, {
+      id: 'to', name: 'to', legend: 'Transfer to', hint: 'They become the owner.', error: 'Choose a person.',
+      options: [{ value: 'a', label: 'Ada' }, { value: 'b', label: 'Ben' }],
+    }),
+  );
+  const group = view.container.querySelector('fieldset');
+  const [hint, error] = group.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id));
+  assert.equal(hint?.textContent, 'They become the owner.');
+  assert.equal(error?.textContent, 'Choose a person.');
+  same(group.querySelector('legend').nextElementSibling, hint, 'the hint is not directly under the legend');
+  assert.ok(group.querySelector('input').closest('label').compareDocumentPosition(hint) & window.Node.DOCUMENT_POSITION_PRECEDING);
+  await view.unmount();
+});
+
+await it('SyncStatus waits with a mark of its own, takes the application\'s mark, and says each new label once', async () => {
+  const { readFileSync } = await import('node:fs');
+  const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  const status = (state, label, extra) => h(SyncStatus, { state, label, announceAfterMs: 40, onClick: () => {}, ...extra });
+  const view = await mount(status('synced', 'Saved'));
+  const root = view.container.querySelector('.ekd-sync');
+  const mark = () => root.querySelector('.ekd-sync-mark');
+  const live = root.querySelector('[role="status"]');
+  const said = [];
+  const watcher = new window.MutationObserver(() => said.push(live.textContent));
+  watcher.observe(live, { childList: true, characterData: true, subtree: true });
+
+  const drawn = new Set();
+  for (const state of ['synced', 'syncing', 'error', 'waiting']) {
+    await view.rerender(status(state, 'Saved'));
+    drawn.add(mark().innerHTML);
+  }
+  assert.equal(drawn.size, 4, 'two states share a mark, so one of them is carried by colour');
+  assert.equal(root.getAttribute('data-state'), 'waiting');
+  assert.equal(mark().getAttribute('aria-hidden'), 'true');
+
+  await view.rerender(status('waiting', 'Not yet saved'));
+  await wait(100);
+  await view.rerender(status('waiting', 'Not yet saved'));
+  await view.rerender(status('syncing', 'Not yet saved'));
+  await wait(100);
+  assert.deepEqual(said, ['Not yet saved'], 'the new label was not said exactly once');
+
+  // The application's own mark stands where the package's did, hidden as it was, and is no part of the name.
+  await view.rerender(status('syncing', 'Saving', { mark: h('span', { id: 'own-mark' }, '+') }));
+  assert.ok(document.getElementById('own-mark') && mark().contains(document.getElementById('own-mark')), 'the mark is not in the mark\'s cell');
+  assert.equal(mark().querySelector('svg'), null, 'the package\'s mark is drawn beside the application\'s');
+  assert.equal(mark().getAttribute('aria-hidden'), 'true', 'the application\'s mark is read as part of the name');
+  assert.ok(!root.querySelector('.ekd-sync-control').hasAttribute('mark'), 'the prop reached the element');
+  watcher.disconnect();
+  await view.unmount();
+
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const file of ['sync-status.css', 'components.css']) {
+    const { css, ruleFor, declared, media, selectors, rawTop } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    assert.ok(rawTop.length);
+    assert.equal(declared(ruleFor('.ekd-sync[data-state="waiting"] .ekd-sync-label'), 'font-style'), 'italic', `${file}: the waiting words are not italic`);
+    assert.equal(declared(ruleFor('.ekd-sync[data-state="waiting"] .ekd-sync-mark'), 'color'), 'var(--fg-3)', `${file}: the waiting mark is not muted`);
+    assert.doesNotMatch(css, /data-state="waiting"\][^{]*\{[^}]*animation/, `${file}: the waiting mark moves`);
+    const coarse = media.filter((b) => b.prelude === '@media (pointer: coarse), (max-width: 759px)').flatMap((b) => b.inner)
+      .find((r) => selectors(r.prelude).includes('button.ekd-sync-control'));
+    assert.equal(declared(coarse, 'min-block-size'), '44px', `${file}: the button is under 44px on a touch screen`);
+    assert.equal(declared(coarse, 'min-inline-size'), '44px');
+  }
+});
+
+await it('A mono text area draws an x between two figures as an x', async () => {
+  // Fira Code's contextual alternate draws it as a times sign, so a code copied by hand is wrong. Computed through
+  // the reset, which turns the feature on for the body: only the area's own declaration of it beats that.
+  const { readFileSync } = await import('node:fs');
+  for (const sheets of [['reset-only.css', 'form.css'], ['base.css']]) {
+    const { window: page } = new JSDOM('<body><textarea class="ekd-field-input" data-mono></textarea></body>');
+    for (const file of sheets) {
+      const style = page.document.createElement('style');
+      style.textContent = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8');
+      page.document.head.append(style);
+    }
+    const computed = page.getComputedStyle(page.document.querySelector('textarea'));
+    assert.equal(computed.getPropertyValue('font-feature-settings'), '"calt" 0', `${sheets.join(' + ')}: contextual alternates are on in a mono area`);
+    page.close();
+  }
+});
+
+await it('TextArea ruled, numbered and mono: the numbers follow the lines, and are neither read nor copied', async () => {
+  const { readFileSync } = await import('node:fs');
+  const type = (area, text) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(area, text);
+      area.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+
+  // Unasked, the markup is what it was.
+  const plain = await mount(h(TextArea, { name: 'note', label: 'Note', rows: 3 }));
+  const bare = plain.container.querySelector('textarea');
+  assert.equal(bare.parentElement.className, 'ekd-field');
+  for (const name of ['data-ruled', 'data-mono', 'wrap', 'style']) assert.ok(!bare.hasAttribute(name), `a plain text area got ${name}`);
+  await plain.unmount();
+
+  const ruled = await mount(h(TextArea, { name: 'note', label: 'Note', rows: 3, ruled: true, mono: true, style: { color: 'red' } }));
+  const lined = ruled.container.querySelector('textarea');
+  assert.ok(lined.hasAttribute('data-ruled') && lined.hasAttribute('data-mono'));
+  assert.equal(lined.getAttribute('rows'), '3');
+  assert.equal(lined.style.getPropertyValue('--ekd-area-rows'), '3', 'the rows are not the least height of an area that grows');
+  assert.equal(lined.style.color, 'red', 'the application\'s style was dropped');
+  assert.ok(!ruled.container.querySelector('.ekd-field-numbers') && !lined.hasAttribute('wrap'));
+  await ruled.unmount();
+
+  // A value that is there at first is numbered at first, past the rows asked for.
+  const given = await mount(h(TextArea, { name: 'codes', label: 'Recovery codes', numbered: true, defaultValue: 'a\nb\nc\nd' }));
+  assert.equal(given.container.querySelector('.ekd-field-numbers').children.length, 4, 'the first value is not counted');
+  assert.equal(given.container.querySelector('textarea').getAttribute('rows'), '4');
+  await given.unmount();
+
+  let seen = '';
+  const view = await mount(h(TextArea, { id: 'codes', name: 'codes', label: 'Recovery codes', rows: 3, numbered: true, defaultValue: 'a\nb', onChange: (e) => { seen = e.target.value; } }));
+  const area = view.container.querySelector('textarea');
+  const gutter = view.container.querySelector('.ekd-field-numbers');
+  assert.equal(area.parentElement.className, 'ekd-field-numbered');
+  same(area.previousElementSibling, gutter, 'the numbers are not at the start of the lines');
+  assert.equal(gutter.getAttribute('aria-hidden'), 'true');
+  // Drawn by the stylesheet's counter, so there is no text to select, copy or find.
+  assert.equal(gutter.textContent, '', 'the numbers are text, which a selection copies');
+  assert.equal(area.getAttribute('wrap'), 'off', 'a wrapped line would take two lines for one number');
+  assert.equal(gutter.children.length, 3);
+  assert.equal(area.getAttribute('rows'), '3');
+  await type(area, 'a\nb\nc\nd\ne');
+  assert.equal(seen, 'a\nb\nc\nd\ne', 'the application\'s onChange was lost');
+  assert.equal(gutter.children.length, 5, 'the numbers did not follow the lines typed');
+  assert.equal(area.getAttribute('rows'), '5', 'the area scrolls under numbers that do not');
+  await type(area, 'a');
+  assert.equal(gutter.children.length, 3);
+  await view.rerender(h(TextArea, { id: 'codes', name: 'codes', label: 'Recovery codes', numbered: true, readOnly: true, value: '1\n2\n3\n4', onChange: () => {} }));
+  assert.equal(view.container.querySelector('.ekd-field-numbers').children.length, 4, 'a controlled value is not counted');
+  assert.equal(view.container.querySelector('label').getAttribute('for'), 'codes');
+  await view.unmount();
+
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const file of ['form.css', 'components.css']) {
+    const { ruleFor, declared, media, selectors } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    const lines = ruleFor('textarea.ekd-field-input[data-ruled]');
+    assert.equal(declared(lines, 'field-sizing'), 'content', `${file}: a ruled area does not grow`);
+    assert.equal(declared(lines, 'background-attachment'), 'local', `${file}: the rules do not scroll with the words`);
+    assert.equal(declared(lines, 'background-clip'), 'content-box, border-box');
+    assert.equal(declared(lines, 'resize'), 'none');
+    assert.match(declared(lines, 'background-image'), /repeating-linear-gradient\([^;]*var\(--rule\)/);
+    const number = ruleFor('.ekd-field-numbers > span::before');
+    assert.equal(declared(number, 'content'), 'counter(ekd-line)', `${file}: the numbers are not generated`);
+    const column = ruleFor('.ekd-field-numbers');
+    assert.equal(declared(column, 'user-select'), 'none', `${file}: the numbers can be selected`);
+    assert.equal(declared(column, 'color'), 'var(--burgundy)');
+    assert.equal(declared(ruleFor('dialog .ekd-field-numbers'), 'color'), 'var(--fg-2)',`${file}: in a dialog the numbers are red on a ground where it is 4.27:1`);
+    assert.equal(declared(ruleFor('.ekd-field-numbered:focus-within'), 'border-color'), 'var(--accent)', `${file}: the shared box shows no focus`);
+    assert.match(declared(ruleFor('.ekd-field-numbered:focus-within'), 'outline'), /var\(--accent\)/);
+    assert.equal(declared(ruleFor('.ekd-field-numbered:has(> [aria-invalid="true"])'), 'border-color'), 'var(--danger)');
+    const mono = ruleFor('textarea.ekd-field-input[data-mono]');
+    assert.equal(declared(mono, 'font-family'), 'var(--font-mono)');
+    assert.equal(declared(mono, 'font-variant-numeric'), 'slashed-zero');
+    const forced = media.filter((b) => b.prelude === '@media (forced-colors: active)').flatMap((b) => b.inner);
+    const marked = forced.find((r) => selectors(r.prelude).includes('.ekd-field-numbered:has(> [aria-invalid="true"])'));
+    assert.equal(declared(marked, 'border-width'), '2px', `${file}: in forced colours an invalid numbered area differs by hue alone`);
+    // The line is the prose line at 17px, for the area and for the numbers beside it.
+    assert.equal(declared(ruleFor('.ekd-field-numbered'), '--ekd-area-line'), 'calc(var(--fs-md) * var(--lh-prose))', `${file}: the line is not the prose line`);
+    // The column is set in the area's own face, so its baseline is the words'; only the figure is in the serif.
+    assert.equal(declared(column, 'font-family'), 'var(--font-sans)', `${file}: the numbers stand on a baseline of their own`);
+    assert.equal(declared(column, 'font-size'), 'var(--fs-md)');
+    const monoColumn = ruleFor('.ekd-field-numbered:has(> [data-mono]) > .ekd-field-numbers');
+    assert.equal(declared(monoColumn, 'font-family'), 'var(--font-mono)');
+    assert.equal(declared(monoColumn, 'font-size'), 'var(--fs-base)');
+    assert.equal(declared(number, 'font-family'), 'var(--font-serif)');
+    assert.equal(declared(number, 'font-size'), 'var(--fs-base)');
+    // Read-only, as the prototype draws it: no writing lines (the read-only ground clears them, so no rule may put
+    // them back), no box, and a dashed rule under the words, in the ruled area and in the numbered one.
+    assert.equal(declared(column, 'font-variant-numeric'), 'oldstyle-nums tabular-nums');
+    for (const selector of ['textarea.ekd-field-input[data-ruled][readonly]:not(:disabled)', '.ekd-field-numbered > textarea.ekd-field-input[readonly]:not(:disabled)']) {
+      const written = ruleFor(selector);
+      assert.equal(declared(written, 'border-color'), 'transparent', `${file}: ${selector} keeps a box`);
+      assert.equal(declared(written, 'border-block-end'), '1px dashed var(--rule-control)', `${file}: ${selector} has no rule under it`);
+      assert.equal(declared(written, 'padding-inline'), '0');
+      assert.equal(declared(written, 'background-image'), undefined, `${file}: ${selector} draws writing lines the prototype does not`);
+    }
+  }
 });
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

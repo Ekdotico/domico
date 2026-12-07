@@ -57,6 +57,26 @@ import { PAGE_BAR } from './pageBar.js';
  * page until the reader pressed somewhere else. A touch never opens it by
  * hover; a text trigger takes a press instead (below).
  *
+ * A finger held on a button with no words on it, for 500ms, shows its tooltip:
+ * such a button has no other way to say its name to someone who touches.
+ * Lifting the finger then does not press the button, the context menu and a
+ * text selection do not open over it, and the next touch elsewhere closes the
+ * tooltip. While the name is up, the next press on the button presses it,
+ * however long it is held. A finger that moves more than 10px is scrolling,
+ * and nothing happens.
+ *
+ * Which controls. A button, a `role="button"` or a link drawn as one
+ * (`ButtonLink`) whose name is not written on it: no word is drawn there. A
+ * drawing, an image, a single letter and a count are not words, and two
+ * letters in a row are one. Words are passed over only where they are hidden
+ * by `display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only`
+ * class or an absolute box one pixel wide. Hidden any other way (`opacity: 0`,
+ * `font-size: 0`, a width of nothing, a `clip-path` alone) they still count,
+ * and such a control gets no long press. Such a link gives up the phone's own
+ * link menu (open in a new tab, copy the link) on touch. A control with words
+ * keeps the platform's long press, as does a plain link and a field. A mouse,
+ * a pen and the keyboard are as they were.
+ *
  * Where it is drawn. In the top layer, as a manual popover, in viewport
  * coordinates the component writes: so no ancestor's `overflow` clips it, no
  * stacking context stands over it, and a transformed ancestor does not move it.
@@ -108,6 +128,51 @@ import { PAGE_BAR } from './pageBar.js';
 export const TOOLTIP_OPEN_MS = 350;
 /** How long after the pointer leaves the trigger and the tip the tooltip closes. */
 export const TOOLTIP_CLOSE_MS = 120;
+
+// The long press. How long the finger rests before the tooltip shows; how far it may stray, in CSS pixels, before it is
+// taken for a scroll; and how long after it lifts a click is still the lift's own. Not every engine sends a click after
+// a long press, and a later one (a screen reader's activation sends a click alone) must not be taken for it.
+const PRESS_MS = 500;
+const PRESS_SLOP = 10;
+const LIFT_MS = 400;
+// What can take a long press. The stylesheet names the same three.
+const PRESSABLE = 'button, [role="button"], .ekd-button';
+// What is drawn in a control and is not its words.
+const PICTURE = 'svg, img, [role="img"], [aria-hidden="true"], .sr-only';
+
+/**
+ * Whether a control's name is not written on it, which is what a long press is for: no two letters in a row are drawn
+ * there. Read from the page and not from the props, since an application wraps controls of its own and a stylesheet
+ * can hide a button's words in a narrow window.
+ */
+function wordless(control: Element): boolean {
+  const view = control.ownerDocument.defaultView;
+  // A row not yet shown hides every word in it: only what the control itself hides counts.
+  const unseen = view?.getComputedStyle(control).visibility === 'hidden';
+  let drawn = '';
+  const read = (node: Node) => {
+    if (node.nodeType === 3) drawn += node.nodeValue;
+    if (node.nodeType !== 1) return;
+    const element = node as Element;
+    if (element !== control) {
+      if (element.matches(PICTURE)) return;
+      const style = view?.getComputedStyle(element);
+      if (style?.display === 'none' || (!unseen && style?.visibility === 'hidden')) return;
+      // The screen-reader-only box of a stylesheet that is not this package's.
+      if (style?.position === 'absolute' && style.width === '1px') return;
+    }
+    element.childNodes.forEach(read);
+  };
+  read(control);
+  return !/\p{L}{2}/u.test(drawn);
+}
+
+/** Whether a control is still there to be pressed: `click()` reaches one a page has since hidden or taken out. */
+const stillThere = (control: HTMLElement) =>
+  control.isConnected &&
+  !control.matches(':disabled') &&
+  // Both names of the one option: browsers took the second later.
+  control.checkVisibility?.({ checkVisibilityCSS: true, visibilityProperty: true }) !== false;
 
 // Lengths, in CSS pixels at an interface scale of 1: the gap between the trigger and the tip, and the least distance
 // the tip keeps from the viewport's edge and from a bar. The stylesheet's bridge is the gap, and a guard holds the two.
@@ -220,6 +285,34 @@ export function Tooltip({
   };
   useEffect(() => clearTimers, []);
 
+  // The finger now on a button, if one is, and whether the click it will leave behind is to be swallowed. Kept apart
+  // from the mouse's timers: putting the tooltip away does not lift the finger. `again` is a press made while a long
+  // press holds the name up, which is to act; `slow` that the browser may have taken it for a long press of its own.
+  const finger = useRef<{ x: number; y: number; control: HTMLElement; again: boolean; slow: boolean } | null>(null);
+  const swallow = useRef(false);
+  const pressTimers = useRef<{
+    long?: ReturnType<typeof setTimeout>;
+    lift?: ReturnType<typeof setTimeout>;
+    press?: ReturnType<typeof setTimeout>;
+  }>({});
+  const forgetPress = () => {
+    clearTimeout(pressTimers.current.long);
+    clearTimeout(pressTimers.current.lift);
+    clearTimeout(pressTimers.current.press);
+    finger.current = null;
+    swallow.current = false;
+  };
+  useEffect(() => forgetPress, []);
+
+  // Whether the control under this tooltip has no words on it: the stylesheet keeps a selection and the phone's
+  // callout off such a one alone. Read after each render, and again at a touch, for words a page stops drawing with
+  // no render.
+  const [bare, setBare] = useState(false);
+  useBeforePaint(() => {
+    const control = Array.from(wrapperRef.current?.children ?? []).find((child) => child.matches(PRESSABLE));
+    setBare(control != null && wordless(control));
+  });
+
   const hold = (patch: Partial<typeof held.current>) => {
     Object.assign(held.current, patch);
     setActive(held.current.hover || held.current.focus || held.current.pinned);
@@ -231,6 +324,20 @@ export function Tooltip({
     clearTimers();
     held.current = { hover: false, focus: false, pinned: false };
     setActive(false);
+  };
+
+  // The press was long: the tooltip shows, pinned, so a touch elsewhere is what closes it.
+  const longPress = () => {
+    clearTimeout(pressTimers.current.long);
+    swallow.current = true;
+    clearTimers();
+    hold({ pinned: true });
+  };
+  // The finger has gone, lifted or taken by the browser for a scroll.
+  const lift = () => {
+    clearTimeout(pressTimers.current.long);
+    finger.current = null;
+    if (swallow.current) pressTimers.current.lift = setTimeout(() => (swallow.current = false), LIFT_MS);
   };
 
   // Where the tip goes, written to the box in viewport pixels. The bars are measured now, since a bar that is on
@@ -375,11 +482,12 @@ export function Tooltip({
   // does not have: tied by `aria-describedby` it is read twice, "Account, menu button, … Account". It stays a visual
   // label, shown on hover and on focus, and is not tied. A tooltip with more than the name stays tied: an
   // explanation, or a key hint written in its text, which is spoken through `aria-keyshortcuts` and not through here.
-  // The name is the one the application gave the trigger, `aria-label` or a component's `label` (the toggle's).
-  const named = isValidElement(children)
-    ? ((children.props as { 'aria-label'?: unknown; label?: unknown })['aria-label'] ??
-      (children.props as { label?: unknown }).label)
+  // The name is the one the application gave the trigger, `aria-label` or a component's `label` (the toggle's). With
+  // `aria-labelledby` the name is that element's text and neither of the two, so the tooltip stays tied.
+  const props = isValidElement(children)
+    ? (children.props as { 'aria-label'?: unknown; 'aria-labelledby'?: unknown; label?: unknown })
     : undefined;
+  const named = props?.['aria-labelledby'] ? undefined : (props?.['aria-label'] ?? props?.label);
   const repeatsName = typeof content === 'string' && typeof named === 'string' && named === content;
   const trigger = isValidElement(children) ? (
     cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, {
@@ -416,6 +524,7 @@ export function Tooltip({
       className={['ekd-tooltip', className].filter(Boolean).join(' ')}
       data-open={open || undefined}
       data-placement={open ? side : placement}
+      data-wordless={bare || undefined}
       onPointerEnter={(event) => {
         // A touch has no hover; its press is the text trigger's own.
         if (event.pointerType === 'touch') return;
@@ -444,11 +553,58 @@ export function Tooltip({
         }, TOOLTIP_CLOSE_MS);
       }}
       onPointerDown={(event) => {
-        // A press on the control puts the tip away, as the hover is over. The package's own trigger keeps its press
-        // for pinning, and a press on the tip is the reader reaching it.
+        forgetPress();
+        // A press on the tip is the reader reaching it.
         const target = event.target as Element;
-        if (target.closest('.ekd-tooltip-trigger') || contentRef.current?.contains(target)) return;
-        close();
+        if (contentRef.current?.contains(target)) return;
+        const pressable = target.closest<HTMLElement>(PRESSABLE);
+        if (event.pointerType === 'touch' && pressable && wrapperRef.current?.contains(pressable)) {
+          const unworded = wordless(pressable);
+          setBare(unworded);
+          if (unworded) {
+            // `pinned` is read before the press puts the tip away, below.
+            const down = { x: event.clientX, y: event.clientY, control: pressable, again: held.current.pinned, slow: false };
+            finger.current = down;
+            pressTimers.current.long = setTimeout(() => (down.again ? (down.slow = true) : longPress()), PRESS_MS);
+          }
+        }
+        // A press on the control puts the tip away, as the hover is over. The package's own trigger keeps its press
+        // for pinning.
+        if (!target.closest('.ekd-tooltip-trigger')) close();
+      }}
+      onPointerMove={(event) => {
+        const from = finger.current;
+        if (!from || Math.hypot(event.clientX - from.x, event.clientY - from.y) <= PRESS_SLOP) return;
+        clearTimeout(pressTimers.current.long);
+        finger.current = null;
+      }}
+      onPointerUp={() => {
+        const down = finger.current;
+        lift();
+        // Past its own delay a browser sends no click for a held finger. The next press acts however long it is, so
+        // the component presses, once the browser has had the time its click takes and sent none.
+        if (down?.again && down.slow) {
+          pressTimers.current.press = setTimeout(() => stillThere(down.control) && down.control.click(), LIFT_MS);
+        }
+      }}
+      onPointerCancel={lift}
+      onContextMenu={(event) => {
+        // Only a finger's on a control with no words: a right click and the context-menu key set no finger. A system
+        // whose own long press is shorter than this one asks for its menu first, and that is the long press.
+        const down = finger.current;
+        if (!down) return;
+        event.preventDefault();
+        if (down.again) down.slow = true;
+        else longPress();
+      }}
+      onKeyDownCapture={() => (swallow.current = false)}
+      onClickCapture={(event) => {
+        // A click arrived, so the component owes none.
+        clearTimeout(pressTimers.current.press);
+        if (!swallow.current) return;
+        swallow.current = false;
+        event.preventDefault();
+        event.stopPropagation();
       }}
       onFocus={(event) => {
         if (event.target.matches(':focus-visible')) hold({ focus: true });

@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, useEffect, useId, useState, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useId, useState, type CSSProperties, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { FieldShell, describedBy, errorId, hintId, type FieldProps } from './Field.js';
 
 /**
@@ -38,6 +38,16 @@ import { FieldShell, describedBy, errorId, hintId, type FieldProps } from './Fie
  *
  * `ref` reaches the textarea.
  *
+ * `ruled` draws a writing line under every line of text, and the area grows
+ * with what is written, `rows` being its least height. `numbered` hangs a
+ * column of line numbers beside it, for a list read line by line such as
+ * recovery codes: the numbers are decoration, hidden from a screen reader and
+ * drawn by the stylesheet so that a selection never copies them. A numbered
+ * area does not wrap a long line, it scrolls sideways, and it is as tall as its
+ * lines, so each number stays beside its line. `mono` sets the mono face.
+ * Read-only, a ruled or numbered area is a written page: no box and no writing
+ * lines, a dashed rule under the words.
+ *
  * The count is the length of the value as the browser holds it, in UTF-16 units.
  * A server that trims, counts a line break as two characters, or counts code
  * points can differ, and is the authority when it does. Pass `count`, a
@@ -60,13 +70,25 @@ type CountProps =
     }
   | { maximum?: undefined; remainingLabel?: undefined; count?: undefined };
 
+type LineProps = {
+  /** A writing line under every line of text. The area grows with what is written, and `rows` is its least height. */
+  ruled?: boolean;
+  /** A number beside every line, drawn by the stylesheet: not read, not selected, not copied. Lines do not wrap. */
+  numbered?: boolean;
+  /** The mono face, for codes and identifiers. */
+  mono?: boolean;
+};
+
 /** How long typing has to stop before the count is announced. */
 const ANNOUNCE_AFTER_MS = 1000;
+
+const lineCount = (text: string) => text.split('\n').length;
 
 export const TextArea = forwardRef<
   HTMLTextAreaElement,
   FieldProps &
     CountProps &
+    LineProps &
     Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'placeholder' | 'aria-invalid' | 'children' | 'maxLength'>
 >(function TextArea(
   {
@@ -78,6 +100,9 @@ export const TextArea = forwardRef<
     maximum,
     remainingLabel,
     count,
+    ruled,
+    numbered,
+    mono,
     onChange,
     'aria-describedby': describedby,
     ...textarea
@@ -102,25 +127,54 @@ export const TextArea = forwardRef<
   const counted = maximum !== undefined;
   const over = counted && length > maximum;
 
+  // A numbered area is as tall as its lines and never scrolls them up and down, so a number stays beside its line.
+  const [ownLines, setOwnLines] = useState(typeof defaultValue === 'string' ? lineCount(defaultValue) : 1);
+  const rows = numbered
+    ? Math.max(textarea.rows ?? 2, typeof value === 'string' ? lineCount(value) : ownLines)
+    : textarea.rows;
+
+  const area = (
+    <textarea
+      {...textarea}
+      ref={ref}
+      id={fieldId}
+      className="ekd-field-input"
+      rows={rows}
+      // Not wrapped where numbered: a line that wrapped would take two lines of the page for one number.
+      wrap={numbered ? 'off' : textarea.wrap}
+      data-ruled={ruled || undefined}
+      data-mono={mono || undefined}
+      style={ruled ? ({ '--ekd-area-rows': rows ?? 2, ...textarea.style } as CSSProperties) : textarea.style}
+      aria-invalid={error != null || over || undefined}
+      aria-describedby={describedBy(
+        hint != null && hintId(fieldId),
+        counted && countId,
+        error != null && errorId(fieldId),
+        describedby,
+      )}
+      onChange={(event) => {
+        setOwnLength(measure(event.target.value));
+        if (numbered) setOwnLines(lineCount(event.target.value));
+        onChange?.(event);
+      }}
+    />
+  );
+
   return (
     <FieldShell id={fieldId} label={label} hint={hint} error={error} className={className}>
-      <textarea
-        {...textarea}
-        ref={ref}
-        id={fieldId}
-        className="ekd-field-input"
-        aria-invalid={error != null || over || undefined}
-        aria-describedby={describedBy(
-          hint != null && hintId(fieldId),
-          counted && countId,
-          error != null && errorId(fieldId),
-          describedby,
-        )}
-        onChange={(event) => {
-          setOwnLength(measure(event.target.value));
-          onChange?.(event);
-        }}
-      />
+      {numbered ? (
+        <div className="ekd-field-numbered">
+          {/* Empty: the stylesheet's counter writes each number, so there is no text to select or copy. */}
+          <div className="ekd-field-numbers" aria-hidden="true">
+            {Array.from({ length: rows as number }, (_, index) => (
+              <span key={index} />
+            ))}
+          </div>
+          {area}
+        </div>
+      ) : (
+        area
+      )}
       {counted ? (
         <>
           <p className="ekd-field-count" data-over={over || undefined} aria-hidden="true">

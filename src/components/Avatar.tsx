@@ -35,16 +35,18 @@ import { collaboratorSlots, type CollaboratorSlot } from '../../tokens/generated
  * the text beside it. The letters stay under it and show if the image fails
  * to load. Nothing here uploads, resizes or fetches a picture.
  *
- * Three sizes, 24, 32 and 40 pixels at least (`--sp-6`, `--sp-7`, `--sp-8`).
- * The circle is a minimum and grows with the letters, so a reader who raises
- * the text size gets a larger picture and not clipped letters (WCAG 1.4.4).
- * The letters are set in `--font-sans`, which has Greek.
+ * Four sizes, 20, 24, 32 and 40 pixels at least (`--sp-5`, `--sp-6`, `--sp-7`,
+ * `--sp-8`). The circle is a minimum and grows with the letters, so a reader who
+ * raises the text size gets a larger picture and not clipped letters (WCAG
+ * 1.4.4). The letters are set in `--font-sans`, which has Greek. `xs` is for a
+ * person beside a line of text: it has no ring of the surface, and a stack,
+ * which tells its pictures apart by that ring, does not take it.
  *
  * It is not a control and takes no focus. Its other attributes pass through.
  *
  * Styles ship in `@ekdotico/domico/styles/avatar.css`.
  */
-export type AvatarSize = 'sm' | 'md' | 'lg';
+export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export type AvatarProps = Omit<
   HTMLAttributes<HTMLSpanElement>,

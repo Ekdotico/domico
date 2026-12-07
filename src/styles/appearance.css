@@ -291,6 +291,7 @@
   overscroll-behavior: contain;
   box-sizing: border-box;
   max-inline-size: calc(100vw - 2 * var(--sp-4));
+  max-block-size: calc(100dvh - 2 * var(--sp-2));
 }
 
 /* The row inside the panel carries the panel's own padding, so it does not

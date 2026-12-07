@@ -306,9 +306,15 @@ focus lands on the theme in use, and a press outside it, or focus landing outsid
 it, closes it without taking focus from where the reader went. Escape closes it
 and puts focus back where it was when the panel opened (the menu button the item
 was in, or the editor a shortcut was pressed in). Where focus was nowhere, or
-that element is gone, it goes to `anchorRef`, or to the first control in it where
-the element itself takes no focus: WebKit does not focus a button on a click, so
-this is the way back there.
+that element is gone or no longer takes focus, it goes to `anchorRef`, or to the
+first control in it where the element itself takes no focus: WebKit does not
+focus a button on a click, so this is the way back there.
+
+The panel also closes when another control inside `anchorRef` turns
+`aria-expanded` to true, as the account button does when it opens its menu: the
+two would lie one over the other, and the menu is what the reader asked for. A
+control whose `aria-controls` names the panel's `id` is the panel's own and
+does not close it.
 
 The anchor counts as inside the panel, and so does the control it was opened
 from where that is a button, a `role="button"` or a `summary`: the application's
@@ -562,6 +568,28 @@ box in a row of a table, described under The table below.
 
 No radio is selected unless `defaultValue` or `value` says so. The first radio
 carries the group's `id`, so a `FormFault` link to the group lands on a control.
+`hint` stands under the question and above the answers, and the group names it
+with `aria-describedby`.
+
+**A ruled page and a numbered list.** `TextArea` also takes `ruled`, `numbered`
+and `mono`, each off unless asked for.
+
+```tsx
+<TextArea id="codes" label="Recovery codes" numbered ruled mono readOnly
+  spellCheck={false} value={codes.join('\n')} />
+```
+
+`ruled` draws a writing line under every line of text, set at 17px on the prose
+line, and the area grows with what is written, `rows` being its least height.
+Where the browser has no `field-sizing`, it keeps that height and scrolls, and
+the lines scroll with the words. `numbered` hangs a number beside every line.
+The numbers are decoration: hidden from a screen reader, and written by the
+stylesheet, so a selection or a copy never takes them. A numbered area does not
+wrap: a long line scrolls sideways, so that each number stays beside its line,
+and the area is as tall as its lines. `mono` sets the mono face, with its
+contextual alternates off, so `5x6` and `!=` are drawn as they were typed.
+Read-only, a ruled or numbered area is drawn as a written page: no box and no
+writing lines, only a dashed rule under the words.
 
 ```tsx
 <Select id="language" name="language" label="Language of the document"
@@ -606,7 +634,9 @@ It is not `disabled`. A disabled field leaves the Tab order and the submitted
 form, and is drawn on the sunken surface in `--fg-3`. Use `readOnly` for a
 value the person needs and cannot change here, and say why in the hint.
 `PasswordField`, `OneTimeCodeField`, and `TextArea` draw the state the same
-way. A field that is both read-only and disabled is drawn as disabled.
+way, except a ruled or numbered `TextArea`, which read-only keeps only the
+dashed rule under its words. A field that is both read-only and disabled is
+drawn as disabled.
 
 ### A fault outside a form
 
@@ -924,7 +954,8 @@ across to it, uncapped, as the prototype's is (14px for a point at the end of a
 refuses scale in any context.
 
 It leaves in 140ms (`--dur-fast`, on `--ease-crisp`, the prototype's curve),
-fading and falling 3px; the drawer slides out as it slid in, at full strength,
+fading and falling 3px (4.5px at a `--scale` of 1.5: the fall is half the
+rise, which grows with it); the drawer slides out as it slid in, at full strength,
 and only its backdrop fades. Nothing waits for it: the component closes the dialog at
 once, focus is on the opener and the page is live in the same task, and only the
 drawing is held by the engine, with `display` and `overlay` transitions, inside
@@ -1009,6 +1040,32 @@ touch: a press on that button pins the tooltip open, and a second press, or a
 press anywhere else, puts it away. The content is text, and a key hint (`Kbd`,
 below) may stand in it: a link inside a tooltip cannot be reached.
 
+**A long press, on a touch screen.** A finger held for 500ms on a button whose
+name is not written on it (a `button`, a `role="button"` or a `ButtonLink` that
+draws an icon and no words, under a `Tooltip` of the package's or the
+application's) shows the tooltip, which is the way to read that name there.
+Lifting the finger does not then press the button; no context menu or callout
+opens over it and nothing on it is selected; the next touch elsewhere puts the
+tip away. While the name is up, the next press on the same control presses it,
+however long the finger stays. A finger that moves more than 10px is
+scrolling, and shows nothing.
+
+What is written is read from what the control draws, not from its props: two
+letters in a row are a word, and an SVG or an image is not read. So a control
+that draws one character, in any script, counts as an icon. The wrapper of such
+a control carries `data-wordless`.
+
+**Hide a button's words in one of these ways, or they still count:**
+`display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only` class, or
+an absolute box one pixel wide. Words hidden any other way (`opacity: 0`,
+`font-size: 0`, `width: 0` with `overflow: hidden`, a `clip-path` alone) are
+still counted as words, so such a control gets no long press.
+
+A button with words on it, a plain link and a field keep the platform's own long
+press. A link that is an icon alone gives up the phone's own link menu (open in
+a new tab, copy the address) on touch. A mouse, a pen and the keyboard behave
+as before.
+
 **Where it is drawn.** In the top layer, as a manual popover, in viewport
 coordinates the component writes. No ancestor's `overflow` clips it (a
 scrolling dialog, a table's scroller, a card), and no stacking context stands
@@ -1080,7 +1137,8 @@ children (`<Kbd>Esc</Kbd>`) reads no platform and is drawn at once. It is
 `aria-hidden`: it is a picture of the keys, and a screen reader hears the
 shortcut from `aria-keyshortcuts` on the control it belongs to, which is why
 `shortcutAria` is written for it. A touch screen with no hover has no keys,
-and the chip is not drawn there.
+and the chip is not drawn there; the long press above still shows, over an icon,
+the tooltip it stood in.
 
 `shortcutAria` names both platforms ("Meta+B Control+B"), so a server render and
 a hydration agree; on Windows the first is the Windows key, which does nothing,
@@ -1360,7 +1418,7 @@ import '@ekdotico/domico/styles/avatar.css';
 | `name` or `initials` | `string` | One of them is required. `initials` are cut to two graphemes and drawn as given; otherwise the letters come from `name` |
 | `label` or `decorative` | `string` or `true` | One of them is required, and not both |
 | `src` | `string` | A picture, drawn over the letters. It has no alternative text of its own |
-| `size` | `'sm' \| 'md' \| 'lg'` | 24, 32 or 40 pixels at least (`--sp-6`, `--sp-7`, `--sp-8`). `md` is the default |
+| `size` | `'xs' \| 'sm' \| 'md' \| 'lg'` | 20, 24, 32 or 40 pixels at least (`--sp-5` to `--sp-8`). `md` is the default. `xs` is the account beside a top bar's controls: 11px letters and no ring (forced colours draw its edge) |
 
 Its other attributes pass through to the `<span>`. It is not a control and
 takes no focus.
@@ -1399,7 +1457,7 @@ picture in a row is the same size.
 | `people` | `AvatarStackPerson[]` | In the order to draw them. An empty list renders nothing |
 | `max` | `number` | The most people drawn before the rest are counted. 4 unless set |
 | `more` | `(hidden: number) => string` | The words for the people not drawn. Required, and called only when someone is left out |
-| `size` | `'sm' \| 'md' \| 'lg'` | As `Avatar` |
+| `size` | `'sm' \| 'md' \| 'lg'` | As `Avatar`. No `xs`: a stack of 20px pictures that overlap leaves too little of each to read |
 
 A person is `{ id, name, collaboratorSlot, role?, initials?, src?, you? }`.
 `id` is the key. `role` is read after the name, in the application's words.
@@ -1729,7 +1787,8 @@ between them. The list hangs from the button's start edge, or its end edge with
 it fits on neither it takes the side with more room and scrolls. It stays
 inside the window and clear of every element the page marks `data-page-bar`, by
 the option list's rules (`placeOptionList`, in `menuPlacement.ts`), and is placed
-again on a resize. While the list is open the button takes the wash. The list
+again on a resize and on a scroll, the page's or a container's, so a list whose
+button has scrolled away is held at the window's edge. While the list is open the button takes the wash. The list
 is 216px wide at least and 20rem at most (the prototype's has no greatest
 width), and neither is ever wider than the window less its margins, in a
 left-to-right page and a right-to-left one alike, and `align`
@@ -1740,7 +1799,8 @@ opens it on the first for both; where one is chosen it takes focus either way.
 
 The list fades in and rises 6px from below on whichever side it opens, over
 220ms (`--dur-base`: the prototype's 280ms has no token), and leaves in 140ms
-(`--dur-fast`: its 180ms has none either), fading and falling 3px on
+(`--dur-fast`: its 180ms has none either), fading and falling 3px (more as
+`--scale` grows, 4.5px at 1.5) on
 `--ease-crisp`, the nearest token to its ease-in. The closed
 list stays `display: none` and the engine holds its drawing with a discrete
 `display` transition, so nothing waits on a timer or an event: it takes no press
@@ -1768,13 +1828,22 @@ every item.
 ```tsx
 <SyncStatus state="synced" label="Saved" onClick={verify} />
 <SyncStatus state="syncing" label="Reconnecting. Your changes are kept." onClick={verify} />
+<SyncStatus state="waiting" label="Saving is taking longer than usual." onClick={verify} />
 <SyncStatus state="error" label="Not connected. Editing is paused." onClick={verify} />
 ```
 
-Three states, `synced`, `syncing`, and `error`. Each is a mark and words
-together, and the words are the application's: `label` has no default. A
-connection being restored is `syncing` with words that say so. With `onClick`
-the indicator is a button, and without one it is text.
+Four states, `synced`, `syncing`, `waiting`, and `error`. Each is a mark and
+words together, and the words are the application's: `label` has no default. A
+connection being restored is `syncing` with words that say so. `waiting` is for
+a save that has not finished in the time the application allows it (the
+prototype allows three seconds): the application keeps the clock and changes
+the state. **Give `waiting` words of its own.** The status region speaks only
+when the label changes, so a `waiting` that keeps the words of the save before
+it is drawn and never heard. Its mark is a dashed ring and its words are
+italic. `mark` replaces a state's mark with the application's own, which is
+hidden from a screen reader as the package's is, so the words still carry the
+state. With `onClick` the indicator is a button, 44px both ways on a coarse
+pointer or under 760px, and without one it is text.
 
 The words on screen follow the state at once. A screen reader is told
 separately, through a polite status region, once the label has stood for
@@ -3356,6 +3425,24 @@ and gradients, with no image, no file and no `data:` address. A Content Security
 Policy whose `img-src` leaves out `data:` therefore blocks nothing here, and no
 stylesheet the package ships loads an image (`check:styles` fails on one). In
 forced colours the arrow takes `LinkText`.
+
+### The logo
+
+```tsx
+import { Logo } from '@ekdotico/domico/components';
+import '@ekdotico/domico/styles/logo.css';
+
+<Logo />                          {/* the tile and the word, as before */}
+<Logo variant="ink" compact />    {/* a top bar: the mark in the text colour */}
+```
+
+The lockup is one rule: the epsilon mark is the capital E, and "kdotico"
+follows it. Never the mark and then "Ekdotico". `variant="ink"` drops the tile
+and draws the epsilon in the text colour (in forced colours, the same as the
+word), 0.655em tall on the word's
+baseline, at 20px. `compact` hides the word under 520px and keeps the mark. The
+logo's name is read the same in every form, so where it is a link the
+application wraps it, and the link needs no second name.
 
 ### The opening sequence
 

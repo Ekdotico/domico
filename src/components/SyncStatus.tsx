@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type HTMLAttributes, type MouseEventHandler } from 'react';
-import { CircleAlertIcon, CircleCheckIcon, RefreshCwIcon } from './icons.js';
+import { useEffect, useRef, useState, type HTMLAttributes, type MouseEventHandler, type ReactNode } from 'react';
+import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, RefreshCwIcon } from './icons.js';
 
 /**
  * Whether the document on screen is the document on the server.
@@ -11,8 +11,12 @@ import { CircleAlertIcon, CircleCheckIcon, RefreshCwIcon } from './icons.js';
  *   <SyncStatus state="syncing" label="Reconnecting. Your changes are kept and are sent when the connection returns." onClick={verify} />
  *   <SyncStatus state="error" label="Not connected. Editing is paused." onClick={verify} />
  *
- * Exactly three states, `synced`, `syncing` and `error`, and each is a mark
- * and words together. `label` is the words and the application writes them:
+ * Four states, `synced`, `syncing`, `waiting` and `error`, and each is a mark
+ * and words together. `waiting` is for changes that are held and not on their
+ * way: a dashed ring at rest, and the words in italic. An application that
+ * wants its own glyph for a state gives `mark`; it stands where the package's
+ * did, takes the state's colour and the pulse, and is hidden from a screen
+ * reader, so it is a picture and never the only carrier of anything. `label` is the words and the application writes them:
  * the package has no default, because what a state means to a writer — that
  * unsent changes are lost if the tab is closed, that the editor is read-only —
  * is the application's to say. A connection being restored is `syncing` with
@@ -42,13 +46,14 @@ import { CircleAlertIcon, CircleCheckIcon, RefreshCwIcon } from './icons.js';
  *
  * Styles ship in `@ekdotico/domico/styles/sync-status.css`.
  */
-export type SyncState = 'synced' | 'syncing' | 'error';
+export type SyncState = 'synced' | 'syncing' | 'waiting' | 'error';
 
-const MARK = { synced: CircleCheckIcon, syncing: RefreshCwIcon, error: CircleAlertIcon } as const;
+const MARK = { synced: CircleCheckIcon, syncing: RefreshCwIcon, waiting: CircleDashedIcon, error: CircleAlertIcon } as const;
 
 export function SyncStatus({
   state,
   label,
+  mark,
   onClick,
   announceAfterMs = 1500,
   className,
@@ -57,6 +62,8 @@ export function SyncStatus({
   state: SyncState;
   /** The state in words. Shown beside the mark, and announced once it has settled. */
   label: string;
+  /** The application's own mark for the state, in place of the package's. Decoration: hidden from a screen reader. */
+  mark?: ReactNode;
   /** Makes the indicator a button. */
   onClick?: MouseEventHandler<HTMLButtonElement>;
   /** How long the label must stand before a screen reader is told, in milliseconds. */
@@ -79,8 +86,8 @@ export function SyncStatus({
   const Mark = MARK[state];
   const content = (
     <>
-      <span className="ekd-sync-mark">
-        <Mark />
+      <span className="ekd-sync-mark" aria-hidden="true">
+        {mark ?? <Mark />}
       </span>
       <span className="ekd-sync-label">{label}</span>
     </>

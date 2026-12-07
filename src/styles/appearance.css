@@ -237,7 +237,9 @@
   top: calc(100% + var(--sp-2));
   right: 0;
   z-index: 20;
-  min-width: calc(240px * var(--scale));
+  /* Bounded by the window: at a larger scale 240px of it is wider than a narrow
+     one, and a least width beats a greatest. */
+  min-width: min(calc(240px * var(--scale)), calc(100vw - 2 * var(--sp-4)));
   padding: var(--sp-3);
   background: var(--bg-surface);
   border: 1px solid var(--rule);
@@ -272,6 +274,23 @@
     opacity var(--dur-base) var(--ease-soft),
     transform var(--dur-base) var(--ease-soft),
     visibility 0s linear 0s;
+}
+
+/* The panel opened from a control of the application's own (`open` given): no
+   trigger beside it, so it is placed in the window and not in its wrapper. The
+   component writes `left`, `top` and, where neither side has room, `max-block-size`
+   from the element it hangs from; until it has, and where there is none, the
+   panel stands at the top of the window at its end, which is where a top bar's
+   control is. The wrapper draws nothing. Scrolls inside the window's height. */
+.appearance-menu[data-anchored] { display: contents; }
+.appearance-menu[data-anchored] .appearance-panel {
+  position: fixed;
+  top: var(--sp-2);
+  right: var(--sp-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 2 * var(--sp-4));
 }
 
 /* The row inside the panel carries the panel's own padding, so it does not

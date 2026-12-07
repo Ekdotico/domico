@@ -614,11 +614,11 @@ typing, and it needs no script. `labelHidden` keeps the label for a screen
 reader and takes it off the page, and `size="small"` is the size for the header
 of a block; both are for a select whose position already says what it chooses.
 
-Use a `Select` for a long list in a form, or for a short one where there is no
-room. Use a `RadioGroup` for two to five answers a person should see at once.
-Use a `Listbox` where the list has to be the package's: in a toolbar or a panel,
-for a value drawn as a glyph, a glyph beside each option, or a box the height of
-the line it sits in.
+Use a `Select` in a form, and elsewhere for a long list or a short one where
+there is no room. Use a `RadioGroup` for two to five answers a person should see
+at once. Use a `Listbox` outside a form, in a toolbar or a panel, where the list
+has to be the package's: a value drawn as a glyph, a glyph beside each option,
+or a box the height of the line it sits in.
 
 ### The segmented look
 
@@ -685,8 +685,8 @@ clips it. It opens under the box, or above where there is no room, clear of
 every `data-page-bar` element, and is placed again on a scroll or a resize. In a
 `Toolbar` it is one of the toolbar's controls: Left and Right pass a closed box.
 
-**It submits nothing with a form**, and has no `required`. In a form that is
-sent as a form, use `Select`.
+**It submits nothing with a form**, and has no `required`. In a form, use
+`Select`.
 
 ### The width of a form
 

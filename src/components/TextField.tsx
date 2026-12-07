@@ -35,15 +35,21 @@ import { FieldShell, describedBy, errorId, hintId, type FieldProps } from './Fie
  *
  * `className` lands on the wrapper, which is what an application places.
  *
+ * `mono` sets the mono face, for an identifier or a line of code, with its
+ * contextual alternates off, as a mono `TextArea` does.
+ *
  * Styles ship in `@ekdotico/domico/styles/form.css`.
  */
 export type TextFieldProps = FieldProps &
-  Omit<InputHTMLAttributes<HTMLInputElement>, 'placeholder' | 'aria-invalid' | 'children'>;
+  Omit<InputHTMLAttributes<HTMLInputElement>, 'placeholder' | 'aria-invalid' | 'children'> & {
+    /** The mono face, for codes and identifiers. */
+    mono?: boolean;
+  };
 
 // `forwardRef` rather than a `ref` prop: the peer range starts at React 18,
 // where a function component is not handed its ref.
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, hint, error, id, className, 'aria-describedby': describedby, ...input },
+  { label, hint, error, id, className, mono, 'aria-describedby': describedby, ...input },
   ref,
 ) {
   const ownId = useId();
@@ -56,6 +62,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         ref={ref}
         id={fieldId}
         className="ekd-field-input"
+        data-mono={mono || undefined}
         aria-invalid={error != null || undefined}
         aria-describedby={describedBy(
           hint != null && hintId(fieldId),
@@ -89,7 +96,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
  */
 export const OneTimeCodeField = forwardRef<
   HTMLInputElement,
-  Omit<TextFieldProps, 'type' | 'inputMode' | 'pattern' | 'maxLength' | 'autoComplete'> & {
+  Omit<TextFieldProps, 'type' | 'inputMode' | 'pattern' | 'maxLength' | 'autoComplete' | 'mono'> & {
     /** How many digits the code has. */
     digits?: number;
   }

@@ -232,7 +232,9 @@ export function AppearanceMenu({
     const watch = new MutationObserver((changes) => {
       const another = changes.some(({ target }) => {
         const control = target as Element;
-        return control.getAttribute('aria-expanded') === 'true' && control.getAttribute('aria-controls') !== panelId;
+        // `aria-controls` is a list of ids, and the panel's own toggle may name more than the panel.
+        const controls = control.getAttribute('aria-controls')?.split(/\s+/) ?? [];
+        return control.getAttribute('aria-expanded') === 'true' && !controls.includes(panelId);
       });
       if (another) setOpen(false);
     });
@@ -291,14 +293,23 @@ export function AppearanceMenu({
     const onClick = () => {
       pressedOutside = false;
     };
+    // And one with no click is over too: at a mouse's release, which comes after the focus it moves, or when the
+    // pointer is cancelled. Not at a finger's release, which a tap's focus comes after.
+    const onPointerEnd = (event: PointerEvent) => {
+      if (event.type === 'pointercancel' || event.pointerType === 'mouse') pressedOutside = false;
+    };
 
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerup', onPointerEnd, true);
+    document.addEventListener('pointercancel', onPointerEnd, true);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('click', onClick, true);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointerup', onPointerEnd, true);
+      document.removeEventListener('pointercancel', onPointerEnd, true);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('click', onClick, true);
     };

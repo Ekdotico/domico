@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { describedBy, errorId, hintId, type FieldProps } from './Field.js';
+import { Tooltip } from './Tooltip.js';
 
 /**
  * RadioGroup and Checkbox — the two native choices, each with its label.
@@ -29,7 +30,8 @@ import { describedBy, errorId, hintId, type FieldProps } from './Field.js';
  * own `required` check are the platform's, and nothing here restates them.
  * Server-safe: neither holds state.
  *
- * Styles ship in `@ekdotico/domico/styles/form.css`.
+ * Styles ship in `@ekdotico/domico/styles/form.css`. A segmented group with a
+ * drawing-only choice also needs `@ekdotico/domico/styles/tooltip.css`.
  */
 
 export interface RadioOption {
@@ -37,6 +39,14 @@ export interface RadioOption {
   value: string;
   label: ReactNode;
   disabled?: boolean;
+  /** `look="segmented"` only: a drawing before the word, hidden from a screen reader. */
+  icon?: ReactNode;
+  /**
+   * `look="segmented"` only: the drawing alone. The word stays for a screen
+   * reader and a tooltip shows it, by hover, focus or a finger held on it.
+   * Ignored without `icon`.
+   */
+  iconOnly?: boolean;
 }
 
 /**
@@ -53,6 +63,14 @@ export interface RadioOption {
  *
  * The first radio carries the group's `id` and the rest derive theirs from it,
  * so a `FormFault` link to the group lands on a control that can take focus.
+ *
+ * `look="segmented"` draws the same radios as one bar with a thumb on the
+ * chosen one. Nothing about the group changes: it is a look and not another
+ * control, so the arrow keys, the one Tab stop and the form value are the
+ * platform's. The thumb changes place by a fade; it does not slide. Unsized it
+ * is a form's bar (36px, 40 by touch); `size="medium"` and `size="small"` are
+ * for a panel and for a bar over a block. `fill` takes the whole line.
+ * `legendHidden` keeps the question for a screen reader only.
  */
 export function RadioGroup({
   legend,
@@ -67,6 +85,10 @@ export function RadioGroup({
   disabled,
   id,
   className,
+  look,
+  size,
+  fill,
+  legendHidden,
   'aria-describedby': describedby,
   ...fieldset
 }: Omit<FieldProps, 'label'> &
@@ -86,9 +108,55 @@ export function RadioGroup({
   disabled?: boolean;
   id?: string;
   className?: string;
+  /** `segmented` draws the choices as one bar. Two to five short ones. */
+  look?: 'list' | 'segmented';
+  /** The bar's size, where it is smaller than a form's. */
+  size?: 'medium' | 'small';
+  /** The bar takes the whole line, its segments sharing it. */
+  fill?: boolean;
+  /** Keeps the legend for a screen reader and takes it off the page. */
+  legendHidden?: boolean;
 }) {
   const ownId = useId();
   const groupId = id ?? ownId;
+  const radio = (option: RadioOption, index: number, inputClass: string) => (
+    <input
+      type="radio"
+      id={index === 0 ? groupId : `${groupId}-${index}`}
+      className={inputClass}
+      name={name}
+      value={option.value}
+      required={required}
+      disabled={disabled || option.disabled}
+      {...(value !== undefined
+        ? { checked: value === option.value }
+        : { defaultChecked: defaultValue === option.value })}
+      onChange={onChange ? () => onChange(option.value) : undefined}
+    />
+  );
+  const segment = (option: RadioOption, index: number) => {
+    const iconOnly = option.iconOnly === true && option.icon != null;
+    const label = (
+      <label key={option.value} className="ekd-segment" data-glyph-only={iconOnly || undefined}>
+        {radio(option, index, 'ekd-segment-input')}
+        <span className="ekd-segment-face">
+          {option.icon != null ? (
+            <span className="ekd-segment-icon" aria-hidden="true">
+              {option.icon}
+            </span>
+          ) : null}
+          <span className={iconOnly ? 'sr-only' : 'ekd-segment-word'}>{option.label}</span>
+        </span>
+      </label>
+    );
+    return iconOnly ? (
+      <Tooltip key={option.value} content={option.label}>
+        {label}
+      </Tooltip>
+    ) : (
+      label
+    );
+  };
   return (
     <fieldset
       {...fieldset}
@@ -100,30 +168,24 @@ export function RadioGroup({
         describedby,
       )}
     >
-      <legend className="ekd-choice-legend">{legend}</legend>
+      <legend className={legendHidden ? 'ekd-choice-legend sr-only' : 'ekd-choice-legend'}>{legend}</legend>
       {hint != null ? (
         <p id={hintId(groupId)} className="ekd-field-hint">
           {hint}
         </p>
       ) : null}
-      {options.map((option, index) => (
-        <label key={option.value} className="ekd-choice">
-          <input
-            type="radio"
-            id={index === 0 ? groupId : `${groupId}-${index}`}
-            className="ekd-choice-input"
-            name={name}
-            value={option.value}
-            required={required}
-            disabled={disabled || option.disabled}
-            {...(value !== undefined
-              ? { checked: value === option.value }
-              : { defaultChecked: defaultValue === option.value })}
-            onChange={onChange ? () => onChange(option.value) : undefined}
-          />
-          <span className="ekd-choice-label">{option.label}</span>
-        </label>
-      ))}
+      {look === 'segmented' ? (
+        <div className={fill ? 'ekd-segmented ekd-segmented--fill' : 'ekd-segmented'} data-size={size}>
+          {options.map(segment)}
+        </div>
+      ) : (
+        options.map((option, index) => (
+          <label key={option.value} className="ekd-choice">
+            {radio(option, index, 'ekd-choice-input')}
+            <span className="ekd-choice-label">{option.label}</span>
+          </label>
+        ))
+      )}
       {error != null ? (
         <p id={errorId(groupId)} className="ekd-field-error">
           {error}

@@ -144,7 +144,8 @@ export const TextArea = forwardRef<
       wrap={numbered ? 'off' : textarea.wrap}
       data-ruled={ruled || undefined}
       data-mono={mono || undefined}
-      style={ruled ? ({ '--ekd-area-rows': rows ?? 2, ...textarea.style } as CSSProperties) : textarea.style}
+      // The least height of an area that sizes itself: a ruled one, and a numbered one.
+      style={ruled || numbered ? ({ '--ekd-area-rows': rows ?? 2, ...textarea.style } as CSSProperties) : textarea.style}
       aria-invalid={error != null || over || undefined}
       aria-describedby={describedBy(
         hint != null && hintId(fieldId),

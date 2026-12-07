@@ -27,6 +27,7 @@ export function placeMenu({
   align,
   rtl = false,
   scale = 1,
+  gap = MENU_GAP_PX,
 }: {
   /** The button's rectangle, in viewport coordinates. */
   trigger: OptionListAnchor;
@@ -41,6 +42,8 @@ export function placeMenu({
   /** The line runs right to left. */
   rtl?: boolean;
   scale?: number;
+  /** The distance between the button and the list, at a scale of 1: the menu's unless given. */
+  gap?: number;
 }): OptionListPlacement {
   const band = bars.length > 0 ? optionListBand(bars, viewport) : null;
   return placeOptionList({
@@ -50,7 +53,7 @@ export function placeMenu({
     // The option list's own rule hangs a list from the start edge, or the end edge where the line runs right to
     // left; hanging it from the other edge is asking for the other direction.
     rtl: (align === 'end') !== rtl,
-    gap: MENU_GAP_PX * scale,
+    gap: gap * scale,
     gutter: EDGE_MARGIN_PX * scale,
     ...(band ? { gutterBlock: MENU_BAR_GAP_PX * scale } : {}),
   });

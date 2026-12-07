@@ -1051,15 +1051,21 @@ however long the finger stays. A finger that moves more than 10px is
 scrolling, and shows nothing.
 
 What is written is read from what the control draws, not from its props: two
-letters in a row are a word, and an SVG or an image is not read. So a control
-that draws one character, in any script, counts as an icon. The wrapper of such
-a control carries `data-wordless`.
+letters in a row are a word, as are a letter with its vowel sign (की) and one
+character of Chinese, Japanese or Korean, and an SVG or an image is not read.
+So a control that draws one letter of an alphabet counts as an icon. The
+wrapper of such a control carries `data-wordless`.
 
 **Hide a button's words in one of these ways, or they still count:**
-`display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only` class, or
-an absolute box one pixel wide. Words hidden any other way (`opacity: 0`,
-`font-size: 0`, `width: 0` with `overflow: hidden`, a `clip-path` alone) are
-still counted as words, so such a control gets no long press.
+`display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only` class, an
+absolute box one pixel wide, `opacity: 0`, `font-size: 0`, `width: 0` with
+`overflow` hidden or clipped, or `clip-path: inset(50%)` or more. Words hidden
+any other way are still counted, so such a control gets no long press. Words a
+stylesheet draws itself, in `::before` or `::after`, are not seen at all.
+
+On a laptop with a touch screen the long press holds as it does on a phone; the
+44px targets of the package's controls follow the first pointer and the width
+of the window.
 
 A button with words on it, a plain link and a field keep the platform's own long
 press. A link that is an icon alone gives up the phone's own link menu (open in

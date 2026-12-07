@@ -229,6 +229,7 @@ const COMPONENTS = [
   ['toolbar', ['Toolbar'], 'the toolbar and the toggle button'],
   ['menu', ['Menu button'], 'the menu of a menu button'],
   ['option-list', ['Option list'], 'the option list'],
+  ['listbox', ['Option list', 'Listbox'], 'the listbox'],
   ['sync-status', ['Sync status'], 'the sync status'],
   ['avatar', ['Avatar'], 'the avatar and the avatar stack'],
   // Two entries with no component behind them. They style markup an editor

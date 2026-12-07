@@ -1167,6 +1167,25 @@ await it('AppearanceMenu: a press that was ignored stops counting once it is ove
     await land('out4');
     await land('later4');
     assert.deepEqual(changes, [false, false], 'a press with no click took every later focus for its own');
+    // A press that moved no focus and ends with no click: a mouse's release or a cancelled finger is its end, and the
+    // focus the application moves afterwards is not its own. A finger's release is not: its focus comes after it.
+    const end = (type, pointerType) => act(async () => {
+      const event = new window.Event(type, { bubbles: true });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      $('out4').dispatchEvent(event);
+    });
+    for (const [type, pointerType] of [['pointerup', 'mouse'], ['pointercancel', 'touch']]) {
+      await openFrom('opener4');
+      await send('out4', 'pointerdown');
+      await end(type, pointerType);
+      await land('later4');
+      assert.deepEqual(changes, [false, false], `after a ${pointerType}'s ${type}, the next focus was taken for the press's own`);
+    }
+    await openFrom('opener4');
+    await send('out4', 'pointerdown');
+    await end('pointerup', 'touch');
+    await land('out4');
+    assert.deepEqual(changes, [false], 'the focus a tap moves after its release asked a second time');
     api.ignore = false;
 
     // The element the panel was opened from can no longer take focus: Escape goes on to the anchor.
@@ -1181,6 +1200,12 @@ await it('AppearanceMenu: a press that was ignored stops counting once it is ove
     await act(async () => $('toggle4').setAttribute('aria-expanded', 'false'));
     await act(async () => $('toggle4').setAttribute('aria-expanded', 'true'));
     assert.equal(state(), 'true', 'the panel\'s own toggle closed it');
+    // `aria-controls` is a list: a toggle that names the panel among others is still its toggle.
+    $('toggle4').setAttribute('aria-controls', 'more p4');
+    await act(async () => $('toggle4').setAttribute('aria-expanded', 'false'));
+    await act(async () => $('toggle4').setAttribute('aria-expanded', 'true'));
+    assert.equal(state(), 'true', 'a toggle that lists the panel among others closed it');
+    $('toggle4').setAttribute('aria-controls', 'p4');
     // Another control that says it is closed has opened nothing.
     await act(async () => $('account4').setAttribute('aria-expanded', 'false'));
     assert.equal(state(), 'true', 'a control saying it is closed closed the panel');
@@ -1244,6 +1269,18 @@ await it('The appearance panel with no anchor is held to the height of the windo
   for (const file of ['appearance-only.css', 'components.css']) {
     const { ruleFor, declared } = cssRules(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
     assert.equal(declared(ruleFor('.appearance-menu[data-anchored] .appearance-panel'), 'max-block-size'), 'calc(100dvh - 2 * var(--sp-2))', `${file}: a panel taller than the window cannot be scrolled to its end`);
+  }
+});
+
+await it('The appearance panel stands at the end of the line, which is the left of a right-to-left page', async () => {
+  // With `right`, the panel under its own button ran off the window there: from -188px to 52px at 240px wide.
+  const { readFileSync } = await import('node:fs');
+  for (const file of ['appearance-only.css', 'components.css']) {
+    const { ruleFor, declared } = cssRules(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+    for (const [selector, end] of [['.appearance-panel', '0'], ['.appearance-menu[data-anchored] .appearance-panel', 'var(--sp-4)']]) {
+      assert.equal(declared(ruleFor(selector), 'inset-inline-end'), end, `${file}: ${selector} is not placed from the end of the line`);
+      assert.equal(declared(ruleFor(selector), 'right'), undefined, `${file}: ${selector} is placed from a physical side`);
+    }
   }
 });
 
@@ -5970,6 +6007,10 @@ await it('OptionList renders on the server, hydrates without a mismatch, and sho
  * where a rule and an at-rule stand among every block of the file. D4's case wrote these and D5's case reads with
  * them. `raw` is the stylesheet as it is built, comments stripped; `css` the same through `unscaleCss`.
  */
+// The listbox draws the option list's surface and rows under its own class, with a shorter entry and two row states
+// where the option list has one. Its own case holds those, so the option list's readers pass over them.
+const ofTheListbox = (selector) => /^(?:\.ekd-option-list)?\.ekd-listbox-list/.test(selector);
+
 function cssRules(raw) {
   const css = unscaleCss(raw);
   const blocks = (text) => {
@@ -6073,7 +6114,7 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   walk(everything, '');
   // The rules that name a control's class and set a property, as "selector" or "selector @ at-rule", in file order.
   const setters = (family, ...properties) => rules
-    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .filter((r) => !ofTheListbox(r.selector) && family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
     .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
   const only = (family, property, expected, what) => assert.deepEqual(setters(family, property), expected, `${what}: a rule other than the intended ones sets ${property}`);
   const none = (family, properties, what) => properties.forEach((p) => only(family, p, [], what));
@@ -6550,7 +6591,7 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   assert.equal(val('.appearance-menu[data-anchored]', 'display'), 'contents', 'the wrapper of a trigger-less panel draws a box');
   assert.equal(val(PANEL, 'position'), 'fixed');
   assert.equal(val(PANEL, 'top'), 'var(--sp-2)');
-  assert.equal(val(PANEL, 'right'), 'var(--sp-4)', 'a panel with no anchor is not at the end of the window');
+  assert.equal(val(PANEL, 'inset-inline-end'), 'var(--sp-4)', 'a panel with no anchor is not at the end of the window');
   // `display` is never set on the closed dialog, which would show it.
   assert.ok(!ruleFor('.ekd-dialog')?.body.includes('display:'), 'the dialog sets display, which shows it closed');
   void blocks;
@@ -6640,6 +6681,8 @@ await it('Each split stylesheet defines every class its component writes, every 
     'components/Button.tsx': ['button', 'tooltip'],
     'components/Tooltip.tsx': ['tooltip'],
     'components/OptionList.tsx': ['option-list'],
+    'components/optionRow.tsx': ['option-list'],
+    'components/Listbox.tsx': ['listbox', 'form'],
     'components/Toolbar.tsx': ['toolbar'],
     'components/Kbd.tsx': ['kbd'],
     'components/SyncStatus.tsx': ['sync-status'],
@@ -6940,7 +6983,7 @@ await it('The option list takes the prototype\'s radius and entry, a cell for an
   });
   walk(everything, '');
   const setters = (family, ...properties) => rules
-    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .filter((r) => !ofTheListbox(r.selector) && family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
     .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
   const LIST = /\.ekd-option-list(?![\w-])/;
   const ICON = /\.ekd-option-icon(?![\w-])/;
@@ -9362,10 +9405,11 @@ await it('A button under a tooltip opens no selection and no callout on a touch 
   for (const file of ['tooltip.css', 'components.css']) {
     const { media, selectors, declared } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
     const rule = media
-      .filter((b) => b.prelude === '@media (pointer: coarse)')
+      // Any coarse pointer and not the first one: a laptop's touch screen takes a long press beside its mouse.
+      .filter((b) => b.prelude === '@media (any-pointer: coarse)')
       .flatMap((b) => b.inner)
-      .find((r) => selectors(r.prelude).includes('.ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button)'));
-    assert.ok(rule, `${file} does not hold a button's long press for its tooltip`);
+      .find((r) => selectors(r.prelude).includes('.ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button, .ekd-segment)'));
+    assert.ok(rule, `${file} does not hold a button's long press for its tooltip where a finger can reach it`);
     for (const property of ['user-select', '-webkit-user-select', '-webkit-touch-callout']) {
       assert.equal(declared(rule, property), 'none', `${file}: ${property} is not none`);
     }
@@ -9525,12 +9569,13 @@ await it('The component presses nothing that is no longer there to press', async
     // The component's own press, counted at the method: jsdom itself ignores one on a disabled button, and the page
     // hears one on a button that has left it.
     button.click = () => pressed++;
-    // jsdom has no checkVisibility. This one answers as a browser does for the two ways a page hides a control, and
-    // looks at visibility only where it is asked to.
+    // jsdom has no checkVisibility. This one answers as a browser does for the two ways a page hides a control, from
+    // the control and from what holds it, and looks at visibility only where it is asked to.
     button.checkVisibility = (options) => {
-      const style = window.getComputedStyle(button);
-      if (style.display === 'none') return false;
-      return !((options?.visibilityProperty || options?.checkVisibilityCSS) && style.visibility === 'hidden');
+      for (let node = button; node && node.nodeType === 1; node = node.parentElement) {
+        if (window.getComputedStyle(node).display === 'none') return false;
+      }
+      return !((options?.visibilityProperty || options?.checkVisibilityCSS) && window.getComputedStyle(button).visibility === 'hidden');
     };
     // A long press shows the name, then a slow second press is lifted, and the page changes before the component acts.
     const slowPress = async (change, undo) => {
@@ -9554,6 +9599,10 @@ await it('The component presses nothing that is no longer there to press', async
     assert.equal(pressed, 1, 'a control no longer displayed was pressed');
     await slowPress(() => (button.style.visibility = 'hidden'), () => (button.style.visibility = ''));
     assert.equal(pressed, 1, 'a control made invisible was pressed');
+    // Asked of the browser and not read from the control's own style, which says nothing of what holds it.
+    const holder = view.container.querySelector('#home');
+    await slowPress(() => (holder.style.display = 'none'), () => (holder.style.display = ''));
+    assert.equal(pressed, 1, 'a control in something no longer displayed was pressed');
     await slowPress(() => button.remove(), () => home.prepend(button));
     assert.equal(pressed, 1, 'a control taken out of the page was pressed');
   } finally {
@@ -9580,8 +9629,16 @@ await it('The long press is for a control whose name is not written on it', asyn
     'a drawing that titles itself': tip('Help', own('Help', h('svg', null, h('title', null, 'Help')))),
     'letters inside a drawing': tip('Text size', own('Text size', h('svg', null, h('text', null, 'Aa')))),
     'an icon with a count': tip('Notifications', own('Notifications', h('svg'), h('span', null, '12'))),
+    'words at no opacity': tip('Documents', h('button', null, h('svg'), h('span', { style: { opacity: 0 } }, 'Documents'))),
+    'words at no size': tip('Documents', h('button', null, h('svg'), h('span', { style: { fontSize: 0 } }, 'Documents'))),
+    'words squeezed to nothing': tip('Documents', h('button', null, h('svg'), h('span', { style: { width: 0, overflow: 'hidden' } }, 'Documents'))),
+    'words clipped away': tip('Documents', h('button', null, h('svg'), h('span', { style: { clipPath: 'inset(50%)' } }, 'Documents'))),
   };
   const worded = {
+    'letters sized again inside a box of none': tip('Opens', h('button', null, h('span', { style: { fontSize: 0 } }, h('span', { style: { fontSize: '13px' } }, 'Open')))),
+    'words spilling out of a box of no width': tip('Opens', h('button', null, h('span', { style: { width: 0 } }, 'Open'))),
+    'a word of one character': tip('Save the document', own('Save the document', '存')),
+    'a word of one letter and its vowel sign': tip('Of the document', own('Of the document', 'की')),
     'a button with words': tip('Opens the past versions', h(Button, { variant: 'quiet' }, 'History')),
     'an icon with words': tip('Starts again', h(Button, { icon: TrashIcon }, 'Reset')),
     'Greek words': tip('Νέο έγγραφο', h('button', null, 'Νέο')),
@@ -9649,11 +9706,17 @@ await it('Avatar xs is the 20px picture with its letters and no ring of the surf
   await view.unmount();
   const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const file of ['avatar.css', 'components.css']) {
-    const { ruleFor, declared, at } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    const { ruleFor, declared, at, media, selectors } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
     const rule = ruleFor('.ekd-avatar--xs');
     assert.equal(declared(rule, '--ekd-avatar-size'), 'var(--sp-5)', `${file}: the xs picture is not 20px`);
-    assert.equal(declared(rule, 'border-color'), 'transparent', `${file}: the xs picture keeps the ring`);
-    assert.equal(declared(rule, 'border-width'), undefined, `${file}: with no border, forced colours would draw no edge`);
+    // No border at all: a 2px one, seen or not, left 16px for the letters and grew the disc to 26px for "MW".
+    assert.equal(declared(rule, 'border-width'), '0', `${file}: the xs picture keeps a border inside its 20px`);
+    // Its edge in forced colours is an outline drawn inside it, which takes none of that room.
+    const edge = media.filter((b) => b.prelude === '@media (forced-colors: active)').flatMap((b) => b.inner)
+      .find((r) => selectors(r.prelude).includes('.ekd-avatar--xs'));
+    assert.ok(edge, `${file}: in forced colours the xs picture has no edge`);
+    assert.equal(declared(edge, 'outline'), '1px solid CanvasText', `${file}: in forced colours the xs picture has no edge`);
+    assert.equal(declared(edge, 'outline-offset'), '-1px');
     assert.equal(declared(rule, 'font-size'), 'var(--fs-2xs)');
     assert.equal(declared(rule, 'line-height'), '1');
     assert.equal(declared(rule, 'letter-spacing'), 'var(--tr-wide)');
@@ -9691,11 +9754,19 @@ await it('Logo draws the tile by default, the glyph in the ink when asked, and s
   assert.equal(parse({ compact: true }).className, 'logo logo--compact');
   assert.equal(parse({ variant: 'ink', compact: true }).className, 'logo logo--ink logo--compact');
 
+  // A size passed to the ink lockup is its wordmark's, in px at a scale of 1; with none, the stylesheet's step stands.
+  assert.equal(ink.getAttribute('style'), null, 'an ink lockup with no size writes one');
+  assert.equal(mark.getAttribute('width'), '22');
+  const large = parse({ variant: 'ink', size: 40 });
+  assert.equal(large.getAttribute('style'), '--ekd-logo-size:calc(2.5rem * var(--scale))', 'the ink lockup ignores the size it was passed');
+  assert.equal(large.querySelector('svg').getAttribute('width'), '40');
+  assert.equal(parse({ size: 40 }).getAttribute('style'), null, 'the tile lockup\'s size became the stylesheet\'s business');
+
   const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const file of ['logo.css', 'components.css']) {
     const { ruleFor, declared, media, selectors } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
     assert.equal(declared(ruleFor('.logo--ink'), 'font-weight'), undefined, `${file}: the weight is the word's own`);
-    assert.equal(declared(ruleFor('.logo--ink'), 'font-size'), 'var(--fs-lg)', `${file}: the lockup is not 20px`);
+    assert.equal(declared(ruleFor('.logo--ink'), 'font-size'), 'var(--ekd-logo-size, var(--fs-lg))', `${file}: the lockup is not 20px, or does not take the size it is passed`);
     const glyph = ruleFor('.logo--ink .logo-mark');
     assert.equal(declared(glyph, 'height'), '0.655em', `${file}: the glyph is not 0.655em tall`);
     assert.equal(declared(glyph, 'width'), 'calc(0.655em * 210.86 / 218.57)');
@@ -9783,21 +9854,36 @@ await it('SyncStatus waits with a mark of its own, takes the application\'s mark
   }
 });
 
-await it('A mono text area draws an x between two figures as an x', async () => {
+await it('A mono text area or line draws an x between two figures as an x', async () => {
   // Fira Code's contextual alternate draws it as a times sign, so a code copied by hand is wrong. Computed through
-  // the reset, which turns the feature on for the body: only the area's own declaration of it beats that.
+  // the reset, which turns the feature on for the body: only the control's own declaration of it beats that.
   const { readFileSync } = await import('node:fs');
   for (const sheets of [['reset-only.css', 'form.css'], ['base.css']]) {
-    const { window: page } = new JSDOM('<body><textarea class="ekd-field-input" data-mono></textarea></body>');
+    const { window: page } = new JSDOM('<body><textarea class="ekd-field-input" data-mono></textarea><input class="ekd-field-input" data-mono></body>');
     for (const file of sheets) {
       const style = page.document.createElement('style');
       style.textContent = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8');
       page.document.head.append(style);
     }
-    const computed = page.getComputedStyle(page.document.querySelector('textarea'));
-    assert.equal(computed.getPropertyValue('font-feature-settings'), '"calt" 0', `${sheets.join(' + ')}: contextual alternates are on in a mono area`);
+    for (const control of ['textarea', 'input']) {
+      const computed = page.getComputedStyle(page.document.querySelector(control));
+      assert.equal(computed.getPropertyValue('font-feature-settings'), '"calt" 0', `${sheets.join(' + ')}: contextual alternates are on in a mono ${control}`);
+      assert.equal(computed.getPropertyValue('font-family'), 'var(--font-mono)', `${sheets.join(' + ')}: a mono ${control} is not in the mono face`);
+    }
     page.close();
   }
+});
+
+await it('A single-line field takes mono when asked, and not otherwise', async () => {
+  const { TextField } = await import('../dist/src/components/TextField.js');
+  const plain = await mount(h(TextField, { label: 'Title' }));
+  assert.ok(!plain.container.querySelector('input').hasAttribute('data-mono'), 'a plain field got the mono face');
+  await plain.unmount();
+  const mono = await mount(h(TextField, { label: 'Identifier', mono: true }));
+  const input = mono.container.querySelector('input');
+  assert.ok(input.hasAttribute('data-mono'), 'mono does not reach the input');
+  assert.ok(!input.hasAttribute('mono'), 'mono is written to the input as an attribute of its own');
+  await mono.unmount();
 });
 
 await it('TextArea ruled, numbered and mono: the numbers follow the lines, and are neither read nor copied', async () => {
@@ -9828,7 +9914,17 @@ await it('TextArea ruled, numbered and mono: the numbers follow the lines, and a
   const given = await mount(h(TextArea, { name: 'codes', label: 'Recovery codes', numbered: true, defaultValue: 'a\nb\nc\nd' }));
   assert.equal(given.container.querySelector('.ekd-field-numbers').children.length, 4, 'the first value is not counted');
   assert.equal(given.container.querySelector('textarea').getAttribute('rows'), '4');
+  // A numbered area sizes itself, so its rows are its least height whether or not it is ruled.
+  assert.equal(given.container.querySelector('textarea').style.getPropertyValue('--ekd-area-rows'), '4', 'a numbered area has no least height of its own');
   await given.unmount();
+  // The sideways scrollbar of a long line takes height of its own below the last one, where it would otherwise cover
+  // that line and let the area scroll off its numbers (WebKit and classic scrollbars: 10 to 15px).
+  for (const file of ['form.css', 'components.css']) {
+    const { ruleFor, declared } = cssRules(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+    const numbered = ruleFor('.ekd-field-numbered > textarea.ekd-field-input');
+    assert.equal(declared(numbered, 'field-sizing'), 'content', `${file}: a numbered area's scrollbar is drawn over its last line`);
+    assert.equal(declared(numbered, 'min-block-size'), 'calc(var(--ekd-area-rows) * var(--ekd-area-line) + 2 * var(--sp-1))', `${file}: a numbered area that sizes itself loses its rows`);
+  }
 
   let seen = '';
   const view = await mount(h(TextArea, { id: 'codes', name: 'codes', label: 'Recovery codes', rows: 3, numbered: true, defaultValue: 'a\nb', onChange: (e) => { seen = e.target.value; } }));
@@ -9867,7 +9963,9 @@ await it('TextArea ruled, numbered and mono: the numbers follow the lines, and a
     const column = ruleFor('.ekd-field-numbers');
     assert.equal(declared(column, 'user-select'), 'none', `${file}: the numbers can be selected`);
     assert.equal(declared(column, 'color'), 'var(--burgundy)');
-    assert.equal(declared(ruleFor('dialog .ekd-field-numbers'), 'color'), 'var(--fg-2)',`${file}: in a dialog the numbers are red on a ground where it is 4.27:1`);
+    for (const ground of ['dialog .ekd-field-numbers', '[popover] .ekd-field-numbers']) {
+      assert.equal(declared(ruleFor(ground), 'color'), 'var(--fg-2)', `${file}: ${ground} is red on a raised ground, where it is 4.27:1`);
+    }
     assert.equal(declared(ruleFor('.ekd-field-numbered:focus-within'), 'border-color'), 'var(--accent)', `${file}: the shared box shows no focus`);
     assert.match(declared(ruleFor('.ekd-field-numbered:focus-within'), 'outline'), /var\(--accent\)/);
     assert.equal(declared(ruleFor('.ekd-field-numbered:has(> [aria-invalid="true"])'), 'border-color'), 'var(--danger)');
@@ -9897,6 +9995,507 @@ await it('TextArea ruled, numbered and mono: the numbers follow the lines, and a
       assert.equal(declared(written, 'padding-inline'), '0');
       assert.equal(declared(written, 'background-image'), undefined, `${file}: ${selector} draws writing lines the prototype does not`);
     }
+  }
+});
+
+// --- The segmented control (slice D9) ----------------------------------------
+const ROLES = [{ value: 'editor', label: 'Editor' }, { value: 'viewer', label: 'Viewer' }, { value: 'owner', label: 'Owner', disabled: true }];
+
+await it('RadioGroup look="segmented" is the same native radios drawn as one bar, and a group not asking for it is unchanged', async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const base = { id: 'role', name: 'role', legend: 'Role', options: ROLES };
+  const listed = renderToStaticMarkup(h(RadioGroup, base));
+  assert.ok(!/ekd-segment|data-size|sr-only/.test(listed), `a group that asked for nothing writes the bar's markup: ${listed}`);
+  assert.equal(renderToStaticMarkup(h(RadioGroup, { ...base, look: 'list', size: 'small', fill: true })), listed);
+
+  const chosen = [];
+  const view = await mount(h('form', null, h(RadioGroup, { ...base, look: 'segmented', defaultValue: 'editor', hint: 'Who may write.', onChange: (v) => chosen.push(v) })));
+  const group = view.container.querySelector('fieldset');
+  assert.equal(group.querySelector('legend').textContent, 'Role');
+  assert.equal(group.querySelector('legend').className, 'ekd-choice-legend');
+  assert.equal(document.getElementById(group.getAttribute('aria-describedby')).textContent, 'Who may write.');
+  const radios = [...group.querySelectorAll('.ekd-segmented > label.ekd-segment > input[type="radio"].ekd-segment-input')];
+  assert.deepEqual(
+    radios.map((r) => [r.id, r.name, r.value, r.checked, r.disabled]),
+    [['role', 'role', 'editor', true, false], ['role-1', 'role', 'viewer', false, false], ['role-2', 'role', 'owner', false, true]],
+  );
+  assert.deepEqual(radios.map((r) => r.closest('label').textContent), ['Editor', 'Viewer', 'Owner']);
+  for (const radio of radios) assert.ok(radio.nextElementSibling?.matches('.ekd-segment-face'), 'the face does not follow its radio, so no rule can draw it chosen');
+  assert.equal(group.querySelector('.ekd-segmented').getAttribute('data-size'), null);
+  await act(async () => radios[1].closest('label').click());
+  assert.deepEqual(chosen, ['viewer'], 'a press on the segment did not choose it');
+  assert.equal(new window.FormData(view.container.querySelector('form')).get('role'), 'viewer');
+  await view.unmount();
+
+  const compact = await mount(h(RadioGroup, { ...base, look: 'segmented', size: 'small', fill: true, legendHidden: true, value: 'viewer', onChange: () => {}, error: 'Choose a role.' }));
+  const bar = compact.container.querySelector('.ekd-segmented');
+  assert.equal(bar.getAttribute('data-size'), 'small');
+  assert.ok(bar.classList.contains('ekd-segmented--fill'));
+  assert.equal(compact.container.querySelector('legend').className, 'ekd-choice-legend sr-only', 'a hidden name is not left to a screen reader');
+  assert.equal(compact.container.querySelector('legend').textContent, 'Role');
+  assert.deepEqual([...bar.querySelectorAll('input')].map((r) => r.checked), [false, true, false]);
+  assert.ok(compact.container.querySelector('fieldset').hasAttribute('data-invalid'));
+  assert.ok(compact.container.querySelector('.ekd-field-error'));
+  await compact.unmount();
+});
+
+const ALIGN = [
+  { value: 'start', label: 'Align start', icon: h(SearchIcon), iconOnly: true },
+  { value: 'end', label: 'Align end', icon: h(TrashIcon), iconOnly: true },
+  { value: 'both', label: 'Both', icon: h(SearchIcon) },
+  { value: 'none', label: 'None', iconOnly: true },
+];
+
+await it('An icon-only segment keeps its word for a screen reader, and a tooltip shows it', async () => {
+  const view = await mount(h(RadioGroup, { name: 'align', legend: 'Alignment', look: 'segmented', options: ALIGN }));
+  const [start, , both, none] = view.container.querySelectorAll('label.ekd-segment');
+  assert.equal(start.querySelector('.sr-only')?.textContent, 'Align start', 'the word is not left to a screen reader');
+  assert.equal(start.querySelector('.ekd-segment-icon').getAttribute('aria-hidden'), 'true');
+  assert.ok(start.parentElement.classList.contains('ekd-tooltip'), 'a drawing with no word has no tooltip');
+  assert.equal(start.parentElement.querySelector('[role="tooltip"]').textContent, 'Align start');
+  assert.ok(start.hasAttribute('data-glyph-only'));
+  assert.equal(start.querySelector('input').getAttribute('aria-describedby'), null, 'the name would be read twice');
+  // A word beside its drawing is a word: no tooltip, and it is drawn.
+  assert.equal(both.parentElement.className, 'ekd-segmented');
+  assert.equal(both.querySelector('.ekd-segment-word')?.textContent, 'Both');
+  assert.equal(both.querySelector('.sr-only'), null);
+  // `iconOnly` with no drawing would be an empty segment.
+  assert.equal(none.querySelector('.ekd-segment-word')?.textContent, 'None', 'a segment with no drawing lost its word');
+  assert.equal(none.parentElement.className, 'ekd-segmented');
+  await view.unmount();
+});
+
+await it('A finger held on an icon-only segment shows its name and chooses nothing, and a tap chooses', async () => {
+  const clock = fakeClock();
+  const chosen = [];
+  const view = await mount(h(RadioGroup, { name: 'align', legend: 'Alignment', look: 'segmented', options: ALIGN, onChange: (v) => chosen.push(v) }));
+  try {
+    const segment = view.container.querySelector('label.ekd-segment');
+    const wrapper = segment.parentElement;
+    const face = segment.querySelector('.ekd-segment-face');
+    const { pointer, click } = fingers();
+    assert.ok(wrapper.hasAttribute('data-wordless'), 'the stylesheet is not told to keep the phone\'s own long press off');
+    await pointer(face, 'pointerdown');
+    await clock.tick(500);
+    assert.ok(wrapper.hasAttribute('data-open'), 'a long press did not show the segment\'s name');
+    await pointer(face, 'pointerup');
+    await clock.tick(100);
+    await click(face);
+    assert.deepEqual(chosen, [], 'lifting the finger after a long press chose the segment');
+    assert.equal(segment.querySelector('input').checked, false);
+    await clock.tick(1000);
+    await pointer(face, 'pointerdown');
+    await clock.tick(100);
+    await pointer(face, 'pointerup');
+    await click(face);
+    assert.deepEqual(chosen, ['start'], 'a tap did not choose');
+  } finally {
+    await view.unmount();
+    clock.restore();
+  }
+});
+
+await it('The segmented bar has the prototype\'s sizes and Domico\'s colours, changes its thumb by a fade, and has 44px targets by touch', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const file of ['form.css', 'components.css']) {
+    const { ruleFor, declared, media, selectors } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    const value = (selector, property) => declared(ruleFor(selector), property);
+    const has = (selector, expected) => {
+      for (const [property, wanted] of Object.entries(expected)) assert.equal(value(selector, property), wanted, `${file}: ${selector} { ${property} }`);
+    };
+    has('.ekd-segmented', { background: 'var(--bg-inset)', border: '1px solid var(--rule)', 'border-radius': 'var(--radius-md)', 'padding-inline': '1px' });
+    // The target is the label, over the track's own border: face and 4px, which is /4's 44px by touch.
+    has('.ekd-segment', { 'margin-block': '-1px', 'padding-block': '2px', position: 'relative' });
+    has('.ekd-segment-input', { position: 'absolute', inset: '0', opacity: '0', 'pointer-events': 'none' });
+    has('.ekd-segment-face', {
+      'min-block-size': '36px', 'font-size': 'var(--fs-base)', 'font-weight': 'var(--fw-medium)',
+      color: 'var(--fg-2)', border: '1px solid transparent', 'border-radius': 'var(--radius-sm)',
+    });
+    assert.equal(value('.ekd-segmented[data-size="medium"] .ekd-segment-face', 'min-block-size'), '28px');
+    assert.equal(value('.ekd-segmented[data-size="small"] .ekd-segment-face', 'min-block-size'), '26px');
+    has('.ekd-segment-input:checked + .ekd-segment-face', { background: 'var(--bg-raised)', 'border-color': 'var(--rule-control)', 'box-shadow': 'var(--shadow-1)', color: 'var(--fg-1)' });
+    has('.ekd-segment-input:focus-visible + .ekd-segment-face', { outline: '2px solid var(--accent)' });
+    const fade = value('.ekd-segment-face', 'transition');
+    assert.ok(fade.includes('background-color var(--dur-fast)') && !/transform|left|translate|inset|all/.test(fade), `${file}: the thumb does not change by a fade alone: ${fade}`);
+    const within = (prelude, selector, property) => {
+      const rules = media.filter((b) => b.prelude === prelude).flatMap((b) => b.inner);
+      const rule = rules.find((r) => selectors(r.prelude).includes(selector) && declared(r, property) !== undefined);
+      return rule && declared(rule, property);
+    };
+    const TOUCH = '@media (pointer: coarse), (max-width: 759px)';
+    for (const size of ['', '[data-size="medium"]', '[data-size="small"]']) {
+      assert.equal(within(TOUCH, `.ekd-segmented${size} .ekd-segment-face`, 'min-block-size'), '40px', `${file}: a segment of size ${size || 'large'} is under 44px by touch`);
+    }
+    assert.equal(within(TOUCH, '.ekd-segment[data-glyph-only]', 'min-inline-size'), '44px', `${file}: a drawing alone is under 44px wide by touch`);
+    assert.equal(within('@media (prefers-reduced-motion: reduce)', '.ekd-segment-face', 'transition'), 'none');
+    assert.equal(within('@media (forced-colors: active)', '.ekd-segment-input:checked + .ekd-segment-face', 'background'), 'Highlight', `${file}: in forced colours the chosen segment is not told apart`);
+    assert.equal(within('@media (forced-colors: active)', '.ekd-segment-input:checked + .ekd-segment-face', 'color'), 'HighlightText');
+  }
+  // The phone's selection and callout are kept off a wordless segment as off a wordless button.
+  for (const file of ['tooltip.css', 'components.css']) {
+    assert.match(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')), /\.ekd-tooltip\[data-wordless\] > :is\(button, \[role="button"\], \.ekd-button, \.ekd-segment\)/, file);
+  }
+});
+
+// --- The listbox (slice D9) --------------------------------------------------
+const LANGUAGES = [
+  { value: 'el', label: 'Greek' },
+  { value: 'en', label: 'English' },
+  { value: 'de', label: 'German', disabled: true },
+  { value: 'es', label: 'Spanish' },
+  { value: 'sv', label: 'Swedish' },
+];
+
+/** A `Listbox` the application controls, mounted, with what it was told and the parts a case reads. */
+async function listbox(props = {}, around = (el) => el) {
+  const { Listbox } = await import('../dist/src/components/index.js');
+  const chosen = [];
+  const outer = [];
+  function Held() {
+    const [value, setValue] = React.useState(props.value ?? 'en');
+    return h('div', { onKeyDown: (event) => outer.push(event.key) },
+      around(h(Listbox, { id: 'lang', label: 'Language', options: LANGUAGES, ...props, value, onChange: (next) => { chosen.push(next); setValue(next); } })));
+  }
+  const view = await mount(h(Held));
+  const button = view.container.querySelector('[role="combobox"]');
+  const list = view.container.querySelector('[role="listbox"]');
+  const surface = list.closest('.ekd-option-list');
+  const rows = () => [...list.querySelectorAll('[role="option"]')];
+  const active = () => {
+    const id = button.getAttribute('aria-activedescendant');
+    return id == null ? null : document.getElementById(id)?.querySelector('.ekd-option-label')?.textContent ?? `no element ${id}`;
+  };
+  const open = () => button.getAttribute('aria-expanded') === 'true';
+  const press = async (key, init = {}) => {
+    let event;
+    await act(async () => { event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }); button.dispatchEvent(event); });
+    return event;
+  };
+  return { ...view, button, list, surface, rows, active, open, press, chosen, outer };
+}
+
+await it('Listbox is a combobox named by its label, showing the chosen value, with its list in the page and closed', async () => {
+  const box = await listbox({ hint: 'The document\'s language.', error: 'Choose one.' });
+  assert.equal(box.button.tagName, 'BUTTON');
+  assert.equal(box.button.type, 'button');
+  assert.equal(box.button.id, 'lang');
+  assert.equal(box.container.querySelector('label').htmlFor, 'lang');
+  assert.equal(box.container.querySelector('label').textContent, 'Language');
+  assert.equal(box.button.getAttribute('aria-haspopup'), 'listbox');
+  assert.equal(box.button.getAttribute('aria-expanded'), 'false');
+  assert.equal(box.button.getAttribute('aria-controls'), box.list.id);
+  assert.equal(box.button.getAttribute('aria-activedescendant'), null);
+  assert.equal(box.button.getAttribute('aria-invalid'), 'true');
+  assert.deepEqual(box.button.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id).textContent), ['The document\'s language.', 'Choose one.']);
+  assert.equal(box.button.textContent, 'English');
+  assert.equal(box.list.getAttribute('aria-label'), 'Language');
+  assert.equal(box.list.getAttribute('tabindex'), '-1', 'a list that scrolls would be a Tab stop');
+  assert.equal(box.surface.getAttribute('popover'), 'manual');
+  assert.ok(!box.surface.hasAttribute('data-open'));
+  assert.deepEqual(box.rows().map((row) => [row.textContent, row.getAttribute('aria-selected'), row.getAttribute('aria-disabled')]),
+    [['Greek', 'false', null], ['English', 'true', null], ['German', 'false', 'true'], ['Spanish', 'false', null], ['Swedish', 'false', null]]);
+  assert.deepEqual(box.rows().map((row) => row.querySelector('.ekd-listbox-tick') != null), [false, true, false, false, false], 'the tick is not on the chosen row alone');
+  assert.equal(box.container.querySelector('.ekd-listbox-tick').getAttribute('aria-hidden'), 'true');
+  await box.unmount();
+
+  const bare = await listbox({ labelHidden: true, value: 'zz', variant: 'quiet' });
+  assert.equal(bare.container.querySelector('label'), null);
+  assert.equal(bare.button.getAttribute('aria-label'), 'Language');
+  assert.equal(bare.button.textContent, '', 'a value that is no option was drawn as one');
+  assert.equal(bare.button.getAttribute('data-variant'), 'quiet');
+  assert.ok(!bare.button.classList.contains('ekd-field-input'), 'a quiet box is drawn as a form field');
+  assert.equal(bare.button.getAttribute('aria-describedby'), null);
+  await bare.unmount();
+});
+
+await it('Listbox takes the authoring practice\'s keys: arrows, Home, End and Page keys move, Enter and Space choose, Escape and Tab leave', async () => {
+  const box = await listbox();
+  const { press, button } = box;
+  await act(async () => button.focus());
+  for (const [key, at] of [['ArrowDown', 'English'], ['ArrowUp', 'English'], ['Enter', 'English'], [' ', 'English'], ['Home', 'Greek'], ['End', 'Swedish']]) {
+    const event = await press(key);
+    assert.ok(box.open(), `${JSON.stringify(key)} did not open the list`);
+    assert.ok(event.defaultPrevented, `${JSON.stringify(key)} kept its default action`);
+    assert.equal(box.active(), at, `${JSON.stringify(key)} opened on the wrong option`);
+    assert.ok(box.surface.hasAttribute('data-open'));
+    await press('Escape');
+    assert.ok(!box.open());
+  }
+  assert.deepEqual(box.chosen, [], 'opening and leaving chose something');
+
+  await press('ArrowDown');
+  await press('ArrowDown');
+  assert.equal(box.active(), 'Spanish', 'the disabled option was not passed over');
+  assert.equal(box.rows()[3].hasAttribute('data-active'), true);
+  assert.equal(box.rows()[1].getAttribute('aria-selected'), 'true', 'moving changed what is chosen');
+  await press('ArrowDown');
+  await press('ArrowDown');
+  assert.equal(box.active(), 'Swedish', 'the list wrapped past its end');
+  await press('Home');
+  assert.equal(box.active(), 'Greek');
+  await press('ArrowUp');
+  assert.equal(box.active(), 'Greek', 'the list wrapped past its start');
+  await press('PageDown');
+  assert.equal(box.active(), 'Swedish');
+  await press('PageUp');
+  assert.equal(box.active(), 'Greek');
+  await press('End');
+  assert.equal(box.active(), 'Swedish');
+  const entered = await press('Enter');
+  assert.ok(entered.defaultPrevented);
+  assert.ok(!box.open());
+  assert.deepEqual(box.chosen, ['sv']);
+  assert.equal(button.textContent, 'Swedish');
+  assert.equal(button.getAttribute('aria-activedescendant'), null);
+  same(document.activeElement, button, 'focus left the box');
+
+  // Enter on what is already chosen says nothing new.
+  await press('Enter');
+  await press('Enter');
+  assert.deepEqual(box.chosen, ['sv']);
+  await press('ArrowDown');
+  await press('Home');
+  await press(' ');
+  assert.deepEqual(box.chosen, ['sv', 'el'], 'Space did not choose');
+  await press('ArrowDown', { altKey: true });
+  assert.ok(box.open(), 'Alt and Down did not open the list');
+  await press('ArrowDown');
+  await press('ArrowUp', { altKey: true });
+  assert.ok(!box.open());
+  assert.deepEqual(box.chosen, ['sv', 'el', 'en'], 'Alt and Up did not choose and close');
+
+  await press('ArrowDown');
+  await press('ArrowDown');
+  const tab = await press('Tab');
+  assert.ok(!tab.defaultPrevented, 'Tab was taken from the page');
+  assert.ok(!box.open());
+  assert.equal(box.chosen.length, 3, 'Tab chose the highlighted option');
+
+  // Escape is the list's while it is open, and the dialog's or the panel's once it is not.
+  await press('ArrowDown');
+  box.outer.length = 0;
+  const closing = await press('Escape');
+  assert.ok(closing.defaultPrevented, 'Escape would close an enclosing dialog with the list');
+  assert.deepEqual(box.outer, [], 'Escape reached what holds the list');
+  const again = await press('Escape');
+  assert.ok(!again.defaultPrevented);
+  assert.deepEqual(box.outer, ['Escape'], 'Escape on a closed box never reaches what holds it');
+  // Left and Right are a toolbar's while it is closed and nobody's while it is open.
+  assert.ok(!(await press('ArrowRight')).defaultPrevented);
+  await press('ArrowDown');
+  assert.ok((await press('ArrowRight')).defaultPrevented);
+  assert.ok((await press('ArrowLeft')).defaultPrevented);
+  await press('Escape');
+  // A chord is the browser's.
+  for (const init of [{ ctrlKey: true }, { metaKey: true }]) {
+    assert.ok(!(await press('f', init)).defaultPrevented);
+    assert.ok(!(await press('ArrowDown', init)).defaultPrevented);
+    assert.ok(!box.open());
+  }
+  let released;
+  await act(async () => { released = new window.KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }); button.dispatchEvent(released); });
+  assert.ok(released.defaultPrevented, 'an engine that presses on the release of Space would open the list again');
+  await box.unmount();
+});
+
+await it('Listbox type-ahead moves among the options by what is typed, and chooses nothing by itself', async () => {
+  const clock = fakeClock();
+  const box = await listbox({ value: 'el' });
+  try {
+    await box.press('s');
+    assert.ok(box.open(), 'a letter did not open the list');
+    assert.equal(box.active(), 'Spanish');
+    // The same letter again goes round the options that start with it.
+    await box.press('s');
+    assert.equal(box.active(), 'Swedish');
+    await box.press('s');
+    assert.equal(box.active(), 'Spanish');
+    await clock.tick(500);
+    // Letters typed together are one word, and a space among them is part of it.
+    await box.press('s');
+    await box.press('w');
+    assert.equal(box.active(), 'Swedish');
+    await box.press(' ');
+    assert.ok(box.open(), 'a space in a word chose the option');
+    await clock.tick(500);
+    await box.press('g');
+    assert.equal(box.active(), 'Greek', 'a disabled option was matched, or the word was not begun afresh');
+    await box.press('q');
+    assert.equal(box.active(), 'Greek', 'a letter that matches nothing moved the highlight');
+    assert.deepEqual(box.chosen, []);
+  } finally {
+    await box.unmount();
+    clock.restore();
+  }
+});
+
+await it('Listbox opens and chooses by a press, highlights under the pointer, and closes on a press outside or on leaving', async () => {
+  const box = await listbox({}, (el) => h('div', null, el, h('button', { id: 'elsewhere' }, 'Elsewhere')));
+  const elsewhere = document.getElementById('elsewhere');
+  const click = (target) => act(async () => target.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true })));
+  const point = async (target, type, init = {}) => {
+    const event = new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, ...init });
+    await act(async () => { target.dispatchEvent(event); });
+    return event;
+  };
+  await click(box.button);
+  assert.ok(box.open());
+  same(document.activeElement, box.button, 'a press did not leave focus on the box, so no key reaches it');
+  assert.equal(box.active(), 'English');
+  await click(box.button);
+  assert.ok(!box.open(), 'a second press did not close the list');
+
+  await click(box.button);
+  assert.ok((await point(box.rows()[0], 'pointerdown')).defaultPrevented, 'a press on a row would move focus out of the box');
+  await point(box.rows()[3], 'pointermove');
+  assert.equal(box.active(), 'Spanish');
+  await point(box.rows()[2], 'pointermove');
+  assert.equal(box.active(), 'Spanish', 'the pointer highlighted a disabled option');
+  await click(box.rows()[2]);
+  assert.ok(box.open(), 'a press on a disabled option closed the list');
+  assert.deepEqual(box.chosen, []);
+  await click(box.rows()[3]);
+  assert.ok(!box.open());
+  assert.deepEqual(box.chosen, ['es']);
+
+  await click(box.button);
+  await point(box.surface, 'pointerdown');
+  assert.ok(box.open(), 'a press on the list itself closed it');
+  await point(elsewhere, 'pointerdown');
+  assert.ok(!box.open(), 'a press outside left the list open');
+  await click(box.button);
+  const label = box.container.querySelector('label');
+  let down;
+  await act(async () => { down = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }); label.dispatchEvent(down); });
+  assert.ok(down.defaultPrevented, 'a press on the box\'s own label would close the list and open it again');
+  assert.ok(box.open());
+  await act(async () => elsewhere.focus());
+  assert.ok(!box.open(), 'the list stayed open after focus left');
+  await box.unmount();
+
+  const off = await listbox({ disabled: true });
+  assert.ok(off.button.disabled);
+  await off.unmount();
+});
+
+await it('A listbox value drawn as a glyph keeps its name for a screen reader, and under a tooltip is named once', async () => {
+  const options = [{ value: 'solid', label: 'Solid', icon: h(SearchIcon) }, { value: 'dashed', label: 'Dashed', icon: h(TrashIcon) }];
+  const box = await listbox(
+    { options, value: 'dashed', valueAs: 'icon', variant: 'quiet', labelHidden: true, label: 'Line style' },
+    (el) => h(Tooltip, { content: 'Line style' }, el),
+  );
+  const value = box.button.querySelector('.ekd-listbox-value');
+  assert.equal(value.querySelector('.sr-only')?.textContent, 'Dashed', 'a glyph has no name');
+  assert.equal(value.querySelector('[aria-hidden="true"] svg') != null, true);
+  assert.equal(box.button.textContent, 'Dashed');
+  same(box.button.parentElement, box.container.querySelector('.ekd-tooltip'), 'the box is not the tooltip\'s control, so no long press finds it');
+  assert.equal(box.button.getAttribute('aria-describedby'), null, 'the name would be read twice');
+  assert.deepEqual(box.rows().map((row) => [row.querySelector('.ekd-option-label').textContent, row.querySelector('.ekd-option-icon') != null]), [['Solid', true], ['Dashed', true]]);
+  assert.ok(box.container.querySelector('.ekd-tooltip').hasAttribute('data-wordless'), 'a glyph box gets no long press');
+  await box.press('ArrowDown');
+  await box.press('ArrowUp');
+  await box.press('Enter');
+  assert.deepEqual(box.chosen, ['solid']);
+  await box.unmount();
+
+  const worded = await listbox({}, (el) => h(Tooltip, { content: 'The language of the whole document' }, el));
+  assert.equal(worded.button.getAttribute('aria-describedby'), worded.container.querySelector('[role="tooltip"]').id);
+  await worded.unmount();
+});
+
+await it('Listbox opens under its box or above where there is no room, and is placed again when the page or a container scrolls', async () => {
+  let box = { x: 40, y: 100, width: 200, height: 40 };
+  const rect = ({ x, y, width, height }) => ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height });
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 600, configurable: true });
+  const view = await listbox();
+  // On the two elements themselves, so no stub another case left on a prototype is read in their place.
+  view.button.getBoundingClientRect = () => rect(box);
+  view.surface.getBoundingClientRect = () => rect({ x: 0, y: 0, width: 220, height: 160 });
+  try {
+    await view.press('ArrowDown');
+    assert.equal(view.surface.dataset.placement, 'below');
+    assert.deepEqual([view.surface.style.left, view.surface.style.top], ['40px', '144px'], 'not 4px under the box, from its start edge');
+    assert.equal(view.surface.style.minInlineSize, '200px', 'the list may be narrower than its box');
+    box = { x: 40, y: 540, width: 200, height: 40 };
+    await act(async () => document.body.dispatchEvent(new window.Event('scroll')));
+    assert.equal(view.surface.dataset.placement, 'above', 'a scroll did not place the list again');
+    assert.equal(view.surface.style.top, '376px');
+    box = { x: 40, y: 100, width: 200, height: 40 };
+    await act(async () => window.dispatchEvent(new window.Event('resize')));
+    assert.equal(view.surface.style.top, '144px', 'a resize did not place the list again');
+    await view.press('Escape');
+    assert.equal(view.surface.dataset.placement, undefined, 'the next opening would be seen at the last place before it is placed');
+    box = { x: 40, y: 540, width: 200, height: 40 };
+    await act(async () => window.dispatchEvent(new window.Event('resize')));
+    assert.equal(view.surface.style.top, '144px', 'a closed list is still placed on resize');
+  } finally {
+    await view.unmount();
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+  }
+  const { placeMenu } = await import('../dist/src/components/menuPlacement.js');
+  const menu = { trigger: { x: 0, y: 100, width: 40, height: 40 }, size: { width: 100, height: 100 }, viewport: { width: 1000, height: 600 }, bars: [], align: 'start' };
+  assert.equal(placeMenu(menu).y, 146, 'the menu\'s own gap changed');
+  assert.equal(placeMenu({ ...menu, gap: 4 }).y, 144);
+  assert.equal(placeMenu({ ...menu, gap: 4, scale: 1.5 }).y, 146);
+});
+
+await it('Listbox in a toolbar is one of its controls: Left and Right pass it, and its own keys stay its own', async () => {
+  const box = await listbox({ variant: 'quiet', labelHidden: true }, (el) =>
+    h(Toolbar, { label: 'Table' }, h('button', { id: 'before' }, 'Before'), el, h('button', { id: 'after' }, 'After')));
+  const before = document.getElementById('before');
+  await act(async () => before.focus());
+  await act(async () => key(before, { key: 'ArrowRight' }));
+  same(document.activeElement, box.button, 'the toolbar did not reach the box');
+  await act(async () => key(box.button, { key: 'ArrowRight' }));
+  same(document.activeElement, document.getElementById('after'), 'the toolbar could not leave the box');
+  await act(async () => box.button.focus());
+  await box.press('End');
+  assert.ok(box.open());
+  same(document.activeElement, box.button, 'End moved the toolbar and not the list');
+  await box.press('ArrowLeft');
+  same(document.activeElement, box.button, 'Left left an open list behind');
+  assert.ok(box.open());
+  await box.unmount();
+});
+
+await it('The listbox\'s box and rows have the prototype\'s measures and Domico\'s marks, in its own sheet and the whole one', async () => {
+  const { readFileSync } = await import('node:fs');
+  const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const file of ['listbox.css', 'components.css']) {
+    const { ruleFor, declared, media, selectors } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    const has = (selector, expected) => {
+      for (const [property, wanted] of Object.entries(expected)) assert.equal(declared(ruleFor(selector), property), wanted, `${file}: ${selector} { ${property} }`);
+    };
+    const within = (prelude, selector, property) => {
+      const rule = media.filter((b) => b.prelude === prelude).flatMap((b) => b.inner).find((r) => selectors(r.prelude).includes(selector) && declared(r, property) !== undefined);
+      return rule && declared(rule, property);
+    };
+    const LIST = '.ekd-option-list.ekd-listbox-list';
+    const ROW = '.ekd-listbox-list .ekd-option-list-options > .ekd-option';
+    has('.ekd-listbox', { display: 'flex', 'min-block-size': '40px', cursor: 'pointer' });
+    has('.ekd-listbox[data-variant="compact"]', { 'min-block-size': '28px', 'font-size': 'var(--fs-sm)', border: '1px solid var(--rule-control)' });
+    has('.ekd-listbox[data-variant="quiet"]', { 'min-block-size': '24px', 'border-block-end': '1px solid transparent', font: 'inherit' });
+    has('.ekd-listbox[data-variant="quiet"]:is(:hover, [aria-expanded="true"]):not(:disabled)', { 'border-block-end-color': 'var(--rule-control)' });
+    // The list is not shown until it is open: the option list's own `display` beats the popover's.
+    has(`${LIST}:not([data-open])`, { display: 'none' });
+    has(LIST, { 'inline-size': 'max-content', 'max-block-size': 'min(20rem, 60vh)', 'animation-duration': 'var(--dur-fast)', '--ekd-rise': '-2px' });
+    has(`${LIST}[data-placement="above"]`, { '--ekd-rise': '2px' });
+    has(ROW, { 'min-block-size': '36px', 'border-radius': 'var(--radius-md)', 'border-color': 'transparent', background: 'transparent', 'box-shadow': 'none' });
+    has(`${ROW}[data-active]`, { background: 'var(--accent-soft)', 'border-color': 'var(--accent)', 'box-shadow': 'inset 0 0 0 1px var(--accent)' });
+    has(`${ROW}[aria-disabled="true"]`, { color: 'var(--fg-3)', cursor: 'default' });
+    has('.ekd-listbox-tick', { 'margin-inline-start': 'auto', color: 'var(--accent)' });
+    const TOUCH = '@media (pointer: coarse), (max-width: 759px)';
+    assert.equal(within(TOUCH, ROW, 'min-block-size'), '44px', `${file}: a row is under 44px by touch`);
+    for (const selector of ['.ekd-listbox', '.ekd-listbox[data-variant]']) assert.equal(within(TOUCH, selector, 'min-block-size'), '44px', `${file}: ${selector} is under 44px by touch`);
+    assert.equal(within(TOUCH, '.ekd-listbox', 'min-inline-size'), '44px');
+    const FORCED_COLOURS = '@media (forced-colors: active)';
+    assert.equal(within(FORCED_COLOURS, ROW, 'border-color'), 'Canvas', `${file}: in forced colours every row at rest is framed, its transparent border being inked`);
+    assert.equal(within(FORCED_COLOURS, `${ROW}[aria-selected="true"]`, 'forced-color-adjust'), 'auto', `${file}: a chosen row that is not highlighted is painted as the highlight's text on nothing`);
+    assert.equal(within(FORCED_COLOURS, `${ROW}[data-active]`, 'background'), 'Highlight', `${file}: in forced colours the highlighted row is not told apart`);
+    assert.equal(within(FORCED_COLOURS, `${ROW}[data-active]`, 'color'), 'HighlightText');
   }
 });
 

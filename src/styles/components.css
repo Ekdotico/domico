@@ -1136,8 +1136,9 @@
    capitals of Crimson Pro, whose E is 0.578em. The word is the medium weight.
    20px: the prototype's 22px falls midway between two steps of the scale, and
    the smaller is taken. Ink and not gilt: this is the link to the reader's
-   documents, and gilt is not for what can be pressed. */
-.logo--ink { font-size: var(--fs-lg); }
+   documents, and gilt is not for what can be pressed. A `size` passed to the
+   component sets --ekd-logo-size, as a title page does. */
+.logo--ink { font-size: var(--ekd-logo-size, var(--fs-lg)); }
 .logo--ink .logo-mark {
   width: calc(0.655em * 210.86 / 218.57);
   height: 0.655em;
@@ -2242,7 +2243,8 @@ textarea.ekd-field-input[data-ruled][readonly]:not(:disabled),
   border-block-end: 1px dashed var(--rule-control);
   border-radius: 0;
 }
-textarea.ekd-field-input[data-mono] {
+textarea.ekd-field-input[data-mono],
+input.ekd-field-input[data-mono] {
   font-family: var(--font-mono);
   font-size: var(--fs-base);
   letter-spacing: var(--tr-wide);
@@ -2271,6 +2273,11 @@ textarea.ekd-field-input[data-mono] {
   border: 0;
   line-height: var(--ekd-area-line);
   resize: none;
+  /* It sizes itself, where the engine can, so that the sideways scrollbar of a
+     long line has room of its own below the last one: inside a height counted
+     in rows it covered that line, and the area scrolled off its numbers. */
+  field-sizing: content;
+  min-block-size: calc(var(--ekd-area-rows) * var(--ekd-area-line) + 2 * var(--sp-1));
 }
 /* The ring is the box's; the area's own is made transparent, which forced
    colours still ink. */
@@ -2317,10 +2324,12 @@ textarea.ekd-field-input[data-mono] {
   font-family: var(--font-mono);
   font-size: var(--fs-base);
 }
-/* A dialog's ground is the raised one, where the red is 4.27:1 in parchment
-   dark: there the numbers take the hint's ink. The element and not the
-   dialog's class, which this entry does not draw. */
-dialog .ekd-field-numbers { color: var(--fg-2); }
+/* A dialog's ground is the raised one, and a popover's, where the red is
+   4.27:1 in parchment dark: there the numbers take the hint's ink. The element
+   and the attribute and not a class of the package's, which this entry does not
+   draw. A raised box of an application's own cannot be told from the page. */
+dialog .ekd-field-numbers,
+[popover] .ekd-field-numbers { color: var(--fg-2); }
 /* Select: the native element, so the list, the keyboard and the type-ahead are
    the platform's, on every device. `appearance: none` leaves the closed
    control to the tokens, as it does for the choices; the chevron is the icon
@@ -2539,6 +2548,157 @@ dialog .ekd-field-numbers { color: var(--fg-2); }
      platform's own control is the one it knows how to paint. */
   .ekd-choice-input { appearance: auto; }
   .ekd-choice-input::before { display: none; }
+}
+
+/* The segmented look (RadioGroup `look="segmented"`): the same radios as one
+   bar, with a raised face, the thumb, on the chosen one. The thumb is the
+   face's own ground, so a change of choice is a fade and nothing slides.
+
+   The track is 2px round the faces: a 1px line and 1px of padding, a border
+   rather than a shadow so forced colours keep it. Each label reaches over that
+   line, so the target is the face and 4px: 44px by touch. The radio lies under
+   the whole label, unseen, and takes no pointer: a press lands on the label,
+   which is what the tooltip's long press can hold back.
+
+   The chosen face is bounded by --rule-control, 3:1 against the track and the
+   face, since the two grounds alone are not. */
+.ekd-segmented {
+  display: flex;
+  inline-size: fit-content;
+  min-inline-size: min(calc(14rem * var(--scale)), 100%);
+  max-inline-size: 100%;
+  padding-inline: 1px;
+  background: var(--bg-inset);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  line-height: 1.2;
+}
+.ekd-segmented[data-size] {
+  display: inline-flex;
+  min-inline-size: 0;
+}
+.ekd-segmented--fill,
+.ekd-segmented--fill[data-size] {
+  display: flex;
+  inline-size: 100%;
+  container-type: inline-size;
+}
+/* A legend a screen reader alone hears leaves no space above the choices. */
+.ekd-choice-group > .ekd-choice-legend.sr-only + * { margin-block-start: 0; }
+/* A drawing alone is inside its tooltip's wrapper, which takes its share of
+   spare room as a segment does. */
+.ekd-segmented > .ekd-tooltip { flex-grow: 1; }
+.ekd-segment {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin-block: -1px;
+  padding-block: 2px;
+  cursor: pointer;
+}
+.ekd-segment-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.ekd-segment-face {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6px * var(--scale));
+  min-inline-size: 0;
+  min-block-size: calc(36px * var(--scale));
+  padding-inline: var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  color: var(--fg-2);
+  text-align: center;
+  transition:
+    color var(--dur-fast) var(--ease-crisp),
+    background-color var(--dur-fast) var(--ease-crisp),
+    border-color var(--dur-fast) var(--ease-crisp),
+    box-shadow var(--dur-fast) var(--ease-crisp);
+}
+.ekd-segmented[data-size="medium"] .ekd-segment-face {
+  min-block-size: calc(28px * var(--scale));
+  font-size: var(--fs-sm);
+}
+.ekd-segmented[data-size="small"] .ekd-segment-face {
+  min-block-size: calc(26px * var(--scale));
+  font-size: var(--fs-sm);
+}
+/* A long word wraps; it is never cut off. */
+.ekd-segment-word {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.ekd-segment-icon {
+  display: inline-flex;
+  flex: none;
+  inline-size: calc(1rem * var(--scale));
+  block-size: calc(1rem * var(--scale));
+}
+.ekd-segment-icon > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+.ekd-segment:hover > .ekd-segment-face { color: var(--fg-1); }
+.ekd-segment-input:checked + .ekd-segment-face {
+  background: var(--bg-raised);
+  border-color: var(--rule-control);
+  box-shadow: var(--shadow-1);
+  color: var(--fg-1);
+}
+.ekd-segment-input:focus-visible + .ekd-segment-face {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ekd-segment:has(> .ekd-segment-input:disabled) { cursor: not-allowed; }
+.ekd-segment > .ekd-segment-input:disabled + .ekd-segment-face { color: var(--fg-3); }
+.ekd-choice-group[data-invalid] .ekd-segmented { border-color: var(--danger); }
+/* A narrow bar that fills its line gives up padding, then the drawings that
+   have a word beside them. */
+@container (max-width: 16rem) {
+  .ekd-segment-face {
+    gap: var(--sp-1);
+    padding-inline: var(--sp-2);
+  }
+}
+@container (max-width: 13.5rem) {
+  .ekd-segment:not([data-glyph-only]) .ekd-segment-icon { display: none; }
+  .ekd-segment:not([data-glyph-only]) .ekd-segment-face { padding-inline: var(--sp-1); }
+}
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-segmented .ekd-segment-face,
+  .ekd-segmented[data-size="medium"] .ekd-segment-face,
+  .ekd-segmented[data-size="small"] .ekd-segment-face { min-block-size: calc(40px * var(--scale)); }
+  .ekd-segment[data-glyph-only] { min-inline-size: calc(44px * var(--scale)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ekd-segment-face { transition: none; }
+}
+@media (forced-colors: active) {
+  .ekd-segment-input:checked + .ekd-segment-face {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .ekd-segment > .ekd-segment-input:disabled + .ekd-segment-face { color: GrayText; }
+  .ekd-segment > .ekd-segment-input:checked:disabled + .ekd-segment-face {
+    background: GrayText;
+    border-color: GrayText;
+    color: Canvas;
+  }
 }
 
 /* --- Form fault ---------------------------------------------------------- */
@@ -2960,9 +3120,10 @@ dialog .ekd-field-numbers { color: var(--fg-2); }
    component's long press), so the browser's own long press over it starts
    nothing: no selection, and no callout over a link drawn as a button.
    `data-wordless` is the component's, written where it finds no word on the
-   control; a control with words, a plain link and a field keep the platform's. */
-@media (pointer: coarse) {
-  .ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button) {
+   control; a control with words, a plain link and a field keep the platform's.
+   `any-pointer`, since a laptop's touch screen takes the same long press. */
+@media (any-pointer: coarse) {
+  .ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button, .ekd-segment) {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -3675,6 +3836,151 @@ dialog .ekd-field-numbers { color: var(--fg-2); }
   .ekd-option-match { text-decoration: underline; }
 }
 
+/* --- Listbox ------------------------------------------------------------- */
+/* Listbox: a button that shows the chosen value, and the option list's surface
+   and rows under it. The field variant is a form field (`.ekd-field-input`,
+   from form.css) with its value at the start and a chevron at the end, so it
+   stands in a form as a `Select` does. `compact` is a small box and `quiet`
+   the words alone, with a line under them on hover and while open, in the type
+   of whatever holds it. By touch each is 44px. */
+.ekd-listbox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-block-size: calc(40px * var(--scale));
+  text-align: start;
+  cursor: pointer;
+}
+.ekd-listbox[aria-expanded="true"] { border-color: var(--accent); }
+.ekd-listbox:disabled {
+  color: var(--fg-3);
+  cursor: not-allowed;
+}
+.ekd-listbox[data-variant="compact"] {
+  display: inline-flex;
+  gap: var(--sp-1);
+  min-block-size: calc(28px * var(--scale));
+  padding: 2px calc(6px * var(--scale)) 2px var(--sp-2);
+  background: var(--bg-inset);
+  color: var(--fg-1);
+  border: 1px solid var(--rule-control);
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+.ekd-listbox[data-variant="quiet"] {
+  display: inline-flex;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-block-size: calc(24px * var(--scale));
+  padding: 0;
+  background: transparent;
+  color: var(--fg-1);
+  border: 0;
+  border-block-end: 1px solid transparent;
+  border-radius: 0;
+  font: inherit;
+}
+.ekd-listbox[data-variant="quiet"]:is(:hover, [aria-expanded="true"]):not(:disabled) { border-block-end-color: var(--rule-control); }
+.ekd-listbox[data-variant="compact"]:disabled { background: var(--bg-surface-2); }
+.ekd-listbox[data-variant]:disabled { color: var(--fg-3); }
+.ekd-listbox[data-variant="quiet"]:disabled > .ekd-listbox-chevron { visibility: hidden; }
+.ekd-listbox[data-variant]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ekd-listbox-value {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ekd-listbox-glyph {
+  display: flex;
+  align-items: center;
+}
+.ekd-listbox-chevron {
+  flex: none;
+  color: var(--fg-2);
+}
+.ekd-listbox[aria-expanded="true"] > .ekd-listbox-chevron { rotate: 180deg; }
+
+/* The list: the option list's surface, as wide as its longest option (the
+   component sets the button's width as its least), and no taller than the
+   prototype's. It comes in as the option list does, from nearer and quicker:
+   2px over --dur-fast. It goes at once. Hidden while closed, since the
+   surface's own `display` is stronger than a closed popover's. */
+.ekd-option-list.ekd-listbox-list {
+  --ekd-rise: -2px;
+  inline-size: max-content;
+  max-inline-size: min(calc(20rem * var(--scale)), calc(100vw - 2 * var(--sp-4)));
+  max-block-size: min(calc(20rem * var(--scale)), 60vh);
+  animation-duration: var(--dur-fast);
+}
+.ekd-option-list.ekd-listbox-list[data-placement="above"] { --ekd-rise: 2px; }
+.ekd-option-list.ekd-listbox-list:not([data-open]) { display: none; }
+/* The rows: no hairlines, rounded, and two states where the option list has
+   one. `aria-selected` is the chosen option here, marked by its tick alone;
+   the highlighted one (`data-active`) takes the frame and the wash that mark
+   the active row of an option list. */
+.ekd-listbox-list .ekd-option-list-options > .ekd-option {
+  min-block-size: calc(36px * var(--scale));
+  padding-inline: var(--sp-3) var(--sp-2);
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+.ekd-listbox-list .ekd-option-list-options > .ekd-option[data-active] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ekd-listbox-list .ekd-option-list-options > .ekd-option[aria-disabled="true"] {
+  color: var(--fg-3);
+  cursor: default;
+}
+.ekd-listbox-tick {
+  display: flex;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--accent);
+}
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-listbox,
+  .ekd-listbox[data-variant] {
+    min-inline-size: calc(44px * var(--scale));
+    min-block-size: calc(44px * var(--scale));
+  }
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option { min-block-size: calc(44px * var(--scale)); }
+}
+@media (forced-colors: active) {
+  /* A transparent border is inked here, which would frame every row at rest:
+     the highlight is the one frame, and the tick says which is chosen. */
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option { border-color: Canvas; }
+  /* The option list paints `aria-selected` as the system's selection, which
+     here is the chosen row and not the highlighted one. */
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option[aria-selected="true"] {
+    forced-color-adjust: auto;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option[aria-selected="true"] > .ekd-option-icon,
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option[aria-selected="true"] > .ekd-listbox-tick { color: CanvasText; }
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option[data-active] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    box-shadow: none;
+  }
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option[data-active] > .ekd-option-icon,
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option[data-active] > .ekd-listbox-tick { color: HighlightText; }
+  .ekd-listbox-list .ekd-option-list-options > .ekd-option[aria-disabled="true"] { color: GrayText; }
+}
+
 /* --- Sync status --------------------------------------------------------- */
 /* SyncStatus: whether the document on screen is the document on the server.
    Four states, and each is a mark and words together. The words are the
@@ -3818,12 +4124,13 @@ button.ekd-sync-control:hover {
 .ekd-avatar--sm { --ekd-avatar-size: var(--sp-6); font-size: var(--fs-2xs); }
 .ekd-avatar--lg { --ekd-avatar-size: var(--sp-8); font-size: var(--fs-sm); }
 /* The smallest, for a person beside a line of text: 20px, its letters at 11px
-   on a line of their own height, and no ring of the surface. The ring is made
-   transparent and not taken away: the ground paints under it, and forced
-   colours still ink it, which is the circle's only edge there. */
+   on a line of their own height, and no ring of the surface. No border, so all
+   20px are the letters' and two wide ones grow the disc no sooner than the
+   prototype's does; forced colours get their edge as an outline drawn inside
+   the circle, below, which takes none of that room. */
 .ekd-avatar--xs {
   --ekd-avatar-size: var(--sp-5);
-  border-color: transparent;
+  border-width: 0;
   font-size: var(--fs-2xs);
   line-height: 1;
   letter-spacing: var(--tr-wide);
@@ -3904,6 +4211,10 @@ button.ekd-sync-control:hover {
 }
 @media (forced-colors: active) {
   .ekd-avatar { border-color: CanvasText; }
+  .ekd-avatar--xs {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
 }
 
 /* --- Editor -------------------------------------------------------------- */

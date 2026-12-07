@@ -2249,7 +2249,10 @@ textarea.ekd-field-input[data-mono] {
   font-variant-numeric: slashed-zero;
   /* Fira Code's contextual alternate draws an x between two figures as a times
      sign, so a code copied by hand is wrong. The reset turns the alternates on
-     for the page with this property, so only this property turns them off. */
+     for the page with this property, so only this property turns them off. It
+     replaces the reset's whole list: `ss01` and `cv11` are off here too (no
+     glyph of a code differs), and a hyphen between two letters stands at the
+     same height as any other. */
   font-feature-settings: "calt" 0;
 }
 /* Numbered: the numbers and the area share one box, which carries the area's

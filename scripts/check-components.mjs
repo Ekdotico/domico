@@ -9514,6 +9514,54 @@ await it('After a long press has shown a name, the next press on that control pr
   }
 });
 
+await it('The component presses nothing that is no longer there to press', async () => {
+  const clock = fakeClock();
+  const view = await mount(h('div', null, h('div', { id: 'home' }, h(Button, { icon: TrashIcon, label: 'Delete' }))));
+  try {
+    const { pointer } = fingers();
+    const button = view.container.querySelector('.ekd-tooltip button');
+    const home = button.parentElement;
+    let pressed = 0;
+    // The component's own press, counted at the method: jsdom itself ignores one on a disabled button, and the page
+    // hears one on a button that has left it.
+    button.click = () => pressed++;
+    // jsdom has no checkVisibility. This one answers as a browser does for the two ways a page hides a control, and
+    // looks at visibility only where it is asked to.
+    button.checkVisibility = (options) => {
+      const style = window.getComputedStyle(button);
+      if (style.display === 'none') return false;
+      return !((options?.visibilityProperty || options?.checkVisibilityCSS) && style.visibility === 'hidden');
+    };
+    // A long press shows the name, then a slow second press is lifted, and the page changes before the component acts.
+    const slowPress = async (change, undo) => {
+      await pointer(button, 'pointerdown');
+      await clock.tick(500);
+      await pointer(button, 'pointerup');
+      await clock.tick(1000);
+      await pointer(button, 'pointerdown');
+      await clock.tick(700);
+      await pointer(button, 'pointerup');
+      change();
+      await clock.tick(400);
+      undo();
+    };
+
+    await slowPress(() => {}, () => {});
+    assert.equal(pressed, 1, 'a control that is still there was not pressed');
+    await slowPress(() => (button.disabled = true), () => (button.disabled = false));
+    assert.equal(pressed, 1, 'a control disabled after the lift was pressed');
+    await slowPress(() => (button.style.display = 'none'), () => (button.style.display = ''));
+    assert.equal(pressed, 1, 'a control no longer displayed was pressed');
+    await slowPress(() => (button.style.visibility = 'hidden'), () => (button.style.visibility = ''));
+    assert.equal(pressed, 1, 'a control made invisible was pressed');
+    await slowPress(() => button.remove(), () => home.prepend(button));
+    assert.equal(pressed, 1, 'a control taken out of the page was pressed');
+  } finally {
+    clock.restore();
+    await view.unmount();
+  }
+});
+
 await it('The long press is for a control whose name is not written on it', async () => {
   const clock = fakeClock();
   const tip = (content, control) => h(Tooltip, { content }, control);

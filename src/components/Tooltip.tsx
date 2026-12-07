@@ -67,12 +67,15 @@ import { PAGE_BAR } from './pageBar.js';
  *
  * Which controls. A button, a `role="button"` or a link drawn as one
  * (`ButtonLink`) whose name is not written on it: no word is drawn there. A
- * drawing, an image, decoration hidden from a screen reader, words hidden from
- * the eye, a single letter and a count are not words, and two letters in a row
- * are one. Such a link gives up the phone's own link menu (open in a new tab,
- * copy the link) on touch. A control with words keeps the platform's long
- * press, as does a plain link and a field. A mouse, a pen and the keyboard are
- * as they were.
+ * drawing, an image, a single letter and a count are not words, and two
+ * letters in a row are one. Words are passed over only where they are hidden
+ * by `display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only`
+ * class or an absolute box one pixel wide. Hidden any other way (`opacity: 0`,
+ * `font-size: 0`, a width of nothing, a `clip-path` alone) they still count,
+ * and such a control gets no long press. Such a link gives up the phone's own
+ * link menu (open in a new tab, copy the link) on touch. A control with words
+ * keeps the platform's long press, as does a plain link and a field. A mouse,
+ * a pen and the keyboard are as they were.
  *
  * Where it is drawn. In the top layer, as a manual popover, in viewport
  * coordinates the component writes: so no ancestor's `overflow` clips it, no
@@ -163,6 +166,13 @@ function wordless(control: Element): boolean {
   read(control);
   return !/\p{L}{2}/u.test(drawn);
 }
+
+/** Whether a control is still there to be pressed: `click()` reaches one a page has since hidden or taken out. */
+const stillThere = (control: HTMLElement) =>
+  control.isConnected &&
+  !control.matches(':disabled') &&
+  // Both names of the one option: browsers took the second later.
+  control.checkVisibility?.({ checkVisibilityCSS: true, visibilityProperty: true }) !== false;
 
 // Lengths, in CSS pixels at an interface scale of 1: the gap between the trigger and the tip, and the least distance
 // the tip keeps from the viewport's edge and from a bar. The stylesheet's bridge is the gap, and a guard holds the two.
@@ -573,7 +583,9 @@ export function Tooltip({
         lift();
         // Past its own delay a browser sends no click for a held finger. The next press acts however long it is, so
         // the component presses, once the browser has had the time its click takes and sent none.
-        if (down?.again && down.slow) pressTimers.current.press = setTimeout(() => down.control.click(), LIFT_MS);
+        if (down?.again && down.slow) {
+          pressTimers.current.press = setTimeout(() => stillThere(down.control) && down.control.click(), LIFT_MS);
+        }
       }}
       onPointerCancel={lift}
       onContextMenu={(event) => {

@@ -1051,10 +1051,15 @@ however long the finger stays. A finger that moves more than 10px is
 scrolling, and shows nothing.
 
 What is written is read from what the control draws, not from its props: two
-letters in a row are a word; an SVG, an image, an `aria-hidden` part and text
-hidden from sight are not read. So a control that draws one character, in any
-script, counts as an icon. The wrapper of such a control carries
-`data-wordless`.
+letters in a row are a word, and an SVG or an image is not read. So a control
+that draws one character, in any script, counts as an icon. The wrapper of such
+a control carries `data-wordless`.
+
+**Hide a button's words in one of these ways, or they still count:**
+`display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only` class, or
+an absolute box one pixel wide. Words hidden any other way (`opacity: 0`,
+`font-size: 0`, `width: 0` with `overflow: hidden`, a `clip-path` alone) are
+still counted as words, so such a control gets no long press.
 
 A button with words on it, a plain link and a field keep the platform's own long
 press. A link that is an icon alone gives up the phone's own link menu (open in
@@ -1834,11 +1839,11 @@ a save that has not finished in the time the application allows it (the
 prototype allows three seconds): the application keeps the clock and changes
 the state. **Give `waiting` words of its own.** The status region speaks only
 when the label changes, so a `waiting` that keeps the words of the save before
-it is drawn and never heard. Its mark is a dashed ring and its words are italic. `mark` replaces
-a state's mark with the application's own, which is hidden from a screen reader
-as the package's is, so the words still carry the state. With `onClick` the
-indicator is a button, 44px both ways on a coarse pointer or under 760px, and
-without one it is text.
+it is drawn and never heard. Its mark is a dashed ring and its words are
+italic. `mark` replaces a state's mark with the application's own, which is
+hidden from a screen reader as the package's is, so the words still carry the
+state. With `onClick` the indicator is a button, 44px both ways on a coarse
+pointer or under 760px, and without one it is text.
 
 The words on screen follow the state at once. A screen reader is told
 separately, through a polite status region, once the label has stood for

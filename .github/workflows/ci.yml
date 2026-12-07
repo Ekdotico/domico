@@ -103,6 +103,35 @@ jobs:
       - name: Shipped stylesheets parse
         run: pnpm check:styles
 
+      # At a scale of 1 every length is the one written. A length added without
+      # the factor would stay one size while the interface around it grew.
+      - name: Stylesheets carry the interface scale
+        run: pnpm check:scale
+
+      # The package is held to what it asks of a consumer: no literal where a
+      # token exists, and no second source of truth in a var() fallback.
+      - name: Design values come from tokens
+        run: pnpm check:discipline
+
+      # The static half of the accessibility rules, over the package's own
+      # source.
+      - name: Accessibility rules hold in the source
+        run: pnpm check:a11y
+
+      # A downloaded SVG carries its own text alternative, and whether it does
+      # can only be read from a document.
+      - name: Downloaded diagrams carry a text alternative
+        run: pnpm check:svg
+
+      # Names, roles and where focus goes, from the components as rendered. No
+      # other step renders one.
+      - name: Components behave as specified
+        run: pnpm check:components
+
+      # A document that bans a pattern must not contain it.
+      - name: Visual ruleset passes its own rules
+        run: pnpm check:ruleset
+
       # Asserts the linter fails when it should and, more importantly, stays
       # quiet where it should: false positives are what get a linter switched
       # off, and the structural exemptions would rot silently without this.

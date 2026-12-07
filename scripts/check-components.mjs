@@ -305,8 +305,9 @@ await it('attachNavShortcuts and useNavShortcuts', async () => {
     <button id="button">Elsewhere</button>`;
   const $ = (id) => document.getElementById(id);
   const nav = $('nav');
-  const DELAY = 15;
-  const wait = (ms = DELAY * 3) => new Promise((resolve) => setTimeout(resolve, ms));
+  const DELAY = 150;
+  const clock = fakeClock();
+  const wait = () => clock.tick(DELAY);
   const shown = () => nav.getAttribute('data-nav-shortcuts') === 'visible';
   const keyup = (init) =>
     document.dispatchEvent(new window.KeyboardEvent('keyup', { bubbles: true, ...init }));
@@ -420,7 +421,8 @@ await it('attachNavShortcuts and useNavShortcuts', async () => {
   // The navigation changes and the numbers follow it: at once for a removed
   // item, and at the press for one that only lost its box.
   $('l1').remove();
-  await wait(0);
+  // A turn of the loop, for the observer: no timer of the component's is waited on.
+  await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal($('l2').getAttribute('aria-keyshortcuts'), 'Shift+1');
   assert.equal($('l10').getAttribute('aria-keyshortcuts'), 'Shift+9');
   $('l2').setAttribute('data-nobox', '');
@@ -439,6 +441,7 @@ await it('attachNavShortcuts and useNavShortcuts', async () => {
   assert.ok(!shown(), 'a pending showing survived the detach');
   assert.equal(nav.querySelectorAll('[data-nav-shortcut], [aria-keyshortcuts]').length, 0);
   assert.ok(!digit(1).defaultPrevented, 'the shortcut answered after the detach');
+  clock.restore();
   document.body.innerHTML = '';
 
   // The hook: off, the items say nothing; on, they are numbered.
@@ -1478,7 +1481,9 @@ await it('OnThisPage', async () => {
     observe(el) { observed.push(el); }
     disconnect() {}
   };
-  const wait = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+  // The rail reads the page 30ms after it is asked to.
+  const clock = fakeClock(30);
+  const wait = () => clock.tick(30);
 
   const article = document.createElement('article');
   article.className = 'content-inner';
@@ -1527,6 +1532,7 @@ await it('OnThisPage', async () => {
   await wait();
   assert.ok(!view.container.querySelector('nav'), 'an empty rail rendered');
   await view.unmount();
+  clock.restore();
   article.remove();
   delete globalThis.IntersectionObserver;
 });
@@ -1570,7 +1576,9 @@ await it('The arrow is drawn on a link in reading text, and on no navigation lin
 
 // --- InPageLinkDirection ----------------------------------------------------------
 await it('InPageLinkDirection', async () => {
-  const wait = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+  // The links are read 30ms after they are asked about.
+  const clock = fakeClock(30);
+  const wait = () => clock.tick(30);
   const article = document.createElement('article');
   article.innerHTML = `
     <h2 id="before">Before</h2>
@@ -1601,6 +1609,7 @@ await it('InPageLinkDirection', async () => {
   assert.equal(dir('l-again'), 'up');
   assert.equal(view.container.childNodes.length, 0, 'it rendered something');
   await view.unmount();
+  clock.restore();
   article.remove();
 });
 
@@ -1612,8 +1621,11 @@ await it('OpeningSequence', async () => {
   // A short sequence, read back through the computed animation as the
   // component reads the stylesheet's.
   const style = document.createElement('style');
-  style.textContent = '.opening-sequence.is-playing { animation-delay: 20ms; animation-duration: 20ms; }';
+  style.textContent = '.opening-sequence.is-playing { animation-delay: 100ms; animation-duration: 100ms; }';
   document.head.appendChild(style);
+  // The case's own clock: the end is timed only once the font wait is over, so on the wall's a late first timer put
+  // the second one past the case's wait.
+  const clock = fakeClock();
   const tree = () => h('div', null, h(OpeningSequence), h('a', { href: '/page', id: 'page' }, 'Page'));
 
   // Reduced motion: nothing is painted, nothing is covered, nothing is remembered.
@@ -1635,8 +1647,8 @@ await it('OpeningSequence', async () => {
   assert.equal(overlay.querySelector('.opening-sequence-mark')?.getAttribute('aria-hidden'), 'true');
   assert.equal(overlay.querySelector('path')?.getAttribute('pathLength'), null);
   assert.equal(window.sessionStorage.getItem('ekd:intro-shown'), '1');
-  // The font wait is capped at 400ms, and the sequence then runs 40ms.
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+  // The font wait is capped at 400ms, and the sequence then runs 200ms.
+  await clock.tick(600);
   assert.ok(!view.container.querySelector('.opening-sequence'), 'the overlay outlived its sequence');
   assert.ok(!document.getElementById('page').hasAttribute('inert'), 'the page stayed inert');
   await view.unmount();
@@ -1653,13 +1665,14 @@ await it('OpeningSequence', async () => {
   document.body.appendChild(outside);
   view = await mount(tree());
   assert.ok(outside.hasAttribute('inert'), 'the page outside the layout is reachable');
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+  await clock.tick(600);
   assert.ok(!outside.hasAttribute('inert'));
   outside.setAttribute('inert', '');
   await view.unmount();
   assert.ok(outside.hasAttribute('inert'), 'unmounting released an inert it no longer owned');
   outside.remove();
   style.remove();
+  clock.restore();
 });
 
 // --- Button ---------------------------------------------------------------------
@@ -2020,6 +2033,7 @@ await it('PasswordField shows and hides what is typed', async () => {
 
 await it('TextArea counts against a maximum, and announces after typing stops', async () => {
   const remaining = (n) => (n >= 0 ? `${n} characters remaining` : `${-n} characters over the limit`);
+  const clock = fakeClock();
   const view = await mount(
     h(TextArea, { id: 'message', name: 'message', label: 'Message', maximum: 10, remainingLabel: remaining }),
   );
@@ -2042,8 +2056,9 @@ await it('TextArea counts against a maximum, and announces after typing stops', 
   await type('abcd');
   assert.equal(shown.textContent, '6 characters remaining');
   assert.equal(live.textContent, '10 characters remaining', 'the count was announced on the keystroke');
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 1100)));
+  await clock.tick(1000);
   assert.equal(live.textContent, '6 characters remaining', 'the count was never announced');
+  clock.restore();
 
   await type('abcdefghijkl');
   assert.equal(shown.textContent, '2 characters over the limit');
@@ -2687,24 +2702,28 @@ await it('Dialog takes a footer, an origin and a drawer, and keeps its name, its
 
 /**
  * The test's own clock: `setTimeout` and `clearTimeout` are replaced for the length of one case, and `tick(ms)` runs
- * the timers that fall due, in order, each inside `act`. Nothing in a case waits on the real one.
+ * the timers that fall due, in order, each inside `act`. No timer the clock holds waits on the real one.
+ *
+ * A component calls either the bare function or `window`'s, and here those are two, so both are replaced.
  */
-function fakeClock() {
-  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+function fakeClock(shortest = 100) {
+  const hosts = [globalThis, window].map((host) => ({ host, setTimeout: host.setTimeout, clearTimeout: host.clearTimeout }));
   const pending = new Map();
   let now = 0;
-  let next = 1;
-  // Only the timers the case is about, 100ms and over: React and jsdom keep their own short ones, on the real clock.
-  globalThis.setTimeout = (fn, ms = 0, ...rest) => {
-    if (ms < 100) return real.setTimeout(fn, ms, ...rest);
-    const id = next++;
-    pending.set(id, { at: now + ms, fn });
-    return id;
-  };
-  globalThis.clearTimeout = (id) => {
-    if (typeof id === 'number') pending.delete(id);
-    else real.clearTimeout(id);
-  };
+  // Below zero, so an id of the clock's is never one `window` gave for a real timer.
+  let next = -1;
+  for (const real of hosts) {
+    // Only the timers the case is about, `shortest` and over: React and jsdom keep their own, on the real clock.
+    real.host.setTimeout = (fn, ms = 0, ...rest) => {
+      if (ms < shortest) return real.setTimeout.call(real.host, fn, ms, ...rest);
+      const id = next--;
+      pending.set(id, { at: now + ms, fn });
+      return id;
+    };
+    real.host.clearTimeout = (id) => {
+      if (!pending.delete(id)) real.clearTimeout.call(real.host, id);
+    };
+  }
   return {
     pending: () => pending.size,
     async tick(ms) {
@@ -2719,7 +2738,7 @@ function fakeClock() {
       now = to;
     },
     restore() {
-      Object.assign(globalThis, real);
+      for (const { host, setTimeout, clearTimeout } of hosts) Object.assign(host, { setTimeout, clearTimeout });
     },
   };
 }
@@ -3868,8 +3887,9 @@ await it('MenuButton with an icon alone is named by its label, shows it in a too
 
 await it('SyncStatus has three states, and is announced when it settles and not when it flips', async () => {
   let verified = 0;
-  const status = (state, label, extra) => h(SyncStatus, { state, label, announceAfterMs: 60, onClick: () => verified++, ...extra });
-  const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  const status = (state, label, extra) => h(SyncStatus, { state, label, announceAfterMs: 100, onClick: () => verified++, ...extra });
+  const clock = fakeClock();
+  const wait = (ms) => clock.tick(ms);
   const view = await mount(status('synced', 'Saved'));
   const root = view.container.querySelector('.ekd-sync');
   const live = root.querySelector('[role="status"]');
@@ -3920,6 +3940,7 @@ await it('SyncStatus has three states, and is announced when it settles and not 
   assert.equal(control().tagName, 'SPAN');
   assert.ok(!control().hasAttribute('tabindex') && !control().hasAttribute('role'));
   await view.unmount();
+  clock.restore();
 });
 
 // --- The avatar -----------------------------------------------------------------
@@ -5179,11 +5200,13 @@ await it('OptionList holds the height it has been, as an option that is off by d
 });
 
 await it('OptionList announces its count once it has settled, and not at every key', async () => {
-  const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+  // The case's own clock: on the wall's, keys 15ms apart against a 60ms count asked the machine to be quick.
+  const clock = fakeClock();
+  const wait = (ms) => clock.tick(ms);
   const list = (count, extra) => h(OptionList, {
     id: 'slash', label: 'Blocks', open: true, options: COMMANDS.slice(0, count), activeId: null,
     onActiveChange() {}, onSelect() {}, onDismiss() {}, anchor: { x: 0, y: 0, width: 1, height: 20 },
-    empty: 'No block matches.', status: count === 1 ? '1 block' : `${count} blocks`, announceAfterMs: 60, ...extra,
+    empty: 'No block matches.', status: count === 1 ? '1 block' : `${count} blocks`, announceAfterMs: 100, ...extra,
   });
   const view = await mount(list(12));
   const live = () => view.container.querySelector('[role="status"]');
@@ -5233,6 +5256,7 @@ await it('OptionList announces its count once it has settled, and not at every k
   assert.deepEqual(said, ['12 blocks', '1 block', 'No block matches.', 'List closed.', 'No block matches.']);
   observer.disconnect();
   await view.unmount();
+  clock.restore();
 });
 
 await it('OptionList announces that it has closed, in the region that outlives it, and only where its opening was announced', async () => {
@@ -5770,9 +5794,12 @@ await it('The documented pattern names no option while the query is typed, close
   // Enter with nothing moved chooses the marked first match, and the status
   // has said which option that is: a writer who cannot see the mark is told
   // what Enter does before pressing it.
+  // The count's own 500ms, on the case's clock. The case's `wait` is a turn for jsdom's `selectionchange`, below it.
+  const clock = fakeClock();
   await type('h');
-  await wait(600);
+  await clock.tick(500);
   assert.equal(region(), '3 blocks. Heading 1 first.', 'the status did not name the option Enter chooses');
+  clock.restore();
   assert.equal(named(), null);
   assert.ok((await press('Enter')).defaultPrevented);
   assert.deepEqual(chosen, ['h1']);
@@ -9805,8 +9832,9 @@ await it('RadioGroup draws its hint under the legend, named by the group, before
 
 await it('SyncStatus waits with a mark of its own, takes the application\'s mark, and says each new label once', async () => {
   const { readFileSync } = await import('node:fs');
-  const wait = (ms) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
-  const status = (state, label, extra) => h(SyncStatus, { state, label, announceAfterMs: 40, onClick: () => {}, ...extra });
+  const clock = fakeClock();
+  const wait = (ms) => clock.tick(ms);
+  const status = (state, label, extra) => h(SyncStatus, { state, label, announceAfterMs: 100, onClick: () => {}, ...extra });
   const view = await mount(status('synced', 'Saved'));
   const root = view.container.querySelector('.ekd-sync');
   const mark = () => root.querySelector('.ekd-sync-mark');
@@ -9839,6 +9867,7 @@ await it('SyncStatus waits with a mark of its own, takes the application\'s mark
   assert.ok(!root.querySelector('.ekd-sync-control').hasAttribute('mark'), 'the prop reached the element');
   watcher.disconnect();
   await view.unmount();
+  clock.restore();
 
   const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const file of ['sync-status.css', 'components.css']) {

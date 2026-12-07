@@ -11,7 +11,8 @@ there is no new token.
 
 - `RadioGroup` takes `look="segmented"`, with `size` (`medium`, `small`),
   `fill` and `legendHidden`; an option takes `icon` and `iconOnly`. It is the
-  same native radios drawn as one bar.
+  same native radios drawn as one bar, always one row: short of room it gives up
+  padding, then glyphs, then breaks a word. Its layout uses CSS subgrid.
 - `Listbox`: a button showing the chosen value and a list of the package's own,
   with the Authoring Practices' keys, as a `field`, `compact` or `quiet` box,
   and with the value drawn as a glyph. New entry `styles/listbox.css` (a field
@@ -35,8 +36,8 @@ there is no new token.
   `aria-controls` ids no longer closes it.
 - The tooltip's long press reads more of what is drawn: a word hidden by
   `opacity: 0`, a closed or clipped-away box or a font size of 0 no longer
-  counts, and a Han, kana or Hangul character, or a letter with its vowel sign,
-  now does.
+  counts, and a Han, kana or Hangul character, or a letter with a spacing vowel
+  sign, now does.
 - The rule that stops the browser's own long press selecting a wordless button
   now applies wherever any pointer is coarse, a touch laptop included.
 - The `PasswordField` and `OneTimeCodeField` prop types omit `mono`.

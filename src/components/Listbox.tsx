@@ -34,13 +34,12 @@ import { useBeforePaint } from './viewport.js';
  *     <Listbox label="Line style" labelHidden variant="quiet" valueAs="icon" … />
  *   </Tooltip>
  *
- * Which control. In a form, use `Select`: it is the platform's own, with the
- * phone's picker, the form value and `required`. `Listbox` is for a toolbar, a
- * panel or a line of settings, where the list has to be the package's: a value
- * drawn as a glyph, a glyph beside each option, or a box the height of the
- * line it sits in.
+ * Which control. In a form, use `Select`. In a toolbar or a panel such as the
+ * inspector, use `Listbox`: for instance for a value drawn as a glyph, a glyph
+ * beside each option, or a box the height of the line it sits in. `Select` is
+ * the platform's own, with the phone's picker, the form value and `required`.
  *
- * It is the Authoring Practices' select-only combobox: `role="combobox"` on
+ * It is after the Authoring Practices' select-only combobox: `role="combobox"` on
  * the button, `role="listbox"` on the list, and focus stays on the button
  * while `aria-activedescendant` names the highlighted option. Down, Up, Enter
  * and Space open it at the chosen option, Home and End at the first and last.
@@ -82,7 +81,11 @@ export interface ListboxOption {
 }
 
 export type ListboxProps = Omit<FieldProps, 'label'> &
-  Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'value' | 'onChange' | 'children' | 'type' | 'role'> & {
+  Omit<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    // The form attributes are left out: a `Listbox` submits nothing with a form.
+    'value' | 'onChange' | 'children' | 'type' | 'role' | 'name' | 'form' | 'formAction' | 'formEncType' | 'formMethod' | 'formNoValidate' | 'formTarget'
+  > & {
     /** The name of the box and of its list. */
     label: string;
     /** Takes the label off the page. The name stays. */

@@ -2560,9 +2560,21 @@ dialog .ekd-field-numbers,
    which is what the tooltip's long press can hold back.
 
    The chosen face is bounded by --rule-control, 3:1 against the track and the
-   face, since the two grounds alone are not. */
+   face, since the two grounds alone are not.
+
+   One row, always, and short of room the words are served first. A segment is
+   three of the bar's columns, padding, words, padding, shared down to the face
+   by subgrid. The browser gives the middle columns their room before it gives
+   the `fr` columns what is left, so every padding in the bar is gone before a
+   word gives anything; then a drawing goes, and only then does a word break,
+   the longest first. Padding and a gap cannot shrink, so the padding is two
+   empty boxes and the gap is inside the drawing's. */
 .ekd-segmented {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  /* The 1px floor is the face's own line on that side. Without it WebKit
+     takes the line out of the words' column once the padding is gone. */
+  grid-auto-columns: minmax(1px, 1fr) minmax(0, max-content) minmax(1px, 1fr);
   inline-size: fit-content;
   min-inline-size: min(calc(14rem * var(--scale)), 100%);
   max-inline-size: 100%;
@@ -2574,24 +2586,28 @@ dialog .ekd-field-numbers,
   line-height: 1.2;
 }
 .ekd-segmented[data-size] {
-  display: inline-flex;
+  display: inline-grid;
   min-inline-size: 0;
 }
 .ekd-segmented--fill,
 .ekd-segmented--fill[data-size] {
-  display: flex;
+  display: grid;
   inline-size: 100%;
   container-type: inline-size;
 }
 /* A legend a screen reader alone hears leaves no space above the choices. */
 .ekd-choice-group > .ekd-choice-legend.sr-only + * { margin-block-start: 0; }
-/* A drawing alone is inside its tooltip's wrapper, which takes its share of
-   spare room as a segment does. */
-.ekd-segmented > .ekd-tooltip { flex-grow: 1; }
+/* A segment, and the tooltip's wrapper round a drawing alone, hand the bar's
+   three columns on to the face. */
+.ekd-segment,
+.ekd-segmented > .ekd-tooltip {
+  display: grid;
+  grid-column: span 3;
+  grid-template-columns: subgrid;
+}
+.ekd-tooltip > .ekd-segment { grid-column: 1 / -1; }
 .ekd-segment {
   position: relative;
-  display: flex;
-  flex: 1 1 auto;
   min-inline-size: 0;
   margin-block: -1px;
   padding-block: 2px;
@@ -2607,14 +2623,13 @@ dialog .ekd-field-numbers,
   pointer-events: none;
 }
 .ekd-segment-face {
-  display: flex;
-  flex: 1 1 auto;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-content: center;
   align-items: center;
-  justify-content: center;
-  gap: calc(6px * var(--scale));
   min-inline-size: 0;
   min-block-size: calc(36px * var(--scale));
-  padding-inline: var(--sp-3);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: var(--fs-base);
@@ -2635,20 +2650,54 @@ dialog .ekd-field-numbers,
   min-block-size: calc(26px * var(--scale));
   font-size: var(--fs-sm);
 }
-/* A long word wraps; it is never cut off. */
+/* The padding: what a bar sized by its own words allows each side. */
+.ekd-segment-face::before,
+.ekd-segment-face::after {
+  content: "";
+  grid-row: 1;
+  inline-size: var(--sp-3);
+}
+.ekd-segment-face::before { grid-column: 1; }
+.ekd-segment-face::after { grid-column: 3; }
+.ekd-segment-content {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+}
+/* A long word wraps; it is never cut off. `break-word`, not `anywhere`: a word
+   breaks only in a box narrower than itself. */
 .ekd-segment-word {
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
+/* The drawing and the 6px after it, as one box. It is a container so that, in
+   less than its own room, the drawing is left out whole rather than cut. Its
+   em is the drawing's size, which the query below measures in. */
 .ekd-segment-icon {
   display: inline-flex;
-  flex: none;
-  inline-size: calc(1rem * var(--scale));
+  flex: 0 10000 calc(22px * var(--scale));
+  min-inline-size: 0;
+  inline-size: calc(22px * var(--scale));
   block-size: calc(1rem * var(--scale));
+  font-size: calc(1rem * var(--scale));
+  container: ekd-segment-icon / inline-size;
 }
 .ekd-segment-icon > svg {
-  inline-size: 100%;
-  block-size: 100%;
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+}
+/* A drawing alone is the segment: it keeps its room and is always drawn. */
+.ekd-segment[data-glyph-only] .ekd-segment-icon {
+  flex: none;
+  inline-size: calc(16px * var(--scale));
+  container-type: normal;
+}
+@container ekd-segment-icon (max-width: 1.2em) {
+  .ekd-segment-icon > svg { display: none; }
 }
 .ekd-segment:hover > .ekd-segment-face { color: var(--fg-1); }
 .ekd-segment-input:checked + .ekd-segment-face {
@@ -2664,23 +2713,25 @@ dialog .ekd-field-numbers,
 .ekd-segment:has(> .ekd-segment-input:disabled) { cursor: not-allowed; }
 .ekd-segment > .ekd-segment-input:disabled + .ekd-segment-face { color: var(--fg-3); }
 .ekd-choice-group[data-invalid] .ekd-segmented { border-color: var(--danger); }
-/* A narrow bar that fills its line gives up padding, then the drawings that
-   have a word beside them. */
+/* A narrow bar that fills its line draws its drawings closer to their words,
+   then leaves out, all together, the ones that have a word beside them. */
 @container (max-width: 16rem) {
-  .ekd-segment-face {
-    gap: var(--sp-1);
-    padding-inline: var(--sp-2);
+  .ekd-segment-icon {
+    flex-basis: calc(20px * var(--scale));
+    inline-size: calc(20px * var(--scale));
   }
 }
 @container (max-width: 13.5rem) {
   .ekd-segment:not([data-glyph-only]) .ekd-segment-icon { display: none; }
-  .ekd-segment:not([data-glyph-only]) .ekd-segment-face { padding-inline: var(--sp-1); }
 }
 @media (pointer: coarse), (max-width: 759px) {
   .ekd-segmented .ekd-segment-face,
   .ekd-segmented[data-size="medium"] .ekd-segment-face,
   .ekd-segmented[data-size="small"] .ekd-segment-face { min-block-size: calc(40px * var(--scale)); }
-  .ekd-segment[data-glyph-only] { min-inline-size: calc(44px * var(--scale)); }
+  /* A drawing alone: 42px and the face's two lines, 44px wide. */
+  .ekd-segment[data-glyph-only] .ekd-segment-content { min-inline-size: calc(42px * var(--scale)); }
+  .ekd-segment[data-glyph-only] .ekd-segment-face::before,
+  .ekd-segment[data-glyph-only] .ekd-segment-face::after { inline-size: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ekd-segment-face { transition: none; }
@@ -2692,6 +2743,9 @@ dialog .ekd-field-numbers,
     border-color: Highlight;
     color: HighlightText;
   }
+  /* The face above keeps the colours it is given, so its ring would stay the
+     page's accent, which on a dark system canvas can fall under 3:1. */
+  .ekd-segment-input:focus-visible + .ekd-segment-face { outline-color: CanvasText; }
   .ekd-segment > .ekd-segment-input:disabled + .ekd-segment-face { color: GrayText; }
   .ekd-segment > .ekd-segment-input:checked:disabled + .ekd-segment-face {
     background: GrayText;
@@ -3853,7 +3907,6 @@ dialog .ekd-field-numbers,
   text-align: start;
   cursor: pointer;
 }
-.ekd-listbox[aria-expanded="true"] { border-color: var(--accent); }
 .ekd-listbox:disabled {
   color: var(--fg-3);
   cursor: not-allowed;
@@ -3884,10 +3937,15 @@ dialog .ekd-field-numbers,
   border-radius: 0;
   font: inherit;
 }
+/* Open, and for the compact box focused from the keyboard. After the variants,
+   whose `border` would otherwise take the colour back at the same weight; the
+   quiet box's own rule below is heavier and keeps its one line. */
+.ekd-listbox[aria-expanded="true"],
+.ekd-listbox[data-variant="compact"]:focus-visible { border-color: var(--accent); }
 .ekd-listbox[data-variant="quiet"]:is(:hover, [aria-expanded="true"]):not(:disabled) { border-block-end-color: var(--rule-control); }
 .ekd-listbox[data-variant="compact"]:disabled { background: var(--bg-surface-2); }
 .ekd-listbox[data-variant]:disabled { color: var(--fg-3); }
-.ekd-listbox[data-variant="quiet"]:disabled > .ekd-listbox-chevron { visibility: hidden; }
+.ekd-listbox[data-variant="quiet"]:disabled > .ekd-listbox-chevron { display: none; }
 .ekd-listbox[data-variant]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

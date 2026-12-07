@@ -6036,7 +6036,9 @@ await it('OptionList renders on the server, hydrates without a mismatch, and sho
  */
 // The listbox draws the option list's surface and rows under its own class, with a shorter entry and two row states
 // where the option list has one. Its own case holds those, so the option list's readers pass over them.
-const ofTheListbox = (selector) => /^(?:\.ekd-option-list)?\.ekd-listbox-list/.test(selector);
+// Only the list and what is inside it: a sibling combinator reaches out to an option list that is not the listbox's.
+const ofTheListbox = (selector) => /^(?:\.ekd-option-list)?\.ekd-listbox-list/.test(selector)
+  && !/[~+]/.test(selector.replace(/\([^()]*\)|\[[^\]]*\]/g, ''));
 
 function cssRules(raw) {
   const css = unscaleCss(raw);
@@ -6987,7 +6989,8 @@ await it('The toolbar takes the prototype\'s gap, wrap, touch size and entry, an
   assert.equal(declared(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)');
   // The tooltip's wrapper is a flex box that cannot shrink below what it holds: nothing gives it a size or a floor.
   assert.equal(declared(ruleFor('.ekd-tooltip'), 'display'), 'inline-flex', 'the tooltip wrapper is not a flex box, and a toggle in it has a line under it');
-  assert.deepEqual(setters(WRAPPER, 'display').filter((s) => !/::|content|trigger/.test(s)), ['.ekd-tooltip'], 'a rule other than the intended one sets the tooltip wrapper\'s display');
+  // The segmented bar's wrapper is the one other: it hands the bar's columns to the segment inside it (slice D9).
+  assert.deepEqual(setters(WRAPPER, 'display').filter((s) => !/::|content|trigger/.test(s)), ['.ekd-segmented > .ekd-tooltip', '.ekd-tooltip'], 'a rule other than the intended ones sets the tooltip wrapper\'s display');
   // In jsdom, a toggle in its wrapper in a toolbar: the same 1px gap and floating rule apply.
   const win = new JSDOM(`<style>${css}</style><div id="b" class="ekd-toolbar" data-floating><span class="ekd-tooltip"><button id="t" class="ekd-toggle" aria-pressed="false"></button></span></div>`).window;
   assert.equal(win.getComputedStyle(win.document.getElementById('b')).getPropertyValue('gap'), '1px');
@@ -10082,6 +10085,11 @@ await it('RadioGroup look="segmented" is the same native radios drawn as one bar
   );
   assert.deepEqual(radios.map((r) => r.closest('label').textContent), ['Editor', 'Viewer', 'Owner']);
   for (const radio of radios) assert.ok(radio.nextElementSibling?.matches('.ekd-segment-face'), 'the face does not follow its radio, so no rule can draw it chosen');
+  // The drawing and the word are one box: the face's middle column. Loose in the face they would share it badly.
+  for (const radio of radios) {
+    const parts = [...radio.nextElementSibling.children];
+    assert.ok(parts.length === 1 && parts[0].matches('.ekd-segment-content'), 'a face holds something other than its one content box');
+  }
   assert.equal(group.querySelector('.ekd-segmented').getAttribute('data-size'), null);
   await act(async () => radios[1].closest('label').click());
   assert.deepEqual(chosen, ['viewer'], 'a press on the segment did not choose it');
@@ -10177,6 +10185,23 @@ await it('The segmented bar has the prototype\'s sizes and Domico\'s colours, ch
     assert.equal(value('.ekd-segmented[data-size="small"] .ekd-segment-face', 'min-block-size'), '26px');
     has('.ekd-segment-input:checked + .ekd-segment-face', { background: 'var(--bg-raised)', 'border-color': 'var(--rule-control)', 'box-shadow': 'var(--shadow-1)', color: 'var(--fg-1)' });
     has('.ekd-segment-input:focus-visible + .ekd-segment-face', { outline: '2px solid var(--accent)' });
+    // Short of room, the words are served first: a segment is padding, words, padding in the bar's own columns, and the
+    // browser gives the `fr` columns only what the middle ones leave. Inside the middle one the drawing gives way ten
+    // thousand times as fast as the word, and a word breaks only in a box narrower than itself.
+    has('.ekd-segmented', { display: 'grid', 'grid-auto-flow': 'column', 'grid-auto-columns': 'minmax(1px, 1fr) minmax(0, max-content) minmax(1px, 1fr)' });
+    assert.equal(value('.ekd-segmented[data-size]', 'display'), 'inline-grid', `${file}: a sized bar does not share its room`);
+    for (const selector of ['.ekd-segment', '.ekd-segmented > .ekd-tooltip']) has(selector, { display: 'grid', 'grid-column': 'span 3', 'grid-template-columns': 'subgrid' });
+    has('.ekd-tooltip > .ekd-segment', { 'grid-column': '1 / -1' });
+    has('.ekd-segment-face', { display: 'grid', 'grid-column': '1 / -1', 'grid-template-columns': 'subgrid' });
+    has('.ekd-segment-face::before', { content: '""', 'grid-column': '1', 'inline-size': 'var(--sp-3)' });
+    has('.ekd-segment-face::after', { content: '""', 'grid-column': '3', 'inline-size': 'var(--sp-3)' });
+    has('.ekd-segment-content', { display: 'flex', 'grid-column': '2', 'min-inline-size': '0' });
+    assert.equal(value('.ekd-segment-face', 'padding-inline'), undefined, `${file}: padding that cannot give way`);
+    assert.equal(value('.ekd-segment-face', 'gap'), undefined, `${file}: a gap that cannot give way`);
+    has('.ekd-segment-icon', { flex: '0 10000 22px', 'min-inline-size': '0', container: 'ekd-segment-icon / inline-size' });
+    has('.ekd-segment[data-glyph-only] .ekd-segment-icon', { flex: 'none', 'inline-size': '16px', 'container-type': 'normal' });
+    has('.ekd-segment-word', { 'min-inline-size': '0', 'overflow-wrap': 'break-word' });
+    assert.equal(value('.ekd-segment-word', 'flex'), undefined, `${file}: the word shrinks at the same rate as ever: 1`);
     const fade = value('.ekd-segment-face', 'transition');
     assert.ok(fade.includes('background-color var(--dur-fast)') && !/transform|left|translate|inset|all/.test(fade), `${file}: the thumb does not change by a fade alone: ${fade}`);
     const within = (prelude, selector, property) => {
@@ -10188,10 +10213,19 @@ await it('The segmented bar has the prototype\'s sizes and Domico\'s colours, ch
     for (const size of ['', '[data-size="medium"]', '[data-size="small"]']) {
       assert.equal(within(TOUCH, `.ekd-segmented${size} .ekd-segment-face`, 'min-block-size'), '40px', `${file}: a segment of size ${size || 'large'} is under 44px by touch`);
     }
-    assert.equal(within(TOUCH, '.ekd-segment[data-glyph-only]', 'min-inline-size'), '44px', `${file}: a drawing alone is under 44px wide by touch`);
+    // 42px and the face's two 1px lines, with no padding to be squeezed out of it.
+    assert.equal(within(TOUCH, '.ekd-segment[data-glyph-only] .ekd-segment-content', 'min-inline-size'), '42px', `${file}: a drawing alone is under 44px wide by touch`);
+    assert.equal(within(TOUCH, '.ekd-segment[data-glyph-only] .ekd-segment-face::before', 'inline-size'), '0', file);
     assert.equal(within('@media (prefers-reduced-motion: reduce)', '.ekd-segment-face', 'transition'), 'none');
     assert.equal(within('@media (forced-colors: active)', '.ekd-segment-input:checked + .ekd-segment-face', 'background'), 'Highlight', `${file}: in forced colours the chosen segment is not told apart`);
     assert.equal(within('@media (forced-colors: active)', '.ekd-segment-input:checked + .ekd-segment-face', 'color'), 'HighlightText');
+    // The chosen face keeps its own colours there, so its ring is told which system colour to take.
+    assert.equal(within('@media (forced-colors: active)', '.ekd-segment-input:focus-visible + .ekd-segment-face', 'outline-color'), 'CanvasText', `${file}: in forced colours the chosen segment's ring keeps the page's accent`);
+    // A drawing in less than its own room is not drawn at all, rather than cut.
+    assert.equal(within('@container ekd-segment-icon (max-width: 1.2em)', '.ekd-segment-icon > svg', 'display'), 'none', `${file}: a squeezed drawing is cut`);
+    // A narrow bar that fills draws its drawings closer, then leaves out together the ones beside a word.
+    assert.equal(within('@container (max-width: 16rem)', '.ekd-segment-icon', 'flex-basis'), '20px', file);
+    assert.equal(within('@container (max-width: 13.5rem)', '.ekd-segment:not([data-glyph-only]) .ekd-segment-icon', 'display'), 'none', file);
   }
   // The phone's selection and callout are kept off a wordless segment as off a wordless button.
   for (const file of ['tooltip.css', 'components.css']) {
@@ -10554,7 +10588,7 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
   const { readFileSync } = await import('node:fs');
   const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const file of ['listbox.css', 'components.css']) {
-    const { ruleFor, declared, media, selectors } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
+    const { ruleFor, declared, media, selectors, at } = cssRules(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')));
     const has = (selector, expected) => {
       for (const [property, wanted] of Object.entries(expected)) assert.equal(declared(ruleFor(selector), property), wanted, `${file}: ${selector} { ${property} }`);
     };
@@ -10562,6 +10596,15 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
       const rule = media.filter((b) => b.prelude === prelude).flatMap((b) => b.inner).find((r) => selectors(r.prelude).includes(selector) && declared(r, property) !== undefined);
       return rule && declared(rule, property);
     };
+    // The open border has to outlast each variant's own `border`, which is the same weight: so it stands after them.
+    // The compact box takes it for keyboard focus too. The quiet box's rule is heavier and keeps its one line.
+    has('.ekd-listbox[data-variant="compact"]:focus-visible', { 'border-color': 'var(--accent)' });
+    for (const variant of ['compact', 'quiet']) {
+      assert.ok(at('.ekd-listbox[aria-expanded="true"]') > at(`.ekd-listbox[data-variant="${variant}"]`), `${file}: the ${variant} box's own border takes back the open one`);
+    }
+    assert.ok(at('.ekd-listbox[data-variant="compact"]:focus-visible') > at('.ekd-listbox[data-variant="compact"]'), `${file}: the compact box's own border takes back the focused one`);
+    // A disabled quiet box is the word and nothing after it.
+    has('.ekd-listbox[data-variant="quiet"]:disabled > .ekd-listbox-chevron', { display: 'none' });
     const LIST = '.ekd-option-list.ekd-listbox-list';
     const ROW = '.ekd-listbox-list .ekd-option-list-options > .ekd-option';
     has('.ekd-listbox', { display: 'flex', 'min-block-size': '40px', cursor: 'pointer' });

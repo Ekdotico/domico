@@ -614,11 +614,11 @@ typing, and it needs no script. `labelHidden` keeps the label for a screen
 reader and takes it off the page, and `size="small"` is the size for the header
 of a block; both are for a select whose position already says what it chooses.
 
-Use a `Select` in a form, and elsewhere for a long list or a short one where
-there is no room. Use a `RadioGroup` for two to five answers a person should see
-at once. Use a `Listbox` outside a form, in a toolbar or a panel, where the list
-has to be the package's: a value drawn as a glyph, a glyph beside each option,
-or a box the height of the line it sits in.
+In a form, use `Select`. In a toolbar or a panel such as the inspector, use
+`Listbox`: for instance for a value drawn as a glyph, a glyph beside each
+option, or a box the height of the line it sits in. Anywhere else, such as the
+header of a block, a `Select` serves a long list, or a short one where there is
+no room. Use a `RadioGroup` for two to five answers a person should see at once.
 
 ### The segmented look
 
@@ -637,13 +637,20 @@ or a box the height of the line it sits in.
 The same radios drawn as one bar, with a raised face on the chosen one. It is a
 look and not another control: the arrow keys, the one Tab stop, the form value,
 `required`, `hint` and `error` are the group's as before. Two to five short
-choices; a long word wraps.
+choices.
+
+The bar is always one row. Short of room, it gives up the padding in every
+segment first, then glyphs, and only then breaks a word, the longest first: a
+bar of words alone breaks one only where the words together are wider than the
+bar. Give a bar with glyphs beside words `fill`. A bar that does not fill leaves
+a glyph out one segment at a time, and can keep a short word's glyph while a
+longer word breaks.
 
 | Prop | Meaning |
 |---|---|
 | `look` | `'segmented'`. Without it the group is drawn as a list, as before |
-| `size` | Unset, a form's bar: segments 36px. `'medium'` (28px) is for a panel, `'small'` (26px) for a bar over a block. By touch, or under 760px wide, every target is 44px |
-| `fill` | The bar takes the whole line and its segments share it. When it is narrow it gives up padding, then the glyphs that have a word beside them |
+| `size` | Unset, a form's bar: a face is 36px and its target 40. `'medium'` (a 28px face, a 32px target) is for a panel, `'small'` (26px and 30px) for a bar over a block. By touch, or under 760px wide, a face is 40px and its target 44 |
+| `fill` | The bar takes the whole line and its segments share it. At 16rem or less it draws a glyph closer to its word; at 13.5rem or less it leaves out, all together, the glyphs that have a word beside them |
 | `legendHidden` | Keeps the legend for a screen reader and takes it off the page |
 | `options[].icon` | A glyph before the word, hidden from a screen reader |
 | `options[].iconOnly` | The glyph alone. The word stays for a screen reader, and a tooltip shows it on hover, on focus, or while a finger is held on it, which chooses nothing |
@@ -673,7 +680,7 @@ chosen segment is the system's highlight.
 | `valueAs` | `'icon'` draws the chosen option as its glyph; its words stay for a screen reader |
 | `hint`, `error` | As on every field |
 
-It is the Authoring Practices' select-only combobox. Focus stays on the button.
+It is after the Authoring Practices' select-only combobox. Focus stays on the button.
 Down, Up, Enter, Space and Alt+Down open it at the chosen option, Home and End
 at the first and last. Open, the arrows, Page Up, Page Down, Home and End move
 without wrapping; Enter, Space and Alt+Up choose; Escape closes the list only,
@@ -1130,8 +1137,8 @@ however long the finger stays. A finger that moves more than 10px is
 scrolling, and shows nothing.
 
 What is written is read from what the control draws, not from its props: two
-letters in a row are a word, as are a letter with its vowel sign (की) and one
-character of Chinese, Japanese or Korean, and an SVG or an image is not read.
+letters in a row are a word, as are a letter with a spacing vowel sign (की) and
+one character of Chinese, Japanese or Korean, and an SVG or an image is not read.
 So a control that draws one letter of an alphabet counts as an icon. The
 wrapper of such a control carries `data-wordless`.
 

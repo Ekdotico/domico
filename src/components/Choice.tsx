@@ -140,12 +140,15 @@ export function RadioGroup({
       <label key={option.value} className="ekd-segment" data-glyph-only={iconOnly || undefined}>
         {radio(option, index, 'ekd-segment-input')}
         <span className="ekd-segment-face">
-          {option.icon != null ? (
-            <span className="ekd-segment-icon" aria-hidden="true">
-              {option.icon}
-            </span>
-          ) : null}
-          <span className={iconOnly ? 'sr-only' : 'ekd-segment-word'}>{option.label}</span>
+          {/* One box between the face's two paddings, which take what room it leaves. */}
+          <span className="ekd-segment-content">
+            {option.icon != null ? (
+              <span className="ekd-segment-icon" aria-hidden="true">
+                {option.icon}
+              </span>
+            ) : null}
+            <span className={iconOnly ? 'sr-only' : 'ekd-segment-word'}>{option.label}</span>
+          </span>
         </span>
       </label>
     );

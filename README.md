@@ -637,14 +637,21 @@ no room. Use a `RadioGroup` for two to five answers a person should see at once.
 The same radios drawn as one bar, with a raised face on the chosen one. It is a
 look and not another control: the arrow keys, the one Tab stop, the form value,
 `required`, `hint` and `error` are the group's as before. Two to five short
-choices.
+choices. Changing `look`, or an option's `iconOnly`, makes the radios afresh:
+pass `value` if either can change while the group is shown.
 
 The bar is always one row. Short of room, it gives up the padding in every
 segment first, then glyphs, and only then breaks a word, the longest first: a
 bar of words alone breaks one only where the words together are wider than the
 bar. Give a bar with glyphs beside words `fill`. A bar that does not fill leaves
 a glyph out one segment at a time, and can keep a short word's glyph while a
-longer word breaks.
+longer word breaks. Above scale 1 a `fill` bar wider than 13.5rem and too narrow
+for all its glyphs does the same: the container queries are in `rem`, which the
+scale does not change.
+
+In a browser without subgrid (Chrome and Edge 105 to 116, emulated) every
+segment takes an equal share and words break sooner; the bar stays on one row
+and nothing is cut.
 
 | Prop | Meaning |
 |---|---|
@@ -680,12 +687,19 @@ chosen segment is the system's highlight.
 | `valueAs` | `'icon'` draws the chosen option as its glyph; its words stay for a screen reader |
 | `hint`, `error` | As on every field |
 
-It is after the Authoring Practices' select-only combobox. Focus stays on the button.
+It is modelled on the Authoring Practices' select-only combobox. Focus stays on
+the button.
 Down, Up, Enter, Space and Alt+Down open it at the chosen option, Home and End
 at the first and last. Open, the arrows, Page Up, Page Down, Home and End move
 without wrapping; Enter, Space and Alt+Up choose; Escape closes the list only,
 so a dialog around it stays; Tab closes without choosing. Typing moves to the
-option that starts with what was typed and chooses nothing.
+option that starts with what was typed and chooses nothing. The highlight
+follows its option when `options` changes; if that option goes, or is disabled,
+the highlight moves to the chosen one, else the first that can be chosen.
+
+A box with `labelHidden` and no `hint` or `error` stands in an element that
+takes no room (`display: contents`), so what holds it lays the box out; a `>`
+selector of your own meets that element first.
 
 The list is a manual popover in the top layer: no dialog or scrolling panel
 clips it. It opens under the box, or above where there is no room, clear of
@@ -3777,7 +3791,11 @@ design system the moment typography was revisited.
 Code is drawn as typed: `code`, `kbd`, `samp`, `pre` and the package's classes
 in the mono face set `font-feature-settings: "ss01", "cv11", "calt" 0`, so `=>`
 and `!=` stay two characters, and an application that puts the mono face on any
-other element sets the same value there.
+other element sets the same value there. The elements' rule has no specificity,
+so an application's own rule on the element still wins. A rule of yours inside
+`@layer` loses to it, and a list set on a container is not inherited by the code
+inside it. A `font` shorthand on the element resets the list, which joins the
+signs again.
 
 ### A vocabulary addition
 

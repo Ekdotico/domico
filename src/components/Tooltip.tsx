@@ -150,7 +150,8 @@ const outOfSight = (style: CSSStyleDeclaration) =>
   (style.position === 'absolute' && style.width === '1px') ||
   parseFloat(style.opacity) === 0 ||
   (parseFloat(style.width) === 0 && /hidden|clip/.test(`${style.overflow} ${style.overflowX}`)) ||
-  /^inset\((50|100)%/.test(style.clipPath);
+  // Every side in by half or more, which leaves nothing. A side left out of that may leave words to be read.
+  /^inset\((50|100)%( (50|100)%){0,3}\)$/.test(style.clipPath);
 
 /**
  * Whether a control's name is not written on it, which is what a long press is for: no word is drawn there. Read from
@@ -322,7 +323,10 @@ export function Tooltip({
   // no render.
   const [bare, setBare] = useState(false);
   useBeforePaint(() => {
-    const control = Array.from(wrapperRef.current?.children ?? []).find((child) => child.matches(PRESSABLE));
+    // A `Listbox` with its label hidden stands in an element of its own, which takes no room.
+    const control = Array.from(wrapperRef.current?.children ?? [])
+      .flatMap((child) => (child.matches('.ekd-listbox-bare') ? Array.from(child.children) : child))
+      .find((child) => child.matches(PRESSABLE));
     setBare(control != null && wordless(control));
   });
 

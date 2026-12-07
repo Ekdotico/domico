@@ -46,6 +46,7 @@ export function FieldShell({
   className,
   labelHidden,
   size,
+  bareClass,
   children,
 }: FieldProps & {
   /** The control's id. The hint and the message derive theirs from it. */
@@ -61,14 +62,21 @@ export function FieldShell({
   labelHidden?: boolean;
   /** `small` is the size of a control in the header of a block. */
   size?: 'small';
+  /**
+   * No field and no label: an element of this class in the shell's place, with the control in it. For a control that
+   * names itself and may gain a hint or an error later (`Listbox`). One element either way, so React keeps the control.
+   */
+  bareClass?: string;
   /** The control, and anything that belongs directly under it. */
   children: ReactNode;
 }) {
   return (
-    <div className={['ekd-field', className].filter(Boolean).join(' ')} data-size={size}>
-      <label htmlFor={id} className={labelHidden ? 'ekd-field-label sr-only' : 'ekd-field-label'}>
-        {label}
-      </label>
+    <div className={bareClass ?? ['ekd-field', className].filter(Boolean).join(' ')} data-size={size}>
+      {bareClass ? null : (
+        <label htmlFor={id} className={labelHidden ? 'ekd-field-label sr-only' : 'ekd-field-label'}>
+          {label}
+        </label>
+      )}
       {hint != null ? (
         <p id={hintId(id)} className="ekd-field-hint">
           {hint}

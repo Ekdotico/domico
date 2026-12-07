@@ -9667,6 +9667,8 @@ await it('The long press is for a control whose name is not written on it', asyn
   const worded = {
     'letters sized again inside a box of none': tip('Opens', h('button', null, h('span', { style: { fontSize: 0 } }, h('span', { style: { fontSize: '13px' } }, 'Open')))),
     'words spilling out of a box of no width': tip('Opens', h('button', null, h('span', { style: { width: 0 } }, 'Open'))),
+    // Cut from above alone: the lower half is still there to be read.
+    'words with only their upper half clipped': tip('Opens', h('button', null, h('span', { style: { clipPath: 'inset(50% 0 0)' } }, 'Open'))),
     'a word of one character': tip('Save the document', own('Save the document', '存')),
     'a word of one letter and its vowel sign': tip('Of the document', own('Of the document', 'की')),
     'a button with words': tip('Opens the past versions', h(Button, { variant: 'quiet' }, 'History')),
@@ -10229,7 +10231,10 @@ await it('The segmented bar has the prototype\'s sizes and Domico\'s colours, ch
   }
   // The phone's selection and callout are kept off a wordless segment as off a wordless button.
   for (const file of ['tooltip.css', 'components.css']) {
-    assert.match(strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')), /\.ekd-tooltip\[data-wordless\] > :is\(button, \[role="button"\], \.ekd-button, \.ekd-segment\)/, file);
+    const sheet = strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8'));
+    assert.match(sheet, /\.ekd-tooltip\[data-wordless\] > :is\(button, \[role="button"\], \.ekd-button, \.ekd-segment\)/, file);
+    // A listbox with its label hidden stands one element further in.
+    assert.match(sheet, /\.ekd-tooltip\[data-wordless\] > \.ekd-listbox-bare > \.ekd-listbox/, file);
   }
 });
 
@@ -10401,7 +10406,9 @@ await it('Listbox takes the authoring practice\'s keys: arrows, Home, End and Pa
 
 await it('Listbox type-ahead moves among the options by what is typed, and chooses nothing by itself', async () => {
   const clock = fakeClock();
-  const box = await listbox({ value: 'el' });
+  // Chosen is not the one the letters below end on: a highlight that falls back to the chosen one would then look like
+  // one that stayed.
+  const box = await listbox({ value: 'en' });
   try {
     await box.press('s');
     assert.ok(box.open(), 'a letter did not open the list');
@@ -10492,7 +10499,8 @@ await it('A listbox value drawn as a glyph keeps its name for a screen reader, a
   assert.equal(value.querySelector('.sr-only')?.textContent, 'Dashed', 'a glyph has no name');
   assert.equal(value.querySelector('[aria-hidden="true"] svg') != null, true);
   assert.equal(box.button.textContent, 'Dashed');
-  same(box.button.parentElement, box.container.querySelector('.ekd-tooltip'), 'the box is not the tooltip\'s control, so no long press finds it');
+  same(box.button.parentElement.parentElement, box.container.querySelector('.ekd-tooltip'), 'the box is not the tooltip\'s control, so no long press finds it');
+  assert.equal(box.button.parentElement.className, 'ekd-listbox-bare', 'the tooltip\'s control stands in something that takes room');
   assert.equal(box.button.getAttribute('aria-describedby'), null, 'the name would be read twice');
   assert.deepEqual(box.rows().map((row) => [row.querySelector('.ekd-option-label').textContent, row.querySelector('.ekd-option-icon') != null]), [['Solid', true], ['Dashed', true]]);
   assert.ok(box.container.querySelector('.ekd-tooltip').hasAttribute('data-wordless'), 'a glyph box gets no long press');
@@ -10584,6 +10592,125 @@ await it('Listbox in a toolbar is one of its controls: Left and Right pass it, a
   await box.unmount();
 });
 
+/**
+ * A listbox with its label hidden, focused and open, round which the application then says a hint or an error. Each
+ * change moves the box 30px down the page, as a line above it would; `after` is run once the change is drawn.
+ */
+async function aroundAHiddenListbox(after) {
+  const { Listbox } = await import('../dist/src/components/index.js');
+  const ref = React.createRef();
+  let say;
+  function Held() {
+    const [lines, setLines] = React.useState({});
+    say = setLines;
+    return h(Listbox, { ref, id: 'lang', label: 'Language', labelHidden: true, options: LANGUAGES, value: 'en', onChange: () => {}, ...lines });
+  }
+  const view = await mount(h(Held));
+  const button = view.container.querySelector('[role="combobox"]');
+  const surface = view.container.querySelector('.ekd-listbox-list');
+  let top = 100;
+  const rect = (y, width, height) => ({ x: 40, y, width, height, left: 40, top: y, right: 40 + width, bottom: y + height });
+  button.getBoundingClientRect = () => rect(top, 200, 40);
+  surface.getBoundingClientRect = () => rect(0, 220, 160);
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 600, configurable: true });
+  try {
+    await act(async () => button.focus());
+    await act(async () => key(button, { key: 'ArrowDown' }));
+    for (const [what, lines] of [['an error comes', { error: 'Choose one.' }], ['a hint joins it', { error: 'Choose one.', hint: 'Of the document.' }], ['both go', {}]]) {
+      top += 30;
+      await act(async () => say(lines));
+      const now = view.container.querySelector('[role="combobox"]');
+      after({ what, button, surface, now, ref, top, container: view.container });
+    }
+  } finally {
+    await view.unmount();
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+  }
+}
+
+await it('A listbox with its label hidden keeps focus on its box when a hint or an error comes or goes', async () => {
+  await aroundAHiddenListbox(({ what, button, now }) => {
+    same(now, button, `${what}: the box was made again`);
+    same(document.activeElement, button, `${what}: focus left the box`);
+  });
+});
+
+await it('A listbox with its label hidden keeps its open list, and places it again, when a hint or an error comes or goes', async () => {
+  await aroundAHiddenListbox(({ what, surface, now, top, container }) => {
+    same(container.querySelector('.ekd-listbox-list'), surface, `${what}: the list was made again`);
+    assert.equal(now.getAttribute('aria-expanded'), 'true', `${what}: the list was closed`);
+    assert.equal(surface.dataset.placement, 'below', `${what}: an open list is not placed`);
+    assert.equal(surface.style.top, `${top + 44}px`, `${what}: the list was left where its box had been`);
+  });
+});
+
+await it('A listbox with its label hidden hands the application the live box when a hint or an error comes or goes', async () => {
+  await aroundAHiddenListbox(({ what, now, ref }) => same(ref.current, now, `${what}: the ref holds a box that is not on the page`));
+});
+
+await it('Listbox keeps its highlight by value when the options change under it, and never names a row that has gone', async () => {
+  const { Listbox } = await import('../dist/src/components/index.js');
+  const chosen = [];
+  let give;
+  function Held() {
+    const [options, setOptions] = React.useState(LANGUAGES);
+    const [value, setValue] = React.useState('en');
+    give = (next) => act(async () => setOptions(next));
+    return h(Listbox, { id: 'lang', label: 'Language', options, value, onChange: (next) => { chosen.push(next); setValue(next); } });
+  }
+  const view = await mount(h(Held));
+  const button = view.container.querySelector('[role="combobox"]');
+  const press = async (name) => {
+    let event;
+    await act(async () => { event = new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }); button.dispatchEvent(event); });
+    return event;
+  };
+  // What is named, and what is framed: one row, the same, or neither.
+  const highlight = () => {
+    const id = button.getAttribute('aria-activedescendant');
+    const framed = [...view.container.querySelectorAll('[role="option"][data-active]')];
+    if (id == null) return framed.length ? 'framed and not named' : null;
+    const row = document.getElementById(id);
+    if (!row) return 'a row that is not there';
+    return framed.length === 1 && framed[0] === row ? row.querySelector('.ekd-option-label').textContent : 'named and not framed';
+  };
+  const [el, en, de, es, sv] = LANGUAGES;
+  const off = (option) => ({ ...option, disabled: true });
+
+  await press('ArrowDown');
+  await press('End');
+  assert.equal(highlight(), 'Swedish');
+  await give([en, de, es, sv]);
+  assert.equal(highlight(), 'Swedish', 'the highlight stayed at its place and left its option');
+  await give([el, en, de, es]);
+  assert.equal(highlight(), 'English', 'an option that has gone did not hand the highlight to the chosen one');
+  await press('End');
+  await give([de, el, sv]);
+  assert.equal(highlight(), 'Greek', 'with the chosen one gone too, the highlight is not the first that can be chosen');
+  // Put there by a key, so that it is Greek's own highlight and not one handed on.
+  await press('Home');
+  await give([off(el), sv]);
+  assert.equal(highlight(), 'Swedish', 'a highlighted option that can no longer be chosen kept the highlight');
+
+  await give([off(el), off(sv)]);
+  assert.equal(highlight(), null, 'with nothing to choose, something is still highlighted');
+  for (const name of ['Enter', ' ']) {
+    assert.ok((await press(name)).defaultPrevented, `${JSON.stringify(name)} with nothing highlighted was left to press the box`);
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+  }
+  assert.deepEqual(chosen, []);
+
+  await give([el, es, sv]);
+  await press('End');
+  await give([el, es]);
+  await press('Enter');
+  assert.deepEqual(chosen, ['el'], 'Enter did not choose what was highlighted');
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  await view.unmount();
+});
+
 await it('The listbox\'s box and rows have the prototype\'s measures and Domico\'s marks, in its own sheet and the whole one', async () => {
   const { readFileSync } = await import('node:fs');
   const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -10605,6 +10732,8 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
     assert.ok(at('.ekd-listbox[data-variant="compact"]:focus-visible') > at('.ekd-listbox[data-variant="compact"]'), `${file}: the compact box's own border takes back the focused one`);
     // A disabled quiet box is the word and nothing after it.
     has('.ekd-listbox[data-variant="quiet"]:disabled > .ekd-listbox-chevron', { display: 'none' });
+    // The element a box with its label hidden stands in takes no room: the box is laid out by what holds it.
+    has('.ekd-listbox-bare', { display: 'contents' });
     const LIST = '.ekd-option-list.ekd-listbox-list';
     const ROW = '.ekd-listbox-list .ekd-option-list-options > .ekd-option';
     has('.ekd-listbox', { display: 'flex', 'min-block-size': '40px', cursor: 'pointer' });

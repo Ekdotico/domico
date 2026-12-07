@@ -39,7 +39,7 @@ import { useBeforePaint } from './viewport.js';
  * beside each option, or a box the height of the line it sits in. `Select` is
  * the platform's own, with the phone's picker, the form value and `required`.
  *
- * It is after the Authoring Practices' select-only combobox: `role="combobox"` on
+ * It is modelled on the Authoring Practices' select-only combobox:`role="combobox"` on
  * the button, `role="listbox"` on the list, and focus stays on the button
  * while `aria-activedescendant` names the highlighted option. Down, Up, Enter
  * and Space open it at the chosen option, Home and End at the first and last.
@@ -51,7 +51,9 @@ import { useBeforePaint } from './viewport.js';
  * by typing alone.
  *
  * `aria-selected` marks the chosen option, which has a tick; the highlighted
- * one has the option list's frame and wash.
+ * one has the option list's frame and wash. The highlight follows its option
+ * when the options change; if that option goes, or can no longer be chosen,
+ * the highlight moves to the chosen one, else the first that can be.
  *
  * Controlled. The application holds `value`; `onChange` is called when a
  * different option is chosen. It submits nothing with a form.
@@ -133,7 +135,8 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
+  // The highlighted option, by value and not by place: the options may change under an open list.
+  const [highlighted, setHighlighted] = useState<string>();
   const typed = useRef('');
   const forget = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(forget.current), []);
@@ -145,6 +148,11 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
   const first = Number(reachable[0]?.id ?? -1);
   const last = Number(reachable.at(-1)?.id ?? -1);
   const start = current && !current.disabled ? chosen : first;
+  // An option that has gone, or can no longer be chosen, hands the highlight to the chosen one, else the first that
+  // can be; where none can, there is none.
+  const held = options.findIndex((option) => option.value === highlighted && !option.disabled);
+  const active = held >= 0 ? held : start;
+  const setActive = (index: number) => setHighlighted(options[index]?.value);
 
   const openAt = (index: number) => {
     setActive(index);
@@ -211,6 +219,8 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
       event.preventDefault();
       return setActive(key === 'Home' ? first : last);
     }
+    // With nothing highlighted, Enter would press the button and shut the list.
+    if (key === 'Enter' && active < 0) return event.preventDefault();
     const result = optionListKey(event, { options: reachable, activeId: String(active) });
     if (!result) return;
     event.preventDefault();
@@ -272,7 +282,8 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
     }
     if (popover && !box.matches(':popover-open')) box.showPopover?.();
     place();
-  }, [open, options]);
+    // The label, the hint and the message are what can move the box without a scroll or a resize.
+  }, [open, options, labelHidden, hint, error]);
 
   useBeforePaint(() => {
     if (open && active >= 0 && listRef.current) showRow(listRef.current, optionId(active));
@@ -411,11 +422,17 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
     </>
   );
 
-  return shell ? (
-    <FieldShell id={fieldId} label={label} labelHidden={labelHidden} hint={hint} error={error} className={className}>
+  return (
+    <FieldShell
+      id={fieldId}
+      label={label}
+      labelHidden={labelHidden}
+      hint={hint}
+      error={error}
+      className={className}
+      bareClass={shell ? undefined : 'ekd-listbox-bare'}
+    >
       {control}
     </FieldShell>
-  ) : (
-    control
   );
 });

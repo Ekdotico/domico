@@ -3176,7 +3176,8 @@ dialog .ekd-field-numbers,
    control; a control with words, a plain link and a field keep the platform's.
    `any-pointer`, since a laptop's touch screen takes the same long press. */
 @media (any-pointer: coarse) {
-  .ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button, .ekd-segment) {
+  .ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button, .ekd-segment),
+  .ekd-tooltip[data-wordless] > .ekd-listbox-bare > .ekd-listbox {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -3898,6 +3899,10 @@ dialog .ekd-field-numbers,
    stands in a form as a `Select` does. `compact` is a small box and `quiet`
    the words alone, with a line under them on hover and while open, in the type
    of whatever holds it. By touch each is 44px. */
+/* A box with its label hidden and nothing said of it stands in this, which
+   takes no room. It is there so that the box stays the same element when a hint
+   or an error puts the field round it. */
+.ekd-listbox-bare { display: contents; }
 .ekd-listbox {
   display: flex;
   align-items: center;

@@ -9476,6 +9476,16 @@ await it('After a long press has shown a name, the next press on that control pr
     await click(button);
     await clock.tick(1000);
     assert.equal(pressed, 5, 'a touch right after a slow press was pressed twice');
+    // The same where the new touch leaves no click of its own: it scrolls.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointerup');
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointermove', { clientY: 40 });
+    await pointer(button, 'pointercancel');
+    await clock.tick(1000);
+    assert.equal(pressed, 5, 'a press still owed was made after a new touch had begun');
 
     // With the name put away again, a held finger shows it again.
     await pointer(button, 'pointerdown');
@@ -9520,6 +9530,7 @@ await it('The long press is for a control whose name is not written on it', asyn
     'a picture of initials': tip('Account', own('Account', h('span', { role: 'img', 'aria-label': 'Eleni Markou' }, 'EM'))),
     'decoration in letters': tip('Account', own('Account', h('span', { 'aria-hidden': true }, 'EM'))),
     'a drawing that titles itself': tip('Help', own('Help', h('svg', null, h('title', null, 'Help')))),
+    'letters inside a drawing': tip('Text size', own('Text size', h('svg', null, h('text', null, 'Aa')))),
     'an icon with a count': tip('Notifications', own('Notifications', h('svg'), h('span', null, '12'))),
   };
   const worded = {

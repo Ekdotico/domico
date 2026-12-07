@@ -904,6 +904,9 @@ await it('AppearanceMenu: the application\'s own toggle closes what it opened, E
     assert.deepEqual(changes, [], 'a press inside asked for something');
     await act(async () => api.removeOpener());
     assert.ok(!$('opener-btn'), 'the case did not remove the opener');
+    // Focus is back in the panel first: left on the anchor, the check below would pass with no fallback at all.
+    await act(async () => $('p2').querySelector('button, input, [tabindex]').focus());
+    assert.ok($('p2').contains(document.activeElement), 'the case did not put focus back in the panel');
     await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     assert.equal(state(), 'false');
     same(document.activeElement, $('anchor-btn'), 'Escape did not fall back to the anchor where the control the panel opened from is gone');

@@ -46,10 +46,12 @@ body {
   line-height: var(--lh-normal);
   color: var(--fg-1);
   background: var(--bg-canvas);
-  /* `calt` keeps contextual alternates on, which every family here supports.
+  /* `calt` keeps contextual alternates on. In Fira Code they change what is
+     drawn: an x between two figures is a times sign, and `=>` or `!=` one
+     sign. Where the characters typed must be the ones seen, turn it off with
+     this property, which `font-variant-ligatures` does not override.
      `ss01` and `cv11` are stylistic-set requests carried over from an earlier
-     sans; a family that does not define them ignores the request, so this is
-     inert rather than wrong. Revisit if the interface family changes again. */
+     sans; revisit if the interface family changes again. */
   font-feature-settings: "ss01", "cv11", "calt";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

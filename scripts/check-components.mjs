@@ -9152,6 +9152,22 @@ await it('the serif stack names Crimson Pro, then Gentium Book Plus, by family n
 // --- The long press on touch (slice D8) --------------------------------------
 // A finger has no hover, so a button with a tooltip had no way to say its name (owner, 7 December 2026,
 // `v4d6-touch-name`: "A long press on the button shows its name").
+/** A finger, and what a browser sends after it, for the long press's cases. */
+function fingers() {
+  const send = async (target, event) => {
+    await act(async () => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  };
+  return {
+    pointer: (target, type, init = {}) =>
+      send(target, new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10, ...init })),
+    click: (target) => send(target, new window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })),
+    menu: (target) => send(target, new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+  };
+}
+
 await it('A long press on a button with a tooltip shows its name, and lifting the finger does not press the button', async () => {
   const clock = fakeClock();
   let pressed = 0;
@@ -9161,8 +9177,8 @@ await it('A long press on a button with a tooltip shows its name, and lifting th
       h(Tooltip, { content: 'Why it is not recorded' }, 'Not recorded'),
       h(Tooltip, { content: 'Opens in the list' }, h('a', { href: '#x' }, 'A link')),
       h(Tooltip, { content: 'A field of its own' }, h('input', { 'aria-label': 'Title' })),
-      h(Tooltip, { content: 'A button by its role' }, h('span', { role: 'button', tabIndex: 0 }, 'Pin')),
-      h(Tooltip, { content: 'A link drawn as a button' }, h('a', { className: 'ekd-button', href: '#y' }, 'Open')),
+      h(Tooltip, { content: 'A button by its role' }, h('span', { role: 'button', tabIndex: 0, 'aria-label': 'Pin' }, h('svg'))),
+      h(Tooltip, { content: 'A link drawn as a button' }, h('a', { className: 'ekd-button', href: '#y', 'aria-label': 'Open' }, h('svg'))),
       h('button', { id: 'elsewhere' }, 'Elsewhere'),
     ),
   );
@@ -9171,16 +9187,7 @@ await it('A long press on a button with a tooltip shows its name, and lifting th
     const button = wrapper.querySelector('button');
     const elsewhere = document.getElementById('elsewhere');
     const isOpen = (w = wrapper) => w.hasAttribute('data-open');
-    const send = async (target, event) => {
-      await act(async () => {
-        target.dispatchEvent(event);
-      });
-      return event;
-    };
-    const pointer = (target, type, init = {}) =>
-      send(target, new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10, ...init }));
-    const click = (target) => send(target, new window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-    const menu = (target) => send(target, new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const { pointer, click, menu } = fingers();
     const away = async () => {
       await pointer(elsewhere, 'pointerdown');
       await pointer(elsewhere, 'pointerup');
@@ -9323,13 +9330,15 @@ await it('A long press on a button with a tooltip shows its name, and lifting th
       await away();
     }
 
-    // The package's own text trigger: held, it stays pinned through the lift.
+    // The package's own text trigger has its words on it: the long press is the platform's, and the press pins as it did.
     const words = texted.querySelector('.ekd-tooltip-trigger');
     await pointer(words, 'pointerdown');
-    await clock.tick(500);
+    await clock.tick(1000);
+    assert.ok(!isOpen(texted), 'a long press on words took the platform\'s own');
+    assert.ok(!(await menu(words)).defaultPrevented, 'the context menu of a worded trigger is blocked');
     await pointer(words, 'pointerup');
-    await click(words);
-    assert.ok(isOpen(texted), 'the click of the lift unpinned the text trigger\'s tooltip');
+    assert.ok(!(await click(words)).defaultPrevented);
+    assert.ok(isOpen(texted), 'a press no longer pins the text trigger\'s tooltip');
     await away();
 
     // A link keeps the platform's long press (open in a new tab), and a field its own (paste).
@@ -9355,11 +9364,220 @@ await it('A button under a tooltip opens no selection and no callout on a touch 
     const rule = media
       .filter((b) => b.prelude === '@media (pointer: coarse)')
       .flatMap((b) => b.inner)
-      .find((r) => selectors(r.prelude).includes('.ekd-tooltip > :is(button, [role="button"], .ekd-button)'));
+      .find((r) => selectors(r.prelude).includes('.ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button)'));
     assert.ok(rule, `${file} does not hold a button's long press for its tooltip`);
     for (const property of ['user-select', '-webkit-user-select', '-webkit-touch-callout']) {
       assert.equal(declared(rule, property), 'none', `${file}: ${property} is not none`);
     }
+    // A control with words keeps its selection and the platform's callout.
+    const every = media
+      .flatMap((b) => b.inner)
+      .some((r) => selectors(r.prelude).includes('.ekd-tooltip > :is(button, [role="button"], .ekd-button)'));
+    assert.ok(!every, `${file}: a worded control under a tooltip loses its selection`);
+  }
+});
+
+await it('After a long press has shown a name, the next press on that control presses, however long it is held', async () => {
+  const clock = fakeClock();
+  let pressed = 0;
+  const followed = [];
+  const view = await mount(
+    h('div', null,
+      h(Button, { icon: TrashIcon, label: 'Delete', onClick: () => pressed++ }),
+      h(ButtonLink, { icon: TrashIcon, label: 'Settings', href: '#settings', onClick: (event) => followed.push(event.defaultPrevented) }),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+    ),
+  );
+  try {
+    const { pointer, click, menu } = fingers();
+    const [wrapper, linking] = view.container.querySelectorAll('.ekd-tooltip');
+    const button = wrapper.querySelector('button');
+    const isOpen = (w = wrapper) => w.hasAttribute('data-open');
+    // The first long press, as an engine sends it: no click after the lift.
+    const showName = async (target = button, w = wrapper) => {
+      await pointer(target, 'pointerdown');
+      await clock.tick(500);
+      assert.ok(isOpen(w), 'a long press did not show the name');
+      await pointer(target, 'pointerup');
+      await clock.tick(1000);
+    };
+
+    // Past its own delay a browser asks for the menu and sends no click at all: the component presses.
+    await showName();
+    assert.equal(pressed, 0);
+    await pointer(button, 'pointerdown');
+    assert.ok(!isOpen(), 'a second press left the name up');
+    await clock.tick(500);
+    assert.ok(!isOpen(), 'a second press showed the name again instead of pressing');
+    assert.ok((await menu(button)).defaultPrevented, 'the context menu opened on the second press');
+    await clock.tick(200);
+    await pointer(button, 'pointerup');
+    await clock.tick(399);
+    assert.equal(pressed, 0, 'the component pressed before the browser could');
+    await clock.tick(1);
+    assert.equal(pressed, 1, 'a second press of 700ms did not press');
+
+    // A browser that sends neither a menu nor a click for a held finger.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointerup');
+    await clock.tick(400);
+    assert.equal(pressed, 2, 'a slow second press with no menu did not press');
+
+    // A system whose delay is shorter than 500ms takes a 450ms press for a long one.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(400);
+    await menu(button);
+    await clock.tick(50);
+    await pointer(button, 'pointerup');
+    await clock.tick(400);
+    assert.equal(pressed, 3, 'a second press the system took for a long one did not press');
+
+    // A browser that does send the click: once, not twice.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointerup');
+    await clock.tick(100);
+    assert.ok(!(await click(button)).defaultPrevented, 'the click of a slow second press was swallowed');
+    await clock.tick(1000);
+    assert.equal(pressed, 4, 'a slow second press pressed twice');
+
+    // The component presses only for a press the browser took away: not a tap, a scroll or a thought again.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(100);
+    await pointer(button, 'pointerup');
+    await clock.tick(1000);
+    assert.equal(pressed, 4, 'a tap with no click was pressed by the component');
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointercancel');
+    await clock.tick(1000);
+    assert.equal(pressed, 4, 'a press the browser took for a scroll was pressed');
+    await showName();
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointermove', { clientY: 40 });
+    await clock.tick(700);
+    await pointer(button, 'pointerup', { clientY: 40 });
+    await clock.tick(1000);
+    assert.equal(pressed, 4, 'a finger that moved away was pressed');
+
+    // A new touch before the component's own press takes its place: one press, not two.
+    await showName();
+    await pointer(button, 'pointerdown');
+    await clock.tick(700);
+    await pointer(button, 'pointerup');
+    await pointer(button, 'pointerdown');
+    await pointer(button, 'pointerup');
+    await click(button);
+    await clock.tick(1000);
+    assert.equal(pressed, 5, 'a touch right after a slow press was pressed twice');
+
+    // With the name put away again, a held finger shows it again.
+    await pointer(button, 'pointerdown');
+    await clock.tick(500);
+    assert.ok(isOpen(), 'the next long press showed no name');
+    await pointer(button, 'pointerup');
+    await click(button);
+    assert.equal(pressed, 5);
+
+    // A link drawn as a button is followed.
+    const link = linking.querySelector('a');
+    await showName(link, linking);
+    await pointer(link, 'pointerdown');
+    await clock.tick(700);
+    await menu(link);
+    await pointer(link, 'pointerup');
+    await clock.tick(400);
+    assert.deepEqual(followed, [false], 'a slow second press did not follow the link');
+    // jsdom follows a fragment a task later; a timer this short is the real one.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    assert.equal(window.location.hash, '#settings');
+  } finally {
+    window.history.replaceState(null, '', window.location.pathname);
+    clock.restore();
+    await view.unmount();
+  }
+});
+
+await it('The long press is for a control whose name is not written on it', async () => {
+  const clock = fakeClock();
+  const tip = (content, control) => h(Tooltip, { content }, control);
+  const own = (name, ...children) => h('button', { type: 'button', 'aria-label': name }, ...children);
+  const wordless = {
+    'an icon-only Button': h(Button, { icon: TrashIcon, label: 'Delete' }),
+    'a toggle with an icon, in the application\'s own tooltip': tip('Bold', h(ToggleButton, { label: 'Bold', pressed: false }, h('svg'))),
+    'a plain button with a label and an icon': tip('Insert', own('Insert', h(TrashIcon))),
+    'a letter standing for a command': tip('Bold', own('Bold', 'B')),
+    'words for a screen reader alone': tip('Search', h('button', null, h('svg'), h('span', { className: 'sr-only' }, 'Search'))),
+    'words not drawn': tip('Documents', h('button', null, h('svg'), h('span', { style: { display: 'none' } }, 'Documents'))),
+    'words made invisible': tip('Documents', h('button', null, h('svg'), h('span', { style: { visibility: 'hidden' } }, 'Documents'))),
+    'words clipped to a pixel': tip('Documents', h('button', null, h('span', { style: { position: 'absolute', width: '1px' } }, 'Documents'))),
+    'a picture of initials': tip('Account', own('Account', h('span', { role: 'img', 'aria-label': 'Eleni Markou' }, 'EM'))),
+    'decoration in letters': tip('Account', own('Account', h('span', { 'aria-hidden': true }, 'EM'))),
+    'a drawing that titles itself': tip('Help', own('Help', h('svg', null, h('title', null, 'Help')))),
+    'an icon with a count': tip('Notifications', own('Notifications', h('svg'), h('span', null, '12'))),
+  };
+  const worded = {
+    'a button with words': tip('Opens the past versions', h(Button, { variant: 'quiet' }, 'History')),
+    'an icon with words': tip('Starts again', h(Button, { icon: TrashIcon }, 'Reset')),
+    'Greek words': tip('Νέο έγγραφο', h('button', null, 'Νέο')),
+    'words beside a fuller name': tip('Delete document', own('Delete document', h('span', null, 'Delete'))),
+    'words in a row not yet shown': h('div', { style: { visibility: 'hidden' } }, tip('Sort by date', h('button', null, h('span', null, 'Sort')))),
+  };
+  const view = await mount(
+    h('div', null,
+      ...Object.entries({ ...wordless, ...worded }).map(([what, element]) => h('div', { key: what, 'data-what': what }, element)),
+      tip('Documents', h('button', { id: 'narrowing' }, h('svg'), h('span', { id: 'narrowed' }, 'Documents'))),
+      h('button', { id: 'elsewhere' }, 'Elsewhere'),
+    ),
+  );
+  try {
+    const { pointer, click, menu } = fingers();
+    const elsewhere = document.getElementById('elsewhere');
+    const away = async () => {
+      await pointer(elsewhere, 'pointerdown');
+      await pointer(elsewhere, 'pointerup');
+      await clock.tick(1000);
+    };
+    const hold = async (what) => {
+      const wrapper = view.container.querySelector(`[data-what="${what.replace(/"/g, '\\"')}"] .ekd-tooltip`);
+      const control = wrapper.querySelector('button, a');
+      const marked = wrapper.hasAttribute('data-wordless');
+      await pointer(control, 'pointerdown');
+      await clock.tick(500);
+      const shown = wrapper.hasAttribute('data-open');
+      const held = (await menu(control)).defaultPrevented;
+      await pointer(control, 'pointerup');
+      const swallowed = (await click(control)).defaultPrevented;
+      await away();
+      return { marked, shown, held, swallowed };
+    };
+    for (const what of Object.keys(wordless)) {
+      assert.deepEqual(await hold(what), { marked: true, shown: true, held: true, swallowed: true }, `${what} is not held`);
+    }
+    for (const what of Object.keys(worded)) {
+      assert.deepEqual(await hold(what), { marked: false, shown: false, held: false, swallowed: false }, `${what} lost the platform's long press`);
+    }
+
+    // Words the page stops drawing with no render, as a narrower window does: read again at the touch.
+    const narrowing = document.getElementById('narrowing');
+    const wrapper = narrowing.closest('.ekd-tooltip');
+    assert.ok(!wrapper.hasAttribute('data-wordless'));
+    document.getElementById('narrowed').style.display = 'none';
+    await pointer(narrowing, 'pointerdown');
+    assert.ok(wrapper.hasAttribute('data-wordless'), 'the stylesheet was not told at the touch');
+    await clock.tick(500);
+    assert.ok(wrapper.hasAttribute('data-open'), 'a button whose words went was not read again');
+    await pointer(narrowing, 'pointerup');
+    await away();
+  } finally {
+    clock.restore();
+    await view.unmount();
   }
 });
 
@@ -9420,7 +9638,7 @@ await it('Logo draws the tile by default, the glyph in the ink when asked, and s
     assert.equal(declared(ruleFor('.logo--ink'), 'font-weight'), undefined, `${file}: the weight is the word's own`);
     assert.equal(declared(ruleFor('.logo--ink'), 'font-size'), 'var(--fs-lg)', `${file}: the lockup is not 20px`);
     const glyph = ruleFor('.logo--ink .logo-mark');
-    assert.equal(declared(glyph, 'height'), '0.655em', `${file}: the glyph is not the height of a capital`);
+    assert.equal(declared(glyph, 'height'), '0.655em', `${file}: the glyph is not 0.655em tall`);
     assert.equal(declared(glyph, 'width'), 'calc(0.655em * 210.86 / 218.57)');
     assert.equal(declared(glyph, 'margin-inline-end'), '0.018em');
     assert.equal(declared(glyph, 'transform'), 'none', `${file}: the glyph keeps the tile's drop below the line`);
@@ -9431,6 +9649,11 @@ await it('Logo draws the tile by default, the glyph in the ink when asked, and s
     const narrow = media.filter((b) => b.prelude === '@media (max-width: 519px)').flatMap((b) => b.inner);
     const hidden = narrow.find((r) => selectors(r.prelude).includes('.logo--compact .logo-wordmark'));
     assert.equal(declared(hidden, 'display'), 'none', `${file}: a compact lockup keeps the word on a phone`);
+    // The mark's own colour keeps the page's ink under a system's palette: dark on black, or light on white.
+    const forced = media.filter((b) => b.prelude === '@media (forced-colors: active)').flatMap((b) => b.inner);
+    const inked = forced.find((r) => selectors(r.prelude).includes('.logo--ink .logo-mark'));
+    assert.ok(inked, `${file}: in forced colours the ink mark keeps the page's colour`);
+    assert.equal(declared(inked, 'color'), 'inherit', `${file}: in forced colours the ink mark keeps the page's colour`);
   }
 });
 
@@ -9498,6 +9721,23 @@ await it('SyncStatus waits with a mark of its own, takes the application\'s mark
       .find((r) => selectors(r.prelude).includes('button.ekd-sync-control'));
     assert.equal(declared(coarse, 'min-block-size'), '44px', `${file}: the button is under 44px on a touch screen`);
     assert.equal(declared(coarse, 'min-inline-size'), '44px');
+  }
+});
+
+await it('A mono text area draws an x between two figures as an x', async () => {
+  // Fira Code's contextual alternate draws it as a times sign, so a code copied by hand is wrong. Computed through
+  // the reset, which turns the feature on for the body: only the area's own declaration of it beats that.
+  const { readFileSync } = await import('node:fs');
+  for (const sheets of [['reset-only.css', 'form.css'], ['base.css']]) {
+    const { window: page } = new JSDOM('<body><textarea class="ekd-field-input" data-mono></textarea></body>');
+    for (const file of sheets) {
+      const style = page.document.createElement('style');
+      style.textContent = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8');
+      page.document.head.append(style);
+    }
+    const computed = page.getComputedStyle(page.document.querySelector('textarea'));
+    assert.equal(computed.getPropertyValue('font-feature-settings'), '"calt" 0', `${sheets.join(' + ')}: contextual alternates are on in a mono area`);
+    page.close();
   }
 });
 

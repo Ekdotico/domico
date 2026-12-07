@@ -92,8 +92,8 @@ export function LogoMark({
  * two words by some readers ("E, kdotico").
  *
  * `variant="ink"` takes the tile away: the epsilon alone stands as the capital
- * E, in the text's colour, cropped to its own box and set on the baseline at the
- * height of a capital. `compact` hides "kdotico" under 520px, for a bar whose
+ * E, in the text's colour, cropped to its own box and set on the baseline,
+ * 0.655em tall. `compact` hides "kdotico" under 520px, for a bar whose
  * tools need the width; the name is still read.
  */
 export function Logo({

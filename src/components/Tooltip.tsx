@@ -57,14 +57,22 @@ import { PAGE_BAR } from './pageBar.js';
  * page until the reader pressed somewhere else. A touch never opens it by
  * hover; a text trigger takes a press instead (below).
  *
- * A finger held on a button, for 500ms, shows its tooltip: an icon-only button
- * has no other way to say its name to someone who touches. Lifting the finger
- * then does not press the button, the context menu and a text selection do not
- * open over it, and the next touch elsewhere closes the tooltip. A finger that
- * moves more than 10px is scrolling, and nothing happens. This is for a button
- * (and a link drawn as one, `ButtonLink`): a plain link keeps the platform's
- * long press, which offers a new tab, and a field keeps its own. A mouse, a
- * pen and the keyboard are as they were.
+ * A finger held on a button with no words on it, for 500ms, shows its tooltip:
+ * such a button has no other way to say its name to someone who touches.
+ * Lifting the finger then does not press the button, the context menu and a
+ * text selection do not open over it, and the next touch elsewhere closes the
+ * tooltip. While the name is up, the next press on the button presses it,
+ * however long it is held. A finger that moves more than 10px is scrolling,
+ * and nothing happens.
+ *
+ * Which controls. A button, a `role="button"` or a link drawn as one
+ * (`ButtonLink`) whose name is not written on it: no word is drawn there. A
+ * drawing, an image, decoration hidden from a screen reader, words hidden from
+ * the eye, a single letter and a count are not words, and two letters in a row
+ * are one. Such a link gives up the phone's own link menu (open in a new tab,
+ * copy the link) on touch. A control with words keeps the platform's long
+ * press, as does a plain link and a field. A mouse, a pen and the keyboard are
+ * as they were.
  *
  * Where it is drawn. In the top layer, as a manual popover, in viewport
  * coordinates the component writes: so no ancestor's `overflow` clips it, no
@@ -124,8 +132,37 @@ export const TOOLTIP_CLOSE_MS = 120;
 const PRESS_MS = 500;
 const PRESS_SLOP = 10;
 const LIFT_MS = 400;
-// What takes a long press. The stylesheet names the same three.
+// What can take a long press. The stylesheet names the same three.
 const PRESSABLE = 'button, [role="button"], .ekd-button';
+// What is drawn in a control and is not its words.
+const PICTURE = 'svg, img, [role="img"], [aria-hidden="true"], .sr-only';
+
+/**
+ * Whether a control's name is not written on it, which is what a long press is for: no two letters in a row are drawn
+ * there. Read from the page and not from the props, since an application wraps controls of its own and a stylesheet
+ * can hide a button's words in a narrow window.
+ */
+function wordless(control: Element): boolean {
+  const view = control.ownerDocument.defaultView;
+  // A row not yet shown hides every word in it: only what the control itself hides counts.
+  const unseen = view?.getComputedStyle(control).visibility === 'hidden';
+  let drawn = '';
+  const read = (node: Node) => {
+    if (node.nodeType === 3) drawn += node.nodeValue;
+    if (node.nodeType !== 1) return;
+    const element = node as Element;
+    if (element !== control) {
+      if (element.matches(PICTURE)) return;
+      const style = view?.getComputedStyle(element);
+      if (style?.display === 'none' || (!unseen && style?.visibility === 'hidden')) return;
+      // The screen-reader-only box of a stylesheet that is not this package's.
+      if (style?.position === 'absolute' && style.width === '1px') return;
+    }
+    element.childNodes.forEach(read);
+  };
+  read(control);
+  return !/\p{L}{2}/u.test(drawn);
+}
 
 // Lengths, in CSS pixels at an interface scale of 1: the gap between the trigger and the tip, and the least distance
 // the tip keeps from the viewport's edge and from a bar. The stylesheet's bridge is the gap, and a guard holds the two.
@@ -239,17 +276,32 @@ export function Tooltip({
   useEffect(() => clearTimers, []);
 
   // The finger now on a button, if one is, and whether the click it will leave behind is to be swallowed. Kept apart
-  // from the mouse's timers: putting the tooltip away does not lift the finger.
-  const finger = useRef<{ x: number; y: number } | null>(null);
+  // from the mouse's timers: putting the tooltip away does not lift the finger. `again` is a press made while a long
+  // press holds the name up, which is to act; `slow` that the browser may have taken it for a long press of its own.
+  const finger = useRef<{ x: number; y: number; control: HTMLElement; again: boolean; slow: boolean } | null>(null);
   const swallow = useRef(false);
-  const pressTimers = useRef<{ long?: ReturnType<typeof setTimeout>; lift?: ReturnType<typeof setTimeout> }>({});
+  const pressTimers = useRef<{
+    long?: ReturnType<typeof setTimeout>;
+    lift?: ReturnType<typeof setTimeout>;
+    press?: ReturnType<typeof setTimeout>;
+  }>({});
   const forgetPress = () => {
     clearTimeout(pressTimers.current.long);
     clearTimeout(pressTimers.current.lift);
+    clearTimeout(pressTimers.current.press);
     finger.current = null;
     swallow.current = false;
   };
   useEffect(() => forgetPress, []);
+
+  // Whether the control under this tooltip has no words on it: the stylesheet keeps a selection and the phone's
+  // callout off such a one alone. Read after each render, and again at a touch, for words a page stops drawing with
+  // no render.
+  const [bare, setBare] = useState(false);
+  useBeforePaint(() => {
+    const control = Array.from(wrapperRef.current?.children ?? []).find((child) => child.matches(PRESSABLE));
+    setBare(control != null && wordless(control));
+  });
 
   const hold = (patch: Partial<typeof held.current>) => {
     Object.assign(held.current, patch);
@@ -462,6 +514,7 @@ export function Tooltip({
       className={['ekd-tooltip', className].filter(Boolean).join(' ')}
       data-open={open || undefined}
       data-placement={open ? side : placement}
+      data-wordless={bare || undefined}
       onPointerEnter={(event) => {
         // A touch has no hover; its press is the text trigger's own.
         if (event.pointerType === 'touch') return;
@@ -494,10 +547,16 @@ export function Tooltip({
         // A press on the tip is the reader reaching it.
         const target = event.target as Element;
         if (contentRef.current?.contains(target)) return;
-        const pressable = target.closest(PRESSABLE);
+        const pressable = target.closest<HTMLElement>(PRESSABLE);
         if (event.pointerType === 'touch' && pressable && wrapperRef.current?.contains(pressable)) {
-          finger.current = { x: event.clientX, y: event.clientY };
-          pressTimers.current.long = setTimeout(longPress, PRESS_MS);
+          const unworded = wordless(pressable);
+          setBare(unworded);
+          if (unworded) {
+            // `pinned` is read before the press puts the tip away, below.
+            const down = { x: event.clientX, y: event.clientY, control: pressable, again: held.current.pinned, slow: false };
+            finger.current = down;
+            pressTimers.current.long = setTimeout(() => (down.again ? (down.slow = true) : longPress()), PRESS_MS);
+          }
         }
         // A press on the control puts the tip away, as the hover is over. The package's own trigger keeps its press
         // for pinning.
@@ -509,17 +568,27 @@ export function Tooltip({
         clearTimeout(pressTimers.current.long);
         finger.current = null;
       }}
-      onPointerUp={lift}
+      onPointerUp={() => {
+        const down = finger.current;
+        lift();
+        // Past its own delay a browser sends no click for a held finger. The next press acts however long it is, so
+        // the component presses, once the browser has had the time its click takes and sent none.
+        if (down?.again && down.slow) pressTimers.current.press = setTimeout(() => down.control.click(), LIFT_MS);
+      }}
       onPointerCancel={lift}
       onContextMenu={(event) => {
-        // Only a finger's: a right click and the context-menu key set no finger. A system whose own long press is
-        // shorter than this one asks for its menu first, and that is the long press.
-        if (!finger.current) return;
+        // Only a finger's on a control with no words: a right click and the context-menu key set no finger. A system
+        // whose own long press is shorter than this one asks for its menu first, and that is the long press.
+        const down = finger.current;
+        if (!down) return;
         event.preventDefault();
-        longPress();
+        if (down.again) down.slow = true;
+        else longPress();
       }}
       onKeyDownCapture={() => (swallow.current = false)}
       onClickCapture={(event) => {
+        // A click arrived, so the component owes none.
+        clearTimeout(pressTimers.current.press);
         if (!swallow.current) return;
         swallow.current = false;
         event.preventDefault();

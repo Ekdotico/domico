@@ -586,9 +586,10 @@ the lines scroll with the words. `numbered` hangs a number beside every line.
 The numbers are decoration: hidden from a screen reader, and written by the
 stylesheet, so a selection or a copy never takes them. A numbered area does not
 wrap: a long line scrolls sideways, so that each number stays beside its line,
-and the area is as tall as its lines. `mono` sets the mono face. Read-only, a
-ruled or numbered area is drawn as a written page: no box and no writing lines,
-only a dashed rule under the words.
+and the area is as tall as its lines. `mono` sets the mono face, with its
+contextual alternates off, so `5x6` and `!=` are drawn as they were typed.
+Read-only, a ruled or numbered area is drawn as a written page: no box and no
+writing lines, only a dashed rule under the words.
 
 ```tsx
 <Select id="language" name="language" label="Language of the document"
@@ -1039,14 +1040,26 @@ touch: a press on that button pins the tooltip open, and a second press, or a
 press anywhere else, puts it away. The content is text, and a key hint (`Kbd`,
 below) may stand in it: a link inside a tooltip cannot be reached.
 
-**A long press, on a touch screen.** A finger held for 500ms on a button that
-has a tooltip (a `button`, a `role="button"` or a `ButtonLink`) shows it, and
-the tooltip is the way to read the name of an icon alone there. Lifting the
-finger does not then press the button; no context menu or callout opens over it
-and its text is not selected; the next touch elsewhere puts the tip away. A
-finger that moves more than 10px is scrolling, and shows nothing. A plain link
-and a field keep the platform's own long press. A mouse, a pen and the keyboard
-behave as before.
+**A long press, on a touch screen.** A finger held for 500ms on a button whose
+name is not written on it (a `button`, a `role="button"` or a `ButtonLink` that
+draws an icon and no words, under a `Tooltip` of the package's or the
+application's) shows the tooltip, which is the way to read that name there.
+Lifting the finger does not then press the button; no context menu or callout
+opens over it and nothing on it is selected; the next touch elsewhere puts the
+tip away. While the name is up, the next press on the same control presses it,
+however long the finger stays. A finger that moves more than 10px is
+scrolling, and shows nothing.
+
+What is written is read from what the control draws, not from its props: two
+letters in a row are a word; an SVG, an image, an `aria-hidden` part and text
+hidden from sight are not read. So a control that draws one character, in any
+script, counts as an icon. The wrapper of such a control carries
+`data-wordless`.
+
+A button with words on it, a plain link and a field keep the platform's own long
+press. A link that is an icon alone gives up the phone's own link menu (open in
+a new tab, copy the address) on touch. A mouse, a pen and the keyboard behave
+as before.
 
 **Where it is drawn.** In the top layer, as a manual popover, in viewport
 coordinates the component writes. No ancestor's `overflow` clips it (a
@@ -1119,8 +1132,8 @@ children (`<Kbd>Esc</Kbd>`) reads no platform and is drawn at once. It is
 `aria-hidden`: it is a picture of the keys, and a screen reader hears the
 shortcut from `aria-keyshortcuts` on the control it belongs to, which is why
 `shortcutAria` is written for it. A touch screen with no hover has no keys,
-and the chip is not drawn there; the long press above still shows the tooltip it
-stood in.
+and the chip is not drawn there; the long press above still shows, over an icon,
+the tooltip it stood in.
 
 `shortcutAria` names both platforms ("Meta+B Control+B"), so a server render and
 a hydration agree; on Windows the first is the Windows key, which does nothing,
@@ -1819,7 +1832,9 @@ words together, and the words are the application's: `label` has no default. A
 connection being restored is `syncing` with words that say so. `waiting` is for
 a save that has not finished in the time the application allows it (the
 prototype allows three seconds): the application keeps the clock and changes
-the state. Its mark is a dashed ring and its words are italic. `mark` replaces
+the state. **Give `waiting` words of its own.** The status region speaks only
+when the label changes, so a `waiting` that keeps the words of the save before
+it is drawn and never heard. Its mark is a dashed ring and its words are italic. `mark` replaces
 a state's mark with the application's own, which is hidden from a screen reader
 as the package's is, so the words still carry the state. With `onClick` the
 indicator is a button, 44px both ways on a coarse pointer or under 760px, and
@@ -3418,7 +3433,8 @@ import '@ekdotico/domico/styles/logo.css';
 
 The lockup is one rule: the epsilon mark is the capital E, and "kdotico"
 follows it. Never the mark and then "Ekdotico". `variant="ink"` drops the tile
-and draws the epsilon in the text colour, at a capital's height on the word's
+and draws the epsilon in the text colour (in forced colours, the same as the
+word), 0.655em tall on the word's
 baseline, at 20px. `compact` hides the word under 520px and keeps the mark. The
 logo's name is read the same in every form, so where it is a link the
 application wraps it, and the link needs no second name.

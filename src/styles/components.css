@@ -1131,11 +1131,12 @@
 
 /* The ink lockup: the epsilon alone as the capital E, in the text's colour and
    with no tile, as the prototype's top bar sets it. The glyph is cropped to its
-   own box, stands on the baseline at the height of a capital of Crimson Pro
-   (0.655em), and takes that capital's side space (0.018em). The word is the
-   medium weight. 20px: the prototype's 22px falls midway between two steps of
-   the scale, and the smaller is taken. Ink and not gilt: this is the link to the
-   reader's documents, and gilt is not for what can be pressed. */
+   own box and stands on the baseline, 0.655em tall with 0.018em after it: the
+   prototype's figures, set for its own serif. It stands a little above the
+   capitals of Crimson Pro, whose E is 0.578em. The word is the medium weight.
+   20px: the prototype's 22px falls midway between two steps of the scale, and
+   the smaller is taken. Ink and not gilt: this is the link to the reader's
+   documents, and gilt is not for what can be pressed. */
 .logo--ink { font-size: var(--fs-lg); }
 .logo--ink .logo-mark {
   width: calc(0.655em * 210.86 / 218.57);
@@ -1147,6 +1148,11 @@
 .logo--ink .logo-wordmark {
   font-weight: var(--fw-medium);
   letter-spacing: var(--tr-normal);
+}
+/* The mark's own colour is the page's ink, which a system's palette does not
+   reach: dark on black, or light on white. It takes the word's forced colour. */
+@media (forced-colors: active) {
+  .logo--ink .logo-mark { color: inherit; }
 }
 /* On a phone a bar's tools need the width: the epsilon stands alone. The word
    was already hidden from a screen reader, which hears the name beside it. */
@@ -2241,6 +2247,10 @@ textarea.ekd-field-input[data-mono] {
   font-size: var(--fs-base);
   letter-spacing: var(--tr-wide);
   font-variant-numeric: slashed-zero;
+  /* Fira Code's contextual alternate draws an x between two figures as a times
+     sign, so a code copied by hand is wrong. The reset turns the alternates on
+     for the page with this property, so only this property turns them off. */
+  font-feature-settings: "calt" 0;
 }
 /* Numbered: the numbers and the area share one box, which carries the area's
    boundary, ground and focus ring. */
@@ -2943,12 +2953,13 @@ dialog .ekd-field-numbers { color: var(--fg-2); }
 @media (prefers-reduced-motion: reduce) {
   .ekd-tooltip[data-open] > .ekd-tooltip-content { animation: none; }
 }
-/* A finger held on a button shows its tooltip (the component's long press), so
-   the browser's own long press over it starts nothing: no selection, and no
-   callout over a link drawn as a button. These three only, which are the ones
-   the component names: a plain link and a field keep the platform's. */
+/* A finger held on a button with no words on it shows its tooltip (the
+   component's long press), so the browser's own long press over it starts
+   nothing: no selection, and no callout over a link drawn as a button.
+   `data-wordless` is the component's, written where it finds no word on the
+   control; a control with words, a plain link and a field keep the platform's. */
 @media (pointer: coarse) {
-  .ekd-tooltip > :is(button, [role="button"], .ekd-button) {
+  .ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button) {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;

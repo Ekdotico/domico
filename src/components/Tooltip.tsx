@@ -37,7 +37,8 @@ import { PAGE_BAR } from './pageBar.js';
  *   only while the tooltip is showing, and is then kept from an enclosing
  *   dialog or toolbar, so the first Escape hides the tooltip and the second
  *   reaches what is behind it. A press on the trigger, a blur, and the trigger
- *   opening something (`aria-expanded` becoming true) hide it as well.
+ *   opening something (`aria-expanded` becoming true) hide it as well, and it
+ *   does not open while the trigger says `aria-expanded="true"`.
  * - Hoverable. The pointer can move onto the tip: the tip is inside the
  *   element the pointer is tracked on, the gap to the trigger is bridged, and
  *   the tooltip closes 120ms after the pointer leaves, so crossing the gap
@@ -357,6 +358,13 @@ export function Tooltip({
     const popover = typeof box.showPopover === 'function';
     if (!open) {
       if (popover && box.matches(':popover-open')) box.hidePopover?.();
+      return;
+    }
+    // Not over what its trigger has open: a control that says `aria-expanded="true"` has a list or a panel where the tip
+    // would stand, however the pointer or focus came back to it. Read here, once the render is committed, so that a menu
+    // that closes and gives focus back in one act still shows the name.
+    if (wrapperRef.current?.querySelector('[aria-expanded="true"]')) {
+      close();
       return;
     }
     if (popover && !box.matches(':popover-open')) box.showPopover?.();

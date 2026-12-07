@@ -792,7 +792,7 @@ await it('AppearanceMenu opens from a control of the application\'s own: no trig
     assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'false');
     // Tab out of the panel closes it.
     await act(async () => $('account').click());
-    await act(async () => { document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: $('elsewhere') })); });
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true })); });
     await act(async () => $('elsewhere').focus());
     assert.equal(view.container.querySelector('.appearance-menu').getAttribute('data-open'), 'false', 'Tab out left the panel open');
     // Uncontrolled, as before: its own trigger, and no group role.
@@ -819,15 +819,14 @@ await it('AppearanceMenu: one Escape asks the application to close once, even wh
     return h('div', null,
       h('button', { id: 'anchor-d', ref: anchor, onClick: () => setOpen(true) }, 'Appearance'),
       h('button', { id: 'elsewhere-d' }, 'Elsewhere'),
-      // The application hands focus on in the same call that closes the panel: the panel's focus leaves for a control
-      // outside it, and that blur must not ask again. jsdom gives a focus() no relatedTarget, so the focusout a browser
-      // sends is dispatched as the Tab-out case dispatches it.
+      // The application hands focus on in the same call that closes the panel: focus lands on a control outside it,
+      // and that landing must not ask again.
       h(AppearanceMenu, {
         open,
         onOpenChange: (next) => {
           changes.push(next);
           setOpen(next);
-          if (!next) document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: document.getElementById('elsewhere-d') }));
+          if (!next) document.getElementById('elsewhere-d').focus();
         },
         anchorRef: anchor,
         id: 'pd',
@@ -882,12 +881,10 @@ await it('AppearanceMenu: the application\'s own toggle closes what it opened, E
     await act(async () => $('anchor-btn').click());
     assert.equal(state(), 'true');
     assert.ok($('p2').contains(document.activeElement), 'focus did not move into the panel');
-    const inPanel = document.activeElement;
     await act(async () => $('anchor-btn').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
     assert.equal(state(), 'true', 'a press on the control that opened the panel closed it before its own click');
-    await act(async () => { inPanel.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: $('anchor-btn') })); });
+    await act(async () => $('anchor-btn').focus());
     assert.equal(state(), 'true', 'focus moving to the control that opened the panel closed it');
-    $('anchor-btn').focus();
     await act(async () => $('anchor-btn').click());
     assert.equal(state(), 'false', 'the toggle did not close the panel it opened: the press closed it and the click opened it again');
     assert.ok(changes.filter(Boolean).length === 0 && changes.length <= 1, `the toggle asked for ${JSON.stringify(changes)}`);
@@ -902,7 +899,7 @@ await it('AppearanceMenu: the application\'s own toggle closes what it opened, E
     assert.equal(state(), 'true', 'a press on the control the panel opened from closed it');
     await act(async () => $('anchor-btn').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
     assert.equal(state(), 'true', 'a press on the anchor closed a panel that was opened from another control');
-    await act(async () => { document.activeElement.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: $('anchor-btn') })); });
+    await act(async () => $('anchor-btn').focus());
     assert.equal(state(), 'true', 'focus moving to the anchor closed a panel that was opened from another control');
     assert.deepEqual(changes, [], 'a press inside asked for something');
     await act(async () => api.removeOpener());
@@ -918,6 +915,193 @@ await it('AppearanceMenu: the application\'s own toggle closes what it opened, E
     await act(async () => $('elsewhere2').dispatchEvent(new window.Event('scroll')));
     assert.equal($('p2').style.left, `${760 - 240}px`, 'a container\'s scroll left the panel where it was');
     assert.equal($('p2').style.top, `${340 + 6}px`);
+  } finally {
+    window.Element.prototype.getBoundingClientRect = getRect;
+    delete window.HTMLElement.prototype.offsetWidth;
+    delete window.HTMLElement.prototype.offsetHeight;
+    delete document.documentElement.clientWidth;
+    delete document.documentElement.clientHeight;
+    await view.unmount();
+  }
+});
+
+// The control the reader opened the panel from counts as inside it only where a press can toggle it. Whatever else had
+// focus (the body, as after a click on a button in WebKit; an editing surface, as after a shortcut) is the page.
+await it('AppearanceMenu: only a button the panel opened from is inside it, focus landing outside closes it, and one press asks once', async () => {
+  const changes = [];
+  const anchor = React.createRef();
+  const api = { ignore: false };
+  function App() {
+    const [open, setOpen] = React.useState(false);
+    api.setOpen = setOpen;
+    return h('div', null,
+      h('button', { id: 'before3' }, 'Before'),
+      h('span', { id: 'anchor3', ref: anchor }, h('button', { id: 'toggle3', onClick: () => setOpen((now) => !now) }, 'Appearance')),
+      h(AppearanceMenu, { open, onOpenChange: (next) => { changes.push(next); if (!api.ignore) setOpen(next); }, anchorRef: anchor, id: 'p3' }),
+      h('div', { id: 'editor3', tabIndex: 0 }, h('p', { id: 'line3' }, 'A line of the document')),
+      h('button', { id: 'from-button' }, 'Button'),
+      h('span', { id: 'from-role', role: 'button', tabIndex: 0 }, 'Role'),
+      h('details', null, h('summary', { id: 'from-summary', tabIndex: 0 }, 'Summary')),
+      h('button', { id: 'after3' }, 'After'));
+  }
+  const view = await mount(h(App));
+  try {
+    const $ = (id) => document.getElementById(id);
+    const state = () => view.container.querySelector('.appearance-menu').getAttribute('data-open');
+    const press = (id) => act(async () => $(id).dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    const land = (id) => act(async () => $(id).focus());
+    const keys = (key) => act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true })); });
+    const openFrom = async (id) => {
+      await act(async () => api.setOpen(false));
+      if (id) await land(id);
+      else await act(async () => document.activeElement?.blur?.());
+      changes.length = 0;
+      await act(async () => api.setOpen(true));
+      assert.equal(state(), 'true');
+      assert.ok($('p3').contains(document.activeElement), 'focus did not move into the panel');
+    };
+
+    // Opened from code with the body focused: a press on the page closes it, and asks once.
+    await openFrom(null);
+    await press('after3');
+    await land('after3');
+    assert.equal(state(), 'false', 'opened with the body focused, a press on the page left the panel open');
+    assert.deepEqual(changes, [false]);
+
+    // Opened with an editing surface focused: a press in it closes it, and Escape goes back to it.
+    await openFrom('editor3');
+    await press('line3');
+    assert.equal(state(), 'false', 'a press in the editing surface the panel was opened from left it open');
+    assert.deepEqual(changes, [false]);
+    await openFrom('editor3');
+    await keys('Escape');
+    same(document.activeElement, $('editor3'), 'Escape did not return focus to the editing surface');
+    assert.deepEqual(changes, [false], 'one Escape asked more than once where focus went back outside the panel');
+
+    // The toggle, not focused by its click (WebKit): a press on it asks nothing, and its own click closes it, once. A
+    // press elsewhere closes it.
+    await act(async () => document.activeElement?.blur?.());
+    changes.length = 0;
+    await act(async () => $('toggle3').click());
+    assert.equal(state(), 'true');
+    await press('toggle3');
+    await act(async () => $('toggle3').click());
+    assert.equal(state(), 'false', 'the toggle did not close the panel');
+    assert.deepEqual(changes, [], 'the panel asked for what the toggle does itself');
+    await openFrom(null);
+    await press('after3');
+    assert.equal(state(), 'false');
+    assert.deepEqual(changes, [false]);
+
+    // Shift+Tab to the toggle keeps it open, and the next move away closes it.
+    await openFrom('toggle3');
+    await keys('Tab');
+    await land('toggle3');
+    assert.equal(state(), 'true', 'focus on the toggle closed the panel');
+    await keys('Tab');
+    await land('before3');
+    assert.equal(state(), 'false', 'focus moved on from the toggle and the panel stayed open');
+    assert.deepEqual(changes, [false]);
+
+    // Escape where nothing had focus and the anchor takes none: focus on the control in the anchor.
+    await openFrom(null);
+    await keys('Escape');
+    same(document.activeElement, $('toggle3'), 'Escape lost focus where the anchor cannot take it');
+
+    // A button, a role="button" and a summary are controls a press toggles.
+    for (const id of ['from-button', 'from-role', 'from-summary']) {
+      await openFrom(id);
+      await press(id);
+      assert.equal(state(), 'true', `a press on the ${id} the panel was opened from closed it`);
+    }
+
+    // One request for one press, where the application has not closed yet: the focus the press moves is the same act.
+    // The next act of the reader's asks again.
+    await openFrom(null);
+    api.ignore = true;
+    await press('after3');
+    await land('after3');
+    assert.deepEqual(changes, [false], 'one press outside asked twice');
+    await keys('Tab');
+    await land('before3');
+    assert.deepEqual(changes, [false, false], 'a later move by keyboard asked nothing');
+    // And a press inside ends the press outside: focus landing outside after it asks.
+    await press('after3');
+    await press('p3');
+    changes.length = 0;
+    await land('after3');
+    assert.deepEqual(changes, [false]);
+    api.ignore = false;
+  } finally {
+    await view.unmount();
+  }
+
+  // A button that holds the panel is not the control that toggles it: counted as inside, everything in it would be.
+  const holder = { changes: [] };
+  function Held() {
+    const [open, setOpen] = React.useState(false);
+    holder.setOpen = setOpen;
+    return h('div', { id: 'host4', role: 'button', tabIndex: 0 },
+      h('button', { id: 'after4' }, 'After'),
+      h(AppearanceMenu, { open, onOpenChange: (next) => { holder.changes.push(next); setOpen(next); } }));
+  }
+  const held = await mount(h(Held));
+  try {
+    await act(async () => document.getElementById('host4').focus());
+    await act(async () => holder.setOpen(true));
+    await act(async () => document.getElementById('after4').dispatchEvent(new window.Event('pointerdown', { bubbles: true })));
+    assert.deepEqual(holder.changes, [false], 'an element that holds the panel was counted as the control that opened it');
+  } finally {
+    await held.unmount();
+  }
+});
+
+// A short window: the panel is capped to its room, and stays capped as it is placed again.
+await it('AppearanceMenu is measured without its last height cap, keeps its scroll, and its own scrolling does not place it', async () => {
+  const getRect = window.Element.prototype.getBoundingClientRect;
+  const rect = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h, x: left, y: top });
+  let anchorAt = { left: 900, top: 8 };
+  window.Element.prototype.getBoundingClientRect = function fake() {
+    if (this.id === 'anchor5') return rect(anchorAt.left, anchorAt.top, 60, 40);
+    return rect(0, 0, 0, 0);
+  };
+  // As a browser lays it out: as tall as its cap allows, and a box that is not capped does not scroll.
+  const measured = [];
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', { value: 240, configurable: true });
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get() {
+      measured.push({ left: this.style.left, right: this.style.right, top: this.style.top, maxBlockSize: this.style.maxBlockSize });
+      if (this.style.maxBlockSize) return Number.parseFloat(this.style.maxBlockSize);
+      this.scrollTop = 0;
+      return 300;
+    },
+  });
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1000, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 200, configurable: true });
+  const anchor = React.createRef();
+  const view = await mount(h('div', null,
+    h('button', { id: 'anchor5', ref: anchor }, 'Appearance'),
+    h(AppearanceMenu, { open: true, anchorRef: anchor, id: 'p5' })));
+  try {
+    const panel = document.getElementById('p5');
+    Object.defineProperty(panel, 'scrollTop', { value: 0, writable: true, configurable: true });
+    const cap = panel.style.maxBlockSize;
+    assert.ok(Number.parseFloat(cap) > 0 && Number.parseFloat(cap) < 200, `the panel is not capped in a short window: ${cap}`);
+    panel.scrollTop = 40;
+    for (const turn of ['first', 'second', 'third']) {
+      await act(async () => window.dispatchEvent(new window.Event('scroll')));
+      assert.equal(panel.style.maxBlockSize, cap, `the ${turn} scroll took the cap away`);
+      assert.equal(panel.scrollTop, 40, 'placing it again lost the reader\'s scroll');
+    }
+    await act(async () => window.dispatchEvent(new window.Event('resize')));
+    assert.equal(panel.style.maxBlockSize, cap, 'a resize took the cap away');
+    for (const styles of measured) assert.deepEqual(styles, { left: '', right: '', top: '', maxBlockSize: '' }, 'the panel was measured with the last placement still on it');
+    assert.ok(measured.length > 4);
+    anchorAt = { left: 600, top: 8 };
+    const left = panel.style.left;
+    await act(async () => panel.dispatchEvent(new window.Event('scroll')));
+    assert.equal(panel.style.left, left, 'the panel\'s own scrolling placed it again');
   } finally {
     window.Element.prototype.getBoundingClientRect = getRect;
     delete window.HTMLElement.prototype.offsetWidth;
@@ -3479,8 +3663,21 @@ await it('MenuButton with an icon alone is named by its label, shows it in a too
     const list = $('account-menu');
     assert.equal(list.closest('.ekd-menu').hasAttribute('data-open'), true);
     assert.equal(document.activeElement.textContent, 'Account settings');
+    // The pointer goes away and comes back, and rests: the button says its list is open, and the name stays down.
+    await pointerOn(wrapper, 'pointerout');
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(400);
+    assert.ok(!wrapper.hasAttribute('data-open'), 'a resting pointer showed the tooltip over the open list');
+    await act(async () => only.focus());
+    assert.equal(only.getAttribute('aria-expanded'), 'true');
+    assert.ok(!wrapper.hasAttribute('data-open'), 'keyboard focus showed the tooltip over the open list');
+    await act(async () => list.querySelector('button').focus());
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(1000);
+    // The list closes and focus comes back in one act: the name shows again.
     await act(async () => { key(document.activeElement, { key: 'Escape' }); });
     same(document.activeElement, only, 'Escape did not return focus to the icon-only button, which the tooltip wraps');
+    assert.ok(wrapper.hasAttribute('data-open'), 'the name does not show on the button focus came back to');
     // Down from the button opens it; choosing runs the action after focus is back.
     await act(async () => { key(only, { key: 'ArrowDown' }); });
     await act(async () => document.activeElement.click());
@@ -6081,6 +6278,13 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   assert.ok(at(chosen) > at('.ekd-menu-item:hover'), 'the pointer\'s wash outweighs the chosen row\'s');
   assert.equal(inside(FORCED, chosen, 'background'), 'Highlight', 'a chosen menu row is lost in forced colours');
   assert.ok(!/\.ekd-menu-item[^{]*(::before|::after)/.test(css), 'a menu row draws a stripe');
+  assert.equal(inside(FORCED, `${chosen} .ekd-menu-check`, 'color'), 'HighlightText', 'in forced colours the check of the chosen row is lost against Highlight');
+  assert.equal(val('.ekd-menu-label', 'overflow-wrap'), 'anywhere', 'a long label does not wrap, and pushes the list past a narrow window');
+  assert.equal(val('.ekd-menu-label', 'min-inline-size'), '0');
+  // A least width beats a greatest, so the least is held to the window's room too.
+  assert.equal(val('.ekd-menu-list', 'min-inline-size'), 'min(max(100%, 216px), calc(100vw - 2 * var(--sp-4)))', 'the list\'s least width can be wider than a narrow window at a larger scale');
+  assert.equal(val('.ekd-menu-list', 'max-inline-size'), 'min(20rem, calc(100vw - 2 * var(--sp-4)))');
+  assert.equal(val('.appearance-panel', 'min-width'), 'min(240px, calc(100vw - 2 * var(--sp-4)))', 'the panel\'s least width can be wider than a narrow window at a larger scale');
   // The entry is the prototype's, with keyframes of the menu's own (so menu.css is whole alone): 220ms (`--dur-base`), soft,
   // rising 6px from below on whichever side the list opens, and no `--ekd-rise`, which is the option list's.
   const OPEN_LIST = '.ekd-menu[data-open] > .ekd-menu-list';
@@ -6096,12 +6300,13 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   // The exit: the closed list stays display: none and the engine holds its drawing for --dur-fast, with a discrete display
   // transition on the closed state only; it takes no press. Not visibility, which widens the page at 320px.
   assert.equal(val(CLOSED_LIST, 'opacity'), '0');
-  assert.equal(val(CLOSED_LIST, 'translate'), '0 3px', 'the menu list does not fall 3px as it leaves');
+  assert.equal(val(CLOSED_LIST, 'translate'), '0 calc(6px / 2)', 'the menu list does not fall 3px as it leaves');
+  assert.equal(raw.match(/translate: 0 calc\(calc\(6px \* var\(--scale\)\) \/ 2\);/g)?.length, 2, 'an exit\'s 3px fall is not scaled, where the entry\'s 6px is');
   assert.equal(val(CLOSED_LIST, 'pointer-events'), 'none', 'a leaving menu list takes a press');
   assert.equal(
     val(CLOSED_LIST, 'transition').replace(/\s+/g, ' '),
-    'opacity var(--dur-fast) var(--ease-soft), translate var(--dur-fast) var(--ease-soft), display var(--dur-fast) allow-discrete',
-    'the menu list\'s exit is not --dur-fast, held by display',
+    'opacity var(--dur-fast) var(--ease-crisp), translate var(--dur-fast) var(--ease-crisp), display var(--dur-fast) allow-discrete',
+    'the menu list\'s exit is not --dur-fast on --ease-crisp, held by display',
   );
   assert.ok(!/\.ekd-menu-list[^{,]*\{[^}]*visibility/.test(css) && !/\.ekd-menu[^{,]*> \.ekd-menu-list[^{]*\{[^}]*visibility/.test(css), 'the menu list is hidden by visibility, which still counts towards the page\'s width');
   assert.equal(inside(REDUCED, OPEN_LIST, 'animation'), 'none', 'reduced motion still plays the menu list\'s entry');
@@ -6162,15 +6367,20 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   };
   const ONE = (v) => v?.replace(/\s+/g, ' ');
   assert.equal(inSupports('.ekd-dialog:not([open])', 'opacity'), '0', 'a leaving dialog stays at full strength');
-  assert.equal(inSupports('.ekd-dialog:not([open])', 'translate'), '0 3px', 'the dialog does not fall 3px as it leaves');
+  assert.equal(inSupports('.ekd-dialog:not([open])', 'translate'), '0 calc(6px / 2)', 'the dialog does not fall 3px as it leaves');
   assert.equal(inSupports('.ekd-dialog:not([open])', 'pointer-events'), 'none', 'a leaving dialog takes a press');
   assert.equal(
     ONE(inSupports('.ekd-dialog:not([open])', 'transition')),
-    'opacity var(--dur-fast) var(--ease-soft), translate var(--dur-fast) var(--ease-soft), display var(--dur-fast) allow-discrete, overlay var(--dur-fast) allow-discrete',
-    'the dialog\'s exit is not --dur-fast, held by display and overlay',
+    'opacity var(--dur-fast) var(--ease-crisp), translate var(--dur-fast) var(--ease-crisp), display var(--dur-fast) allow-discrete, overlay var(--dur-fast) allow-discrete',
+    'the dialog\'s exit is not --dur-fast on --ease-crisp, held by display and overlay',
   );
   assert.equal(inSupports('.ekd-dialog:not([open])::backdrop', 'opacity'), '0', 'the backdrop does not leave with the dialog');
-  assert.match(ONE(inSupports('.ekd-dialog:not([open])::backdrop', 'transition')), /overlay var\(--dur-fast\) allow-discrete/);
+  assert.equal(
+    ONE(inSupports('.ekd-dialog:not([open])::backdrop', 'transition')),
+    'opacity var(--dur-fast) var(--ease-crisp), display var(--dur-fast) allow-discrete, overlay var(--dur-fast) allow-discrete',
+    'the backdrop\'s exit is not --dur-fast on --ease-crisp',
+  );
+  assert.equal(inSupports('.ekd-dialog[data-kind="drawer"]:not([open])', 'opacity'), '1', 'the drawer fades as it slides out, where the prototype\'s only slides');
   assert.equal(inSupports('.ekd-dialog[data-kind="drawer"]:not([open])', 'translate'), '100% 0', 'the drawer does not slide out');
   assert.equal(inSupports('.ekd-dialog[data-kind="drawer"]:not([open]):dir(rtl)', 'translate'), '-100% 0');
   assert.ok(/@supports \(overlay: auto\) \{\s*@media \(prefers-reduced-motion: reduce\) \{[^}]*\.ekd-dialog:not\(\[open\]\)[^}]*transition: none/.test(raw), 'reduced motion still holds the dialog\'s exit');
@@ -6267,10 +6477,10 @@ await it('The dialog\'s double rule keeps its margin and its ink in every sheet 
 // and what its styles use: every class its source names is defined in the entry or in the one it documents as its
 // companion (an icon-only `Button` renders a `Tooltip`; a `MenuButton` renders a `Button`); every keyframes name
 // an `animation` or an `animation-name` reads is defined in the same sheet (the menu once read the option list's, so
-// its entry silently did not play); and every forced-colours, reduced-motion and `@supports` block of the whole
-// stylesheet whose classes this entry defines is in the entry (the double rule's forced-colours block stood in the
-// editor's section and not the dialog's).
-await it('Each split stylesheet defines every class its component writes, every keyframes its animations read, and the blocks for its classes', async () => {
+// its entry silently did not play); and the rules of the whole stylesheet for those classes are in the entry as
+// written, under the same at-rules, with the same selector and body (the double rule's forced-colours block stood in
+// the editor's section and not the dialog's).
+await it('Each split stylesheet defines every class its component writes, every keyframes its animations read, and every rule for its classes', async () => {
   const { readFileSync, readdirSync } = await import('node:fs');
   const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
   const sheet = (name) => strip(readFileSync(new URL(`../dist/styles/${name}.css`, import.meta.url), 'utf8'));
@@ -6304,26 +6514,41 @@ await it('Each split stylesheet defines every class its component writes, every 
     const missing = read.filter((n) => !defined.has(n));
     assert.deepEqual(missing, [], `${name}.css reads keyframes it does not define: the animation silently does not play there`);
   }
-  // Blocks: a forced-colours, reduced-motion or @supports block whose every class an entry defines is in that entry.
-  const whole = cssRules(readFileSync(new URL('../dist/styles/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
-  const atRules = whole.everything.filter((b) => b.inner && /^@(?:media \((?:forced-colors|prefers-reduced-motion)|supports)/.test(b.prelude));
-  const norm = (s) => s.replace(/\s+/g, ' ').trim();
+  // Rules, compared whole: the at-rules above it, the selector and the body. A selector found somewhere else in the
+  // sheet is not the rule (a reduced-motion block repeats the selectors of the rules it takes the motion from). Two
+  // readings, since a sheet may name another component's class as context without shipping that component:
+  const norm = (text) => text.replace(/\s+/g, ' ').trim();
+  const flat = (list, path = '') => list.flatMap((b) => (b.prelude.startsWith('@keyframes') ? []
+    : b.inner ? flat(b.inner, `${path}${norm(b.prelude)} / `)
+      : [{ path, prelude: norm(b.prelude), body: norm(b.body) }]));
+  const key = (r) => `${r.path}${r.prelude} { ${r.body} }`;
+  const rulesOf = (name) => flat(cssRules(sheet(name)).everything);
+  const whole = rulesOf('components');
+  const onlyOf = (rule, classes) => {
+    const named = [...classesIn(rule.prelude)];
+    return named.length > 0 && named.every((c) => classes.has(c));
+  };
+  // Every rule that names only classes a component's markup writes is in that component's sheets.
+  for (const [file, sheets] of Object.entries(COMPONENT_SHEETS)) {
+    const present = new Set(sheets.flatMap((name) => rulesOf(name).map(key)));
+    const mine = written(file);
+    const missing = whole.filter((r) => onlyOf(r, mine) && !present.has(key(r))).map(key);
+    assert.deepEqual(missing, [], `${sheets.join(' + ')}.css lacks rules for the classes ${file} writes`);
+  }
+  // And every entry has, of the forced-colours, reduced-motion and `@supports` rules, those for the classes it draws
+  // outside any at-rule.
   for (const name of entries) {
-    const text = sheet(name);
-    const own = cssRules(text);
-    const defined = new Set([...classesIn(own.top.map((b) => b.prelude).join(','))]);
-    const present = new Set(own.everything.filter((b) => b.inner).flatMap((b) => b.inner.map((r) => `${norm(b.prelude)} ${norm(r.prelude)}`)));
-    for (const block of atRules) {
-      for (const inner of block.inner) {
-        const classes = classesIn(inner.prelude);
-        if (classes.size === 0 || ![...classes].every((c) => defined.has(c))) continue;
-        // Blocks nested in another at-rule are read at their own level.
-        // Found by this case and older than it: the editable title's forced-colours block is in the editor's sheet's
-        // aggregate and not in `editor.css`, whose classes it names. Booked for the slice that owns the title.
-        if (name === 'editor' && [...classes].every((c) => /^ekd-editable-title-/.test(c))) continue;
-        assert.ok(present.has(`${norm(block.prelude)} ${norm(inner.prelude)}`) || own.css.includes(norm(inner.prelude)), `${name}.css defines ${[...classes].join(', ')} and lacks its ${block.prelude} block`);
-      }
-    }
+    const own = rulesOf(name);
+    const present = new Set(own.map(key));
+    const drawn = classesIn(own.filter((r) => !r.path).map((r) => r.prelude).join(','));
+    const missing = whole.filter((r) => {
+      if (!/(?:^| \/ )@(?:media \((?:forced-colors|prefers-reduced-motion)|supports)/.test(r.path)) return false;
+      // Found by this case and older than it: the editable title's forced-colours and reduced-motion rules are in the
+      // aggregate and not in `editor.css`, whose classes they name. Booked for the slice that owns the title.
+      if (name === 'editor' && [...classesIn(r.prelude)].every((c) => /^ekd-editable-title-/.test(c))) return false;
+      return onlyOf(r, drawn) && !present.has(key(r));
+    }).map(key);
+    assert.deepEqual(missing, [], `${name}.css draws these classes and lacks their rules`);
   }
 });
 

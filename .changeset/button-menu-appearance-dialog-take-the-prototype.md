@@ -70,8 +70,9 @@ controls, in Domico's colours. Nothing breaks, and nothing here is a new token.
   drawn the browser's own grey `<hr>`.
 - Dialogs, menus and drawers **enter and leave**. A dialog fades in over 220ms
   from 6px below (or from a few pixels toward the point it was opened from) and
-  leaves in 140ms, falling 3px, the drawer sliding out as it slid in; the menu's
-  list rises 6px as it fades in over 220ms and leaves in 140ms. The exits are
+  leaves in 140ms, falling 3px, the drawer sliding out as it slid in and not
+  fading; the menu's list rises 6px as it fades in over 220ms and leaves in 140ms.
+  Every exit runs on `--ease-crisp`. The exits are
   held by the engine and nothing waits on a timer or an event: the dialog is
   closed at once, focus is on the opener, and the closed dialog is `inert` and
   takes no press. Firefox and WebKit close a dialog at once until they ship
@@ -81,11 +82,13 @@ controls, in Domico's colours. Nothing breaks, and nothing here is a new token.
   and the drawer alike.
 - A `Button` with a `pendingLabel` has both labels in its markup, one cell on
   top of the other, and the one not shown is `visibility: hidden` and
-  `aria-hidden`. Its accessible name is the label shown, so
-  `getByRole('button', { name })` and a screen reader read one label. Its
-  `textContent` and a matcher that reads it (`toHaveText`, `getByText`) read
-  **both**: "Sign inSigning in…". An application's test that reads the button's
-  text must read its accessible name, or check the visible label. **Such a button
+  `aria-hidden`. The accessible name of a labelled button with no `aria-label` is
+  the label shown, so `getByRole('button', { name })` and a screen reader read one
+  label (an icon-only button is named by `label`, and an `aria-label` wins over
+  both). Its `textContent`, and so `toHaveText`, reads **both**:
+  "Sign inSigning in…"; `getByText` finds each label's span alone, the hidden one
+  included. An application's test that reads the button's text must read its
+  accessible name, or check the visible label. **Such a button
   is as wide at rest as its longer label**: "Removing collaborator…" widens the
   button that says "Remove", in every button that has a `pendingLabel` (the α app
   writes 38, Praktico 5 and alpha 1). A button with no `pendingLabel` is as it was.
@@ -96,9 +99,14 @@ controls, in Domico's colours. Nothing breaks, and nothing here is a new token.
   does. Any other small icon-only button's is 14px.
 - A menu opened in a right-to-left page stands where it is placed (`right` is
   taken from the stylesheet before `left` is written).
-- The application's own toggle that opened the appearance panel closes it: it,
-  its anchor and the control the panel opened from count as inside the panel
-  for a press and for focus.
+- The application's own toggle that opened the appearance panel closes it: its
+  anchor, and the control the panel opened from where that is a button, count as
+  inside the panel for a press and for focus. Focus landing anywhere else closes
+  the panel, and one press outside asks to close it once.
+- A tooltip does not open while its trigger says `aria-expanded="true"`, so it
+  no longer comes up over the menu or panel its trigger has open.
+- In a narrow window at a larger `--scale`, the menu's list and the appearance
+  panel are no wider than the window: their least widths are bounded by it.
 - Every site that has an icon on a button sees it at 16px as before, and the
   small button's at 14px.
 - Tooltips: a trigger half out of its container keeps its tip; a container and

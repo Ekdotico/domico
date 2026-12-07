@@ -35,13 +35,17 @@
  * correct before any JavaScript runs.
  */
 
-import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { PaletteIcon } from '../components/icons.js';
 import { placeMenu } from '../components/menuPlacement.js';
 import { PAGE_BAR } from '../components/pageBar.js';
 import { useBeforePaint } from '../components/viewport.js';
 import { ModeSwitcher } from './ModeSwitcher.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
+
+// The controls a press toggles a surface with, and the ones that can take focus back.
+const TOGGLE = 'button, [role="button"], summary';
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]';
 
 export interface AppearanceMenuProps {
   /**
@@ -64,10 +68,11 @@ export interface AppearanceMenuProps {
    */
   open?: boolean;
   /**
-   * Called when the reader closes the panel: Escape, a press outside it, Tab
-   * out of it. Set `open` to false in it. Focus goes back to the control
-   * that had it when the panel opened, which is the control the reader used,
-   * and to `anchorRef` where that control is gone.
+   * Called when the reader closes the panel: Escape, a press outside it, focus
+   * landing outside it. Set `open` to false in it. Escape puts focus back where
+   * it was when the panel opened; where it was nowhere (the body, as after a
+   * click on a button in WebKit) or that is gone, on `anchorRef`, or on the
+   * first control in it where the element itself takes no focus.
    */
   onOpenChange?: (open: boolean) => void;
   /**
@@ -118,13 +123,16 @@ export function AppearanceMenu({
   const wrapper = useRef<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const panel = useRef<HTMLDivElement | null>(null);
-  // The control the reader had when the panel opened: where an application that opens it from a control of its own
-  // gets focus back. Written as the panel opens, before focus moves into it.
+  // Where focus was as the panel opened, for Escape to put it back: an editor, a button, or nowhere. And the same
+  // element where it is a control a press can toggle. Written as the panel opens, before focus moves into it.
+  const cameFrom = useRef<HTMLElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 
-  // Where a press or focus is not leaving the panel: in it, in the anchor the application gave, or in the control the
+  // Where a press or focus is not leaving the panel: in it, in the anchor the application gave, or in the button the
   // reader opened it from. The application's own toggle is the last two: a press on it is the reader's way to close
   // what it opened, by its own click, and must not close the panel first and then be read as a press that opens it.
+  // Never the body or an editing surface, which hold the focus where nothing was pressed: counted as inside, they
+  // would make the page itself inside, and nothing on it would close the panel.
   const inside = useCallback(
     (node: Node) =>
       Boolean(wrapper.current?.contains(node) || anchorRef?.current?.contains(node) || opener.current?.contains(node)),
@@ -138,24 +146,32 @@ export function AppearanceMenu({
       trigger.current.focus();
       return;
     }
-    const back = opener.current?.isConnected ? opener.current : anchorRef?.current;
-    back?.focus();
+    if (cameFrom.current?.isConnected) {
+      cameFrom.current.focus();
+      return;
+    }
+    const anchor = anchorRef?.current;
+    anchor?.focus();
+    if (anchor && document.activeElement !== anchor) anchor.querySelector<HTMLElement>(FOCUSABLE)?.focus();
   }, [setOpen, anchorRef]);
 
   // Remembered while the panel opens: focus is still where the reader left it, since the effect below moves it.
   useBeforePaint(() => {
     if (!open || !controlled) return;
     const active = document.activeElement;
-    opener.current = active instanceof HTMLElement && !wrapper.current?.contains(active) ? active : null;
+    const from = active instanceof HTMLElement && active !== document.body && !wrapper.current?.contains(active) ? active : null;
+    cameFrom.current = from;
+    opener.current = from?.matches(TOGGLE) && !from.contains(wrapper.current) ? from : null;
   }, [open, controlled]);
 
   // An application's own control opens the panel, so the panel finds its own place under the element it names,
   // and keeps it through a resize and a scroll. The size is the layout's (`offsetWidth`), which the panel's lift
   // does not change while it opens.
-  const place = useCallback(() => {
+  const place = useCallback((event?: Event) => {
     const box = panel.current;
     const anchor = anchorRef?.current;
-    if (!box || !anchor) return;
+    // The panel's own scrolling moves nothing.
+    if (!box || !anchor || (event?.target instanceof Node && box.contains(event.target))) return;
     const view = box.ownerDocument.defaultView;
     const root = box.ownerDocument.documentElement;
     const scale = Number.parseFloat(view?.getComputedStyle(box).getPropertyValue('--scale') ?? '') || 1;
@@ -166,6 +182,13 @@ export function AppearanceMenu({
     const bars = [...box.ownerDocument.querySelectorAll(PAGE_BAR)]
       .map((bar) => bar.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0);
+    // Measured as the stylesheet draws it, without the place or the height the last placement gave it: a height still
+    // capped fits where it is, loses its cap, and is capped again at the next scroll.
+    const scrolled = box.scrollTop;
+    box.style.left = '';
+    box.style.right = '';
+    box.style.top = '';
+    box.style.maxBlockSize = '';
     const placed = placeMenu({
       trigger: anchor.getBoundingClientRect(),
       size: { width: box.offsetWidth, height: box.offsetHeight },
@@ -180,6 +203,7 @@ export function AppearanceMenu({
     box.style.left = `${placed.x}px`;
     box.style.top = `${placed.y}px`;
     box.style.maxBlockSize = placed.maxHeight == null ? '' : `${placed.maxHeight}px`;
+    box.scrollTop = scrolled;
   }, [anchorRef]);
 
   useBeforePaint(() => {
@@ -212,7 +236,11 @@ export function AppearanceMenu({
   useEffect(() => {
     if (!open) return;
 
+    // A press outside has asked to close: the focus it then moves is the same act, and does not ask again.
+    let pressedOutside = false;
+
     const onKeyDown = (event: KeyboardEvent) => {
+      pressedOutside = false;
       if (event.key === 'Escape') closeAndReturnFocus();
     };
     // pointerdown rather than click: a reader who presses outside the panel has
@@ -220,29 +248,30 @@ export function AppearanceMenu({
     // sit under the pointer through a drag.
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
-      if (target instanceof Node && inside(target)) return;
+      pressedOutside = !(target instanceof Node && inside(target));
       // No focus return here. Focus belongs wherever the reader just pressed.
-      setOpen(false);
+      if (pressedOutside) setOpen(false);
+    };
+    // Tab out closes. A non-modal popover that stays open after focus has left
+    // it sits over whatever the reader tabs to next (WCAG 2.4.11), and a
+    // keyboard reader has no pointer to dismiss it with. Heard on the document
+    // and not on the panel, which would see focus leave it once: from the
+    // toggle the reader tabbed to, the next move away still closes it. Focus
+    // that goes to the body (a click on the panel's own label, a window blur)
+    // lands nowhere, and is not the reader leaving.
+    const onFocusIn = (event: FocusEvent) => {
+      if (!pressedOutside && event.target instanceof Node && !inside(event.target)) setOpen(false);
     };
 
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('focusin', onFocusIn);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('focusin', onFocusIn);
     };
   }, [open, closeAndReturnFocus, inside]);
-
-  // Tab out closes. A non-modal popover that stays open after focus has left
-  // it sits over whatever the reader tabs to next (WCAG 2.4.11), and a
-  // keyboard reader has no pointer to dismiss it with. `relatedTarget` is null
-  // when focus goes to the body — a click on the panel's own label, a window
-  // blur — and neither of those is the reader leaving, so null is ignored.
-  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
-    const next = event.relatedTarget;
-    if (!(next instanceof Node) || inside(next)) return;
-    setOpen(false);
-  };
 
   return (
     <div
@@ -250,7 +279,6 @@ export function AppearanceMenu({
       data-open={open ? 'true' : 'false'}
       data-anchored={controlled ? '' : undefined}
       ref={wrapper}
-      onBlur={onBlur}
     >
       {controlled ? null : (
         <button

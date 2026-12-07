@@ -237,7 +237,9 @@
   top: calc(100% + var(--sp-2));
   right: 0;
   z-index: 20;
-  min-width: calc(240px * var(--scale));
+  /* Bounded by the window: at a larger scale 240px of it is wider than a narrow
+     one, and a least width beats a greatest. */
+  min-width: min(calc(240px * var(--scale)), calc(100vw - 2 * var(--sp-4)));
   padding: var(--sp-3);
   background: var(--bg-surface);
   border: 1px solid var(--rule);

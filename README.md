@@ -302,22 +302,32 @@ The panel is placed under the element `anchorRef` names, its end edge on that
 element's, inside the window and clear of every `data-page-bar` element, and
 placed again on a resize and a scroll; with no anchor it stands at the top of the
 window at its end. It is the same disclosure: no focus trap and no `aria-modal`,
-focus lands on the theme in use, Escape closes it and puts focus back on the
-control that had it (the menu button the item was in; `anchorRef` where that is
-gone), a press outside or Tab out closes it, and neither takes focus from where
-the reader went. The anchor, and the control the panel was opened from, count
-as inside: the application's own toggle (a button with `aria-expanded`) closes
-the panel by its own click, and a press on it, or focus moving to it, does not
-close it first and so open it again. The panel is `position: fixed` in the
-window and is not in the top layer: an ancestor with `transform`, `filter` or
-`backdrop-filter` becomes its containing block and the coordinates it writes
-are then wrong, so render it outside such an element; and inside an open modal
-`Dialog` it would be inert, so render it inside the dialog. The state is the one the component has always used, the
-provider's and the cookie's: there is no second store. The application sets
-`aria-expanded` and `aria-controls` (the `id` it gave the panel) on the control
-that opens it, and the panel names itself "Appearance" as a group, since there
-is no button beside it to name it. The application writes no `.appearance-*`
-rule and does not click a hidden trigger.
+focus lands on the theme in use, and a press outside it, or focus landing outside
+it, closes it without taking focus from where the reader went. Escape closes it
+and puts focus back where it was when the panel opened (the menu button the item
+was in, or the editor a shortcut was pressed in). Where focus was nowhere, or
+that element is gone, it goes to `anchorRef`, or to the first control in it where
+the element itself takes no focus: WebKit does not focus a button on a click, so
+this is the way back there.
+
+The anchor counts as inside the panel, and so does the control it was opened
+from where that is a button, a `role="button"` or a `summary`: the application's
+own toggle closes the panel by its own click, and a press on it, or focus moving
+to it, does not close it first and so open it again. The body and an editing
+surface never count, so a press on the page closes a panel opened from code.
+
+The panel is `position: fixed` in the window and is not in the top layer: an
+ancestor with `transform`, `filter` or `backdrop-filter` becomes its containing
+block and the coordinates it writes are then wrong, so render it outside such an
+element; and while a modal `Dialog` is open, a panel outside it is inert, so
+render the panel inside the dialog. The state is the one the component has
+always used, the provider's and the cookie's: there is no second store. Where the
+control that opens it is a button the application owns, the application sets
+`aria-expanded` and `aria-controls` (the `id` it gave the panel) on it; a menu
+item takes neither, and `MenuButton` writes its trigger's own. The panel names
+itself "Appearance" as a group, since there is no button beside it to name it.
+The application writes no `.appearance-*` rule and does not click a hidden
+trigger.
 
 Both properties are optional: `label` is the row label inside the panel, which
 defaults to "Theme" and is also the accessible name of the theme group beneath
@@ -859,7 +869,8 @@ const [open, setOpen] = useState(false);
 The native `<dialog>`, opened with `showModal()`. The platform makes the page
 behind it inert, keeps Tab inside, and returns focus to the control that opened
 it; the component adds no focus trap of its own and no `aria-modal`. It is named
-by its heading.
+by its heading. WebKit does not focus a button on a click, so there a dialog
+opened with the pointer gives focus back to the body, as the platform does.
 
 The application holds `open`, and the dialog on screen follows it. Escape and
 the close button call `onClose`, and the dialog closes when `open` becomes
@@ -912,13 +923,15 @@ across to it, uncapped, as the prototype's is (14px for a point at the end of a
 1440px window). Without one it rises 6px. It does not grow: the catalogue
 refuses scale in any context.
 
-It leaves in 140ms (`--dur-fast`), fading and falling 3px, the drawer sliding
-out as it slid in, and nothing waits for it: the component closes the dialog at
+It leaves in 140ms (`--dur-fast`, on `--ease-crisp`, the prototype's curve),
+fading and falling 3px; the drawer slides out as it slid in, at full strength,
+and only its backdrop fades. Nothing waits for it: the component closes the dialog at
 once, focus is on the opener and the page is live in the same task, and only the
 drawing is held by the engine, with `display` and `overlay` transitions, inside
 `@supports (overlay: auto)`. The closed dialog takes no press and is `inert`,
 so it can be neither reached nor found while it leaves; a press in its last
-140ms reaches the page under it, as it does in the prototype. Firefox and WebKit
+140ms reaches the page under it, unlike the prototype, whose exit holds the close
+on a timer, which the package's motion rules forbid. Firefox and WebKit
 have no `overlay` yet, so they close the dialog at once until they ship it. A
 dialog an application mounts only while it is open (`{open && <Dialog …/>}`) has
 no exit either, since React removes it at once. Where reduced motion is asked
@@ -971,8 +984,9 @@ figures, and every site takes them: a tooltip that came up as the pointer
 arrived now comes up 350ms later.
 
 A trigger that discloses something says so with `aria-expanded`, and when that
-becomes true its tooltip goes, so it does not stand over the panel it opened;
-a plain toggle (`aria-pressed`) keeps its tooltip when it is pressed, as the
+becomes true its tooltip goes, so it does not stand over the panel it opened,
+and it does not open again while the trigger says so, whether the pointer or
+focus comes back to it; a plain toggle (`aria-pressed`) keeps its tooltip when it is pressed, as the
 prototype's does. A scroll closes a tooltip the pointer alone holds, as the
 trigger has moved from under the pointer. A tooltip that keyboard focus holds,
 with the pointer on it or not, survives a scroll, however it came (the page scrolling a focused control into view among
@@ -1717,7 +1731,8 @@ inside the window and clear of every element the page marks `data-page-bar`, by
 the option list's rules (`placeOptionList`, in `menuPlacement.ts`), and is placed
 again on a resize. While the list is open the button takes the wash. The list
 is 216px wide at least and 20rem at most (the prototype's has no greatest
-width), in a left-to-right page and a right-to-left one alike, and `align`
+width), and neither is ever wider than the window less its margins, in a
+left-to-right page and a right-to-left one alike, and `align`
 defaults to `start` where the prototype's defaults to `end`: say `align="end"`
 for a menu at the end of a bar. Where none of the items is chosen, Down opens
 the list on the first and Up on the last (the pattern's), where the prototype
@@ -1725,7 +1740,8 @@ opens it on the first for both; where one is chosen it takes focus either way.
 
 The list fades in and rises 6px from below on whichever side it opens, over
 220ms (`--dur-base`: the prototype's 280ms has no token), and leaves in 140ms
-(`--dur-fast`: its 180ms has none either), fading and falling 3px. The closed
+(`--dur-fast`: its 180ms has none either), fading and falling 3px on
+`--ease-crisp`, the nearest token to its ease-in. The closed
 list stays `display: none` and the engine holds its drawing with a discrete
 `display` transition, so nothing waits on a timer or an event: it takes no press
 while it leaves and is `inert`, and focus is on the button at once. Firefox

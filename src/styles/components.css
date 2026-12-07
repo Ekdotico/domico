@@ -2551,10 +2551,10 @@ textarea.ekd-field-input {
 /* The exit. The component closes the dialog at once, as before: focus is on the
    opener and the page is live in the same task, and nothing waits on a timer or
    on `transitionend`. Only the drawing is held, by the engine, for `--dur-fast`
-   (the prototype's 140ms): the closed dialog is drawn on in the top layer
-   while `display` and `overlay` change discretely, fading to nothing and
-   falling 3px (the drawer slides out the way it came), with the backdrop fading
-   with it. It takes no press (`pointer-events: none`) and is `inert`, which the
+   (the prototype's 140ms), on `--ease-crisp`, which is the prototype's curve
+   for it: the closed dialog is drawn on in the top layer while `display` and
+   `overlay` change discretely, fading to nothing and falling 3px (the drawer
+   slides out the way it came, at full strength), with the backdrop fading. It takes no press (`pointer-events: none`) and is `inert`, which the
    component sets, so it can be neither reached nor found while it leaves. Only
    where `overlay` is known: an engine without it would draw the dialog out of
    the top layer for the length of the exit, so it keeps closing at once, as
@@ -2562,22 +2562,25 @@ textarea.ekd-field-input {
 @supports (overlay: auto) {
   .ekd-dialog:not([open]) {
     opacity: 0;
-    translate: 0 3px;
+    translate: 0 calc(calc(6px * var(--scale)) / 2);
     pointer-events: none;
     transition:
-      opacity var(--dur-fast) var(--ease-soft),
-      translate var(--dur-fast) var(--ease-soft),
+      opacity var(--dur-fast) var(--ease-crisp),
+      translate var(--dur-fast) var(--ease-crisp),
       display var(--dur-fast) allow-discrete,
       overlay var(--dur-fast) allow-discrete;
   }
   .ekd-dialog:not([open])::backdrop {
     opacity: 0;
     transition:
-      opacity var(--dur-fast) var(--ease-soft),
+      opacity var(--dur-fast) var(--ease-crisp),
       display var(--dur-fast) allow-discrete,
       overlay var(--dur-fast) allow-discrete;
   }
-  .ekd-dialog[data-kind="drawer"]:not([open]) { translate: 100% 0; }
+  .ekd-dialog[data-kind="drawer"]:not([open]) {
+    opacity: 1;
+    translate: 100% 0;
+  }
   .ekd-dialog[data-kind="drawer"]:not([open]):dir(rtl) { translate: -100% 0; }
 }
 @media (min-width: 760px) {
@@ -3053,7 +3056,9 @@ textarea.ekd-field-input {
   inset-block-start: calc(100% + calc(6px * var(--scale)));
   inset-inline-start: 0;
   inline-size: max-content;
-  min-inline-size: max(100%, calc(216px * var(--scale)));
+  /* Bounded by the window as the greatest width is: a least width beats a
+     greatest, and at a larger scale 216px of it is wider than a narrow window. */
+  min-inline-size: min(max(100%, calc(216px * var(--scale))), calc(100vw - 2 * var(--sp-4)));
   max-inline-size: min(calc(20rem * var(--scale)), calc(100vw - 2 * var(--sp-4)));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3071,7 +3076,10 @@ textarea.ekd-field-input {
    takes the base duration, `--dur-slow` being for one that crosses the window.
    The keyframes are the menu's own, so this sheet is whole alone. The list
    leaves by fading and falling 3px over `--dur-fast` (the prototype's 180ms has
-   no token and is 40 from both, so it takes the one the dialog's exit takes):
+   no token and is 40 from both, so it takes the one the dialog's exit takes), on
+   `--ease-crisp`, the nearest token to the prototype's ease-in. The fall of 3px
+   is written as half the 6px rise, here and in the dialog's, so that it grows
+   with `--scale` as the rise does (a length of 3px or less is not scaled):
    the closed list stays `display: none` and the engine holds its drawing with a
    discrete `display` transition, which runs on the closed state only, so the
    entry is not a transition. It takes no press while it leaves and is `inert`,
@@ -3092,11 +3100,11 @@ textarea.ekd-field-input {
 }
 .ekd-menu:not([data-open]) > .ekd-menu-list {
   opacity: 0;
-  translate: 0 3px;
+  translate: 0 calc(calc(6px * var(--scale)) / 2);
   pointer-events: none;
   transition:
-    opacity var(--dur-fast) var(--ease-soft),
-    translate var(--dur-fast) var(--ease-soft),
+    opacity var(--dur-fast) var(--ease-crisp),
+    translate var(--dur-fast) var(--ease-crisp),
     display var(--dur-fast) allow-discrete;
 }
 @media (prefers-reduced-motion: reduce) {

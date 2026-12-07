@@ -9896,10 +9896,42 @@ await it('A mono text area or line draws an x between two figures as an x', asyn
     }
     for (const control of ['textarea', 'input']) {
       const computed = page.getComputedStyle(page.document.querySelector(control));
-      assert.equal(computed.getPropertyValue('font-feature-settings'), '"calt" 0', `${sheets.join(' + ')}: contextual alternates are on in a mono ${control}`);
+      assert.equal(computed.getPropertyValue('font-feature-settings'), '"ss01", "cv11", "calt" 0', `${sheets.join(' + ')}: contextual alternates are on in a mono ${control}`);
       assert.equal(computed.getPropertyValue('font-family'), 'var(--font-mono)', `${sheets.join(' + ')}: a mono ${control} is not in the mono face`);
     }
     page.close();
+  }
+});
+
+await it('Every rule that sets the code font draws what was typed, in every sheet', async () => {
+  // Fira Code's contextual alternates draw `0x1f` with a times sign and `=>` or `!=` as one sign. The property is one
+  // list, so the switch repeats the body's other features rather than dropping them.
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const css = (file) => readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const reset = cssRules(css('reset-only.css'));
+  const inherited = reset.declared(reset.ruleFor('body'), 'font-feature-settings');
+  assert.match(inherited, /"calt"$/, 'the body no longer sets the list the code rules repeat');
+  const typed = `${inherited} 0`;
+  const ELEMENTS = ':where(code, kbd, samp, pre)';
+  let found = 0;
+  for (const file of readdirSync(new URL('../dist/styles/', import.meta.url)).filter((f) => f.endsWith('.css'))) {
+    // Every innermost block, the rules inside @media and @container among them.
+    for (const [, prelude, block] of css(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selector = prelude.trim();
+      const feature = /font-feature-settings\s*:\s*([^;]+?)\s*(?:;|$)/.exec(block)?.[1];
+      if (/--font-mono|monospace/.test(block)) {
+        found++;
+        assert.equal(feature, typed, `${file}: ${selector} sets the code font and not the switch`);
+      } else if (feature !== undefined && selector !== 'body' && selector !== ELEMENTS) {
+        assert.fail(`${file}: ${selector} sets font-feature-settings, which would undo the switch on code`);
+      }
+    }
+  }
+  assert.ok(found >= 11, `only ${found} rules found: the scan no longer sees the sheets`);
+  // The elements themselves, whose face is the browser's own or an application's.
+  for (const file of ['reset-only.css', 'base-only.css', 'base.css']) {
+    const sheet = cssRules(css(file));
+    assert.equal(sheet.declared(sheet.ruleFor(ELEMENTS), 'font-feature-settings'), typed, `${file}: a bare code element is drawn with the joined signs`);
   }
 });
 

@@ -209,6 +209,7 @@
    rediscover the half that was missing. */
 .td-id {
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-2xs);
   color: var(--accent);
   white-space: nowrap;
@@ -1248,6 +1249,7 @@
   border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-lg);
   letter-spacing: var(--tr-widest);
   text-align: center;
@@ -1582,6 +1584,7 @@
 .doc-meta {
   margin: var(--sp-2) 0 var(--sp-6);
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-xs);
   letter-spacing: var(--tr-wider);
   color: var(--fg-3);
@@ -2246,16 +2249,10 @@ textarea.ekd-field-input[data-ruled][readonly]:not(:disabled),
 textarea.ekd-field-input[data-mono],
 input.ekd-field-input[data-mono] {
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-base);
   letter-spacing: var(--tr-wide);
   font-variant-numeric: slashed-zero;
-  /* Fira Code's contextual alternate draws an x between two figures as a times
-     sign, so a code copied by hand is wrong. The reset turns the alternates on
-     for the page with this property, so only this property turns them off. It
-     replaces the reset's whole list: `ss01` and `cv11` are off here too (no
-     glyph of a code differs), and a hyphen between two letters stands at the
-     same height as any other. */
-  font-feature-settings: "calt" 0;
 }
 /* Numbered: the numbers and the area share one box, which carries the area's
    boundary, ground and focus ring. */
@@ -2322,6 +2319,7 @@ input.ekd-field-input[data-mono] {
 }
 .ekd-field-numbered:has(> [data-mono]) > .ekd-field-numbers {
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-base);
 }
 /* A dialog's ground is the raised one, and a popover's, where the red is
@@ -2367,6 +2365,7 @@ dialog .ekd-field-numbers,
    gate's is. Start-aligned here: this field sits in a column of others. */
 .ekd-field-input[data-code] {
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-md);
   letter-spacing: var(--tr-widest);
 }
@@ -3168,6 +3167,7 @@ dialog .ekd-field-numbers,
   border-radius: var(--radius-md);
   color: var(--fg-2);
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-2xs);
   font-weight: var(--fw-medium);
   line-height: 1;
@@ -3768,6 +3768,7 @@ dialog .ekd-field-numbers,
   unicode-bidi: plaintext;
   color: var(--fg-2);
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-xs);
 }
 /* The active option, which stands where a focus ring would if the list took
@@ -4525,6 +4526,7 @@ button.ekd-sync-control:hover {
   border: 1px solid var(--rule-soft);
   border-radius: var(--radius-md);
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--serif-fit);
   font-variant-numeric: slashed-zero;
   hyphens: none;
@@ -5621,6 +5623,7 @@ mark .ekd-footnote-ref { color: inherit; }
   padding: var(--sp-3) var(--sp-3) var(--sp-4);
   overflow-x: auto;
   font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: 0.8em;
   font-variant-numeric: slashed-zero tabular-nums;
   line-height: 1.6;

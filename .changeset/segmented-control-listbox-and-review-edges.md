@@ -40,3 +40,5 @@ there is no new token.
 - The rule that stops the browser's own long press selecting a wordless button
   now applies wherever any pointer is coarse, a touch laptop included.
 - The `PasswordField` and `OneTimeCodeField` prop types omit `mono`.
+- Code is drawn as typed: `=>` and `!=` are two characters each wherever the
+  package sets the code font, and in any `code`, `kbd`, `samp` or `pre`.

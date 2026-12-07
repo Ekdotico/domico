@@ -56,7 +56,7 @@ h1.display {
 
 .serif { font-family: var(--font-serif); }
 .sans { font-family: var(--font-sans); }
-.mono { font-family: var(--font-mono); }
+.mono { font-family: var(--font-mono); font-feature-settings: "ss01", "cv11", "calt" 0; }
 .italic { font-style: italic; }
 
 /* SYNTHESISED, and stated rather than left to be discovered. No house family

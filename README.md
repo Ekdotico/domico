@@ -3767,6 +3767,11 @@ cryptographic identifiers names `--font-mono`, so it survives a change of face.
 It previously named a family, and that put a language rule in conflict with the
 design system the moment typography was revisited.
 
+Code is drawn as typed: `code`, `kbd`, `samp`, `pre` and the package's classes
+in the mono face set `font-feature-settings: "ss01", "cv11", "calt" 0`, so `=>`
+and `!=` stay two characters, and an application that puts the mono face on any
+other element sets the same value there.
+
 ### A vocabulary addition
 
 The process is in the guidelines at §7.5. In short:

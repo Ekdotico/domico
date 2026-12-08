@@ -20,7 +20,8 @@ in all eight palettes, one value for the light ones and one for the dark.
   and holds the colours apart from each other, from the sheet and from the
   selection.
 
-**These colours carry no meaning.** Do not use one for a state or a category.
+**The system gives these colours no meaning.** Do not use one for a state or a
+category.
 
 **What a consumer will notice without passing anything.** Nothing, unless a
 document already holds one of the names above: it is now drawn in its colour.

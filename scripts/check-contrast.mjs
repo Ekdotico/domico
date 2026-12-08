@@ -310,9 +310,10 @@ PAIRS.push(...AVATAR_PAIRS);
  * everything or not listed at all.
  *
  * The grounds: the sheet and the canvas; a head cell and a note callout
- * (--bg-surface-2, which inline code also takes); the washes of the tip and the
- * warning, and of the callouts a page that is read may draw (info, danger,
- * quote); and the selected cell. The reader's own selection is not a ground
+ * (--bg-surface-2); inline code (--bg-elevated, an alias of --bg-surface-2
+ * today, listed by its own name so that it stays measured if it is ever given a
+ * value of its own); the washes of the tip and the warning, and of the callouts
+ * a page that is read may draw (info, danger, quote); and the selected cell. The reader's own selection is not a ground
  * here: it sets its text in --fg-1, or in --accent-ink over a highlight. Not
  * measured, and not claimed: a collaborator's selection wash, which the
  * catalogue measures under --fg-1 and --fg-2 alone.
@@ -321,7 +322,7 @@ const TONES = ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map((n) => `f
 const NEW_WASHES = ['green', 'blue', 'pink', 'orange'].map((n) => `hl-mark-${n}`);
 const WASHES = ['hl-mark', ...NEW_WASHES];
 const DOCUMENT_GROUNDS = [
-  'bg-surface', 'bg-canvas', 'bg-surface-2', 'accent-soft',
+  'bg-surface', 'bg-canvas', 'bg-surface-2', 'bg-elevated', 'accent-soft',
   'info-soft', 'ok-soft', 'warn-soft', 'danger-soft', 'burgundy-soft',
 ];
 PAIRS.push(
@@ -336,8 +337,8 @@ PAIRS.push(
  * the reader's own selection and from each other wash; a tone from each other
  * tone and from the two inks of body text, so that a coloured word reads as
  * coloured. A floor against collapse and not a promise to every eye: five pale
- * washes cannot all stay apart under a dichromacy, which is one reason none of
- * these colours carries a meaning. 0.03 is the floor `check:collaborators` holds
+ * washes cannot all stay apart under a dichromacy, which is one reason the
+ * system gives none of these colours a meaning. 0.03 is the floor `check:collaborators` holds
  * a wash to for being seen at all.
  */
 const FROM_SHEET = 0.06;

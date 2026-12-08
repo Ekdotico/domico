@@ -3089,10 +3089,12 @@ them.
   `green`, `blue`, `purple` or `grey`, and five for a highlight,
   `<mark data-tone="green">` with `yellow`, `green`, `blue`, `pink` or
   `orange`. A `mark` with no `data-tone` is the yellow, `--hl-mark`, as is one
-  named `yellow`. Any other name draws nothing. The tokens are
-  `--fg-mark-<name>` and `--hl-mark-<name>`. **They carry no meaning.** A writer
-  chose them and nothing reads them: no state, no status, no category rests on
-  one, and the system never applies one. The washes that do say something,
+  named `yellow`. A `span` with any other name keeps the ink round it, and a
+  `mark` with any other name is the yellow. The tokens are `--fg-mark-<name>`
+  and `--hl-mark-<name>`. **The system gives them no meaning.** A writer chose
+  them, perhaps with a meaning of their own, and nothing in the system reads
+  them: no state, no status, no category rests on one, and the system never
+  applies one. The washes that do say something,
   `--hl-warn`, `--hl-danger` and the rest, are not among them, and neither of
   the two kinds is lent to the other.
   - Every tone holds 4.5:1 on the sheet, on a head cell, a selected cell and a
@@ -3118,12 +3120,15 @@ them.
     already does.
   - **The two pickers are the application's, built from parts here:** a
     `Toolbar`, a panel marked `data-toolbar-panel`, and a `ToggleButton` for
-    each choice (the choice in force is pressed), named in its tooltip: "No
-    highlight" and "Default colour" are choices like the others. `BanIcon` is
-    the mark for no highlight and `HighlighterIcon` the highlight menu's. The swatch is
-    the application's own element, filled with the token. Give it a line in
-    `--rule-control` so a pale wash has an edge, and
-    `forced-color-adjust: none`, or forced colours empty it; the name beside it
+    each choice (the choice in force is pressed), named in its tooltip. The text
+    menu has "Default colour", a swatch in `--fg-1`, then the six by their
+    colour. The highlight menu has "No highlight", drawn with `BanIcon`, then
+    the five, each named "<Colour> highlight" ("Yellow highlight"). Each menu's
+    button carries the current colour on a bar: under an "A" for the text, and
+    under `HighlighterIcon` for the highlight. The swatch and the bar are the
+    application's own elements, filled with the token. Give a swatch a line in
+    `--rule-control` so a pale wash has an edge, and both
+    `forced-color-adjust: none`, or forced colours empty them; a choice's name
     is what says which colour it is.
 - A link that opens a new tab (`target="_blank"`) is followed by the notice
   "(opens in a new tab)", drawn the way `.sr-only` draws and so read by a

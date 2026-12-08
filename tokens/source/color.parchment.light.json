@@ -170,52 +170,52 @@
   "hl-mark-green": {
     "$value": "oklch(90% 0.06 150)",
     "$type": "color",
-    "$description": "A writer's own highlight in green, on a passage of their text: a wash under body ink and under every --fg-mark-* tone. One value in the four light palettes and one in the four dark, as --hl-mark, which is the yellow one. It carries no meaning."
+    "$description": "A writer's own highlight in green, on a passage of their text: a wash under body ink and under every --fg-mark-* tone. One value in the four light palettes and one in the four dark, as --hl-mark, which is the yellow one. The system gives it no meaning."
   },
   "hl-mark-blue": {
     "$value": "oklch(90% 0.045 235)",
     "$type": "color",
-    "$description": "A writer's own highlight in blue, on a passage of their text: a wash under body ink and under every --fg-mark-* tone. One value in the four light palettes and one in the four dark, as --hl-mark, which is the yellow one. It carries no meaning."
+    "$description": "A writer's own highlight in blue, on a passage of their text: a wash under body ink and under every --fg-mark-* tone. One value in the four light palettes and one in the four dark, as --hl-mark, which is the yellow one. The system gives it no meaning."
   },
   "hl-mark-pink": {
     "$value": "oklch(90% 0.048 350)",
     "$type": "color",
-    "$description": "A writer's own highlight in pink, on a passage of their text: a wash under body ink and under every --fg-mark-* tone. One value in the four light palettes and one in the four dark, as --hl-mark, which is the yellow one. It carries no meaning."
+    "$description": "A writer's own highlight in pink, on a passage of their text: a wash under body ink and under every --fg-mark-* tone. One value in the four light palettes and one in the four dark, as --hl-mark, which is the yellow one. The system gives it no meaning."
   },
   "hl-mark-orange": {
     "$value": "oklch(89.5% 0.065 52)",
     "$type": "color",
-    "$description": "A writer's own highlight in orange, on a passage of their text: a wash under body ink and under every --fg-mark-* tone. One value in the four light palettes and one in the four dark, as --hl-mark, which is the yellow one. It carries no meaning."
+    "$description": "A writer's own highlight in orange, on a passage of their text: a wash under body ink and under every --fg-mark-* tone. One value in the four light palettes and one in the four dark, as --hl-mark, which is the yellow one. The system gives it no meaning."
   },
   "fg-mark-red": {
     "$value": "oklch(48% 0.16 28)",
     "$type": "color",
-    "$description": "A writer's own text colour, red: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. It carries no meaning, and is not for interface text."
+    "$description": "A writer's own text colour, red: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. The system gives it no meaning, and it is not for interface text."
   },
   "fg-mark-orange": {
     "$value": "oklch(48% 0.105 55)",
     "$type": "color",
-    "$description": "A writer's own text colour, orange: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. It carries no meaning, and is not for interface text."
+    "$description": "A writer's own text colour, orange: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. The system gives it no meaning, and it is not for interface text."
   },
   "fg-mark-green": {
     "$value": "oklch(46% 0.1 150)",
     "$type": "color",
-    "$description": "A writer's own text colour, green: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. It carries no meaning, and is not for interface text."
+    "$description": "A writer's own text colour, green: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. The system gives it no meaning, and it is not for interface text."
   },
   "fg-mark-blue": {
     "$value": "oklch(46% 0.12 255)",
     "$type": "color",
-    "$description": "A writer's own text colour, blue: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. It carries no meaning, and is not for interface text."
+    "$description": "A writer's own text colour, blue: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. The system gives it no meaning, and it is not for interface text."
   },
   "fg-mark-purple": {
     "$value": "oklch(46% 0.14 310)",
     "$type": "color",
-    "$description": "A writer's own text colour, purple: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. It carries no meaning, and is not for interface text."
+    "$description": "A writer's own text colour, purple: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. The system gives it no meaning, and it is not for interface text."
   },
   "fg-mark-grey": {
     "$value": "oklch(48% 0.008 80)",
     "$type": "color",
-    "$description": "A writer's own text colour, grey: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. It carries no meaning, and is not for interface text."
+    "$description": "A writer's own text colour, grey: text a person coloured. Held at 4.5:1 on every ground a document's text stands on and on each --hl-mark wash. One value in the four light palettes and one in the four dark. The system gives it no meaning, and it is not for interface text."
   },
   "accent-xref": {
     "$value": "oklch(47.759% 0.0819 253.15)",

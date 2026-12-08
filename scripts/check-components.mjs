@@ -10762,8 +10762,8 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
 });
 
 // A writer's own colours (slice D10). The names are the ones the editor stores,
-// so they are written out here and not read from the stylesheet. jsdom applies
-// the rules in file order and inherits `color`, so what a nesting draws is
+// so they are written out here and not read from the stylesheet. jsdom cascades
+// by specificity, then order, and inherits `color`, so what a nesting draws is
 // computed; for forced colours, which it does not emulate, the blocks of that
 // query are unwrapped where they stand, so that a rule which loses to a heavier
 // one outside it loses here too.
@@ -10783,7 +10783,8 @@ await it('A writer\'s text colour and highlight are drawn by the names the edito
     tone('blue', '<mark id="mark-in-tone">x</mark>'),
     `<mark data-tone="pink">${tone('green', 'x', 'tone-in-mark')}</mark>`,
     `<a href="#">${tone('red', 'x', 'tone-in-link')}</a>`,
-    `<a href="#">${tone('blue', '<mark id="mark-in-tone-in-link">x</mark>')}</a>`,
+    ...TONES.map((n) => `<a href="#">${tone(n, `<mark id="mark-in-${n}-in-link">x</mark>`)}</a>`),
+    `<a href="#">${tone('teal', '<mark id="mark-in-unknown-in-link">x</mark>')}</a>`,
     '<a href="#"><mark id="mark-in-link">x</mark></a>',
     '<mark data-tone="green"><a href="#" id="link-in-mark">x</a></mark>',
   ].join(' ');
@@ -10804,8 +10805,9 @@ await it('A writer\'s text colour and highlight are drawn by the names the edito
     assert.equal(look('mark-in-tone', 'color'), 'var(--fg-mark-blue)', `${file}: a highlight inside a coloured run loses the colour`);
     assert.equal(look('tone-in-mark', 'color'), 'var(--fg-mark-green)', `${file}: a coloured run inside a highlight loses the colour`);
     assert.equal(look('tone-in-link', 'color'), 'var(--fg-mark-red)', `${file}: a coloured run in a link loses the colour`);
-    assert.equal(look('mark-in-tone-in-link', 'color'), 'var(--fg-mark-blue)', `${file}: a highlight in a coloured run in a link loses the colour`);
+    for (const n of TONES) assert.equal(look(`mark-in-${n}-in-link`, 'color'), `var(--fg-mark-${n})`, `${file}: a highlight in a ${n} run in a link loses the colour`);
     assert.equal(look('mark-in-link', 'color'), 'var(--fg-1)', `${file}: a highlight in a link takes the accent, which does not hold on a wash`);
+    assert.equal(look('mark-in-unknown-in-link', 'color'), 'var(--fg-1)', `${file}: a highlight in a run with an unknown name, in a link, takes the accent, which does not hold on a wash`);
     assert.equal(look('link-in-mark', 'color'), ink, `${file}: a link in a highlight takes the accent, which does not hold on a wash`);
 
     // Forced colours: one text colour and one highlight, the system's.
@@ -10823,7 +10825,7 @@ await it('A writer\'s text colour and highlight are drawn by the names the edito
       assert.equal(forced(`wash-${n}`, 'background'), 'var(--system-mark)', `${file}: in forced colours the ${n} highlight is not drawn`);
       assert.equal(forced(`wash-${n}`, 'color'), 'var(--system-marktext)', `${file}: in forced colours the text of the ${n} highlight is not MarkText`);
     }
-    for (const id of ['tone-in-mark', 'mark-in-tone', 'mark-in-tone-in-link', 'mark-in-link']) {
+    for (const id of ['tone-in-mark', 'mark-in-tone', ...TONES.map((n) => `mark-in-${n}-in-link`), 'mark-in-unknown-in-link', 'mark-in-link']) {
       assert.equal(forced(id, 'color'), 'var(--system-marktext)', `${file}: in forced colours ${id} is not MarkText on Mark`);
     }
 

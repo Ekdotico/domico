@@ -40,16 +40,16 @@ and forest under library.
 | Mode, explicit      | `[data-theme=…][data-mode="dark"]`                                        | The reader chose dark.                                              |
 | Mode, automatic     | `@media (prefers-color-scheme: dark)` + `[data-theme=…]:not([data-mode])` | The reader chose Auto, or has never chosen.                         |
 
-**82 tokens resolve under all eight palettes** — 76 colours, five shadow
+**95 tokens resolve under all eight palettes** — 89 colours, five shadow
 composites, and the overlay scrim. Each of the twelve theme blocks declares the
-complete set of 82 rather than inheriting part of it from another theme.
+complete set of 95 rather than inheriting part of it from another theme.
 
-**76 tokens are theme-invariant scales**, declared once under `:root`: the type
+**85 tokens are theme-invariant scales**, declared once under `:root`: the type
 scale, spacing, radius, optical offsets, motion, layout geometry, three named
 shadows, the four brand values, and the two colours of a machine-readable code.
 They take no theme or mode override.
 
-That is **158 tokens** in total, and every one of them is in a table below.
+That is **180 tokens** in total, and every one of them is in a table below.
 
 ### Auto is the absence of `data-mode`, not a value of it
 
@@ -410,9 +410,10 @@ editor stores a name, and these tokens draw it:
 | pink   |                    | `--hl-mark-pink`    |
 | grey   | `--fg-mark-grey`   |                     |
 
-**None of these carries a meaning, and colour is never the only carrier of
+**The system gives these no meaning, and colour is never the only carrier of
 one.** `--fg-mark-red` is not an error and `--hl-mark-orange` is not a caution:
-the writer chose a colour, and nothing in the system reads it. That is the
+the writer chose a colour, which may mean something to the writer, and nothing
+in the system reads it. That is the
 difference from `--hl-warn`, `--hl-danger`, `--hl-quote`, `--hl-citation` and
 `--hl-ai`, which the system applies and which say what a passage is. They are
 named by colour for that reason, with `mark` in the name to say who applies
@@ -425,7 +426,8 @@ they have chosen.
 
 **Measured** by `check:contrast`, in all eight palettes. Each tone is text, at
 4.5:1, on the sheet and the canvas, on `--bg-surface-2` (a head cell, a note
-callout, inline code), on `--accent-soft` (a selected cell), on `--info-soft`,
+callout), on `--bg-elevated` (inline code), on `--accent-soft` (a selected
+cell), on `--info-soft`,
 `--ok-soft`, `--warn-soft`, `--danger-soft` and `--burgundy-soft` (the
 callouts), and on each of the five washes. `--fg-1` and `--fg-2` are text on
 each wash. And the colours are told apart, as a distance in OKLab for typical

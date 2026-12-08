@@ -11488,4 +11488,80 @@ await it('Toolbar in categories: the swap is marked once there has been one, and
   }
 });
 
+await it('Toolbar in categories: a tooltip showing anywhere in the row takes the first Escape, and the next one returns', async () => {
+  const clock = fakeClock();
+  const t = await turnable('narrow');
+  const { s } = t;
+  // Focus opens no tooltip here, so every one that shows is the pointer's.
+  const matches = window.Element.prototype.matches;
+  window.Element.prototype.matches = function patched(selector) {
+    return selector === ':focus-visible' ? false : matches.call(this, selector);
+  };
+  const heard = [];
+  const listen = (event) => event.key === 'Escape' && heard.push(event.defaultPrevented);
+  document.addEventListener('keydown', listen);
+  const hover = async (name) => {
+    const tip = s.byName(name).closest('.ekd-tooltip');
+    await pointerOn(tip, 'pointerover');
+    await clock.tick(350);
+    assert.ok(tip.hasAttribute('data-open'), `the case has no tooltip showing on ${name}, and proves nothing`);
+    return tip;
+  };
+  const answered = async (tip, name) => {
+    await s.press({ key: 'Escape' });
+    assert.equal(s.row()[0], 'Back', `one Escape closed the category with a tooltip showing on ${name}`);
+    assert.ok(!tip.hasAttribute('data-open'), `the first Escape did not hide the tooltip on ${name}`);
+  };
+  const returns = async () => {
+    await s.press({ key: 'Escape' });
+    assert.deepEqual(s.row(), TOP, 'the second Escape did not return');
+    assert.equal(s.focused(), 'Emphasis');
+  };
+  try {
+    // The pointer over a tool, or over Back, while focus is on another control.
+    for (const name of ['Italic', 'Back']) {
+      await s.enter(s.byName('Emphasis'));
+      assert.equal(s.focused(), 'Bold');
+      heard.length = 0;
+      await answered(await hover(name), name);
+      await returns();
+      assert.deepEqual(heard, [true], 'the first Escape goes on as answered, and the one that returns goes no further');
+    }
+
+    // The other order: the key has been answered, and the tip already put away, before the row hears it. A capture
+    // listener stands in for the tooltip's own coming first, with React having drawn the change in between.
+    await s.enter(s.byName('Emphasis'));
+    const tip = await hover('Inline code');
+    const first = (event) => {
+      event.preventDefault();
+      tip.removeAttribute('data-open');
+    };
+    document.addEventListener('keydown', first, true);
+    try {
+      await answered(tip, 'Inline code');
+    } finally {
+      document.removeEventListener('keydown', first, true);
+    }
+    await returns();
+
+    // At the top level the toolbar takes no Escape, and a category button's tooltip has it.
+    const category = await hover('Text');
+    assert.ok((await s.press({ key: 'Escape' })).defaultPrevented);
+    assert.ok(!category.hasAttribute('data-open'), 'a category button\'s tooltip did not take Escape');
+    assert.deepEqual(s.row(), TOP);
+
+    // One left open on a button the row has since taken off the screen is not showing, and takes nothing.
+    const gone = await hover('Paragraph');
+    await s.enter(s.byName('Emphasis'));
+    assert.ok(gone.hasAttribute('data-open'), 'the case has no tooltip left open off the screen, and proves nothing');
+    assert.equal(s.bar.querySelectorAll('.ekd-tooltip[data-open]').length, 1, 'another tooltip is open too, and the case proves nothing');
+    await returns();
+  } finally {
+    document.removeEventListener('keydown', listen);
+    window.Element.prototype.matches = matches;
+    await t.done();
+    clock.restore();
+  }
+});
+
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

@@ -1887,10 +1887,10 @@ at every width.
   move among what is on screen.
 - **Focus** goes to the first tool after Back, and Left reaches Back. Back and
   Escape return to the categories, with focus on the category that was open. A
-  tooltip that is showing takes the first Escape, as everywhere. At the
-  categories, Escape is the application's, as before. A held Enter or Space
-  presses once, so that opening a category does not go on to press its first
-  tool.
+  tooltip showing anywhere in the row, under the pointer or on the focused
+  control, takes the first Escape, and the next one returns. At the categories,
+  Escape is the application's, as before. A held Enter or Space presses once, so
+  that opening a category does not go on to press its first tool.
 - **A window that crosses 460px,** as a phone turned on its side may, keeps
   focus in the row if it was there. Narrowing, a tool that goes hands focus to
   its category's button. Widening, a category button or Back hands it to that

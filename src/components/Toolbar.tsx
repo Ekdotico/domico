@@ -87,11 +87,11 @@ import { useBeforePaint } from './viewport.js';
  * entry and the next, and a named group round each category's tools. Under
  * 460px it is one button per category, and each `tool` entry as itself. A
  * press on a category puts Back and that category's tools in the row. Back and
- * Escape return, with focus on the category that was open. Focus follows the
- * row only where it was already in the row, or where no pointer made the
- * click: over a selection a touch must leave focus in the text, so a floating
- * toolbar cancels `mousedown` on its own buttons, as the application does on
- * its tools. A category whose tools hold a pressed `ToggleButton` (or that is
+ * Escape return, with focus on the category that was open; a tooltip showing in
+ * the row takes the first Escape. Focus follows the row only where it was
+ * already in the row, or where no pointer made the click: over a selection a
+ * touch must leave focus in the text, so a floating toolbar cancels `mousedown`
+ * on its own buttons, as the application does on its tools.A category whose tools hold a pressed `ToggleButton` (or that is
  * given `on`) carries the pressed toggle's wash and bar, and says so to a
  * screen reader. Going back presses any button in the category that says
  * `aria-expanded="true"`, and opening a category presses any single action that
@@ -110,6 +110,9 @@ const CONTROL = 'button, select, a[href]';
 
 // What the row opens, and whose controls are its own: a menu, and a panel the application marks.
 const OPENED = '[role="menu"], [data-toolbar-panel]';
+
+/** Whether the stylesheets give an element a box. */
+const drawn = (el: Element) => el.getClientRects().length > 0;
 
 /**
  * The controls of a toolbar, in document order. Not the items of a menu that is open inside it, and not what is
@@ -318,7 +321,6 @@ export function Toolbar({
   // turned on its side does. No width is named here: the stylesheet decides, and this reads what it drew.
   useEffect(() => {
     if (!inCategories) return;
-    const drawn = (el: Element) => el.getClientRects().length > 0;
     const turned = () => {
       const root = ref.current;
       // A toolbar that is not drawn at all says nothing about the width.
@@ -397,8 +399,9 @@ export function Toolbar({
       // Not in a wide window, where there is no Back and every tool is in the row.
       if (!root.querySelector('.ekd-toolbar-group[data-open] [data-ekd-back]')?.getClientRects().length) return;
       event.preventDefault();
-      // A tooltip that is showing takes this press (WCAG 1.4.13), and the next one returns.
-      if (target.closest('.ekd-tooltip[data-open]')) return;
+      // A tooltip showing anywhere in the row takes this press (WCAG 1.4.13), and the next one returns. Not stopped,
+      // since the tooltip hears it on the document. One left open on a button that is off screen is not showing.
+      if ([...root.querySelectorAll('.ekd-tooltip[data-open]')].some(drawn)) return;
       event.stopPropagation();
       back();
       return;

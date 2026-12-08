@@ -1,5 +1,625 @@
 # @ekdotico/domico
 
+## 0.52.0
+
+### Minor Changes
+
+- 900119b: feat(controls): the button's small size, danger variants and pending width; the menu's rows, choices and placement; an appearance panel an application can open; the dialog's footer, origin and drawer
+
+  Slice D7 of the document interface's adoption: the second set of shared
+  controls, in Domico's colours. Nothing breaks, and nothing here is a new token.
+
+  **New.**
+
+  - `Button` and `ButtonLink` take `size="small"` (32px, 13px text, 12px inline
+    padding, a 14px icon; 44px on a coarse pointer or under 760px wide) and the
+    variant `destructive-filled` (`--danger` with `--danger-ink`, `--danger-hover`
+    under the pointer). `ButtonSize` is exported.
+  - `Button` with a `pendingLabel` keeps its width while the operation is in
+    flight: both labels stand in one cell, the one not shown is `visibility:
+hidden` and so out of the accessibility tree, and the pending label is italic.
+    The button still keeps focus (`aria-disabled`) and refuses a second press.
+  - `MenuButton` takes `align` (`start`, the default, or `end`), `size`, and per
+    item an `icon`, and `choice` (`radio` or `checkbox`) with `checked`, drawn
+    with the frame and wash of a chosen row and a check. The list opens under the
+    button where it fits and above it where it does not, is held inside the window
+    and clear of every `data-page-bar` element, and the chosen item takes focus.
+    `iconOnly` with an `icon` and a string `label` makes the trigger an icon
+    alone: named by the label, shown in a tooltip that goes when the list opens,
+    and no chevron; with words the trigger keeps its chevron and takes an `icon`
+    before them. A choice closes the menu, as the prototype's does.
+  - `AppearanceMenu` takes `open`, `onOpenChange`, `anchorRef` and `id`: the
+    application opens the panel from a control of its own (an item in its account
+    menu), and the component draws only the panel, placed under the anchor.
+    Without `open` it is the button and panel it has always been.
+  - `Dialog` takes `footer` (the actions under a hairline, at the end edge),
+    `origin` (the point it fades in from) and `kind="drawer"` (docked at the
+    inline end, full height, 320px at most, slides in).
+  - `OptionList` takes `holdHeight`, off by default.
+  - `useShortcutAria` in `@ekdotico/domico/a11y` writes `aria-keyshortcuts` for
+    the platform the page is on once it is in the browser, and for both on the
+    server.
+  - Two private custom properties, `--ekd-origin-x` and `--ekd-origin-sign`, which
+    the dialog writes for its entry. An application never sets them.
+
+  **What a person using an existing site will see.**
+
+  - A quiet button has 12px of inline padding, where it had 16px, so it is 8px
+    narrower, and an icon before a label sits 2px nearer the edge in every
+    variant. A quiet button with `edge` keeps its text on the edge of the column.
+  - Pressed, every button draws an inset shadow (`--shadow-inset`), and a
+    `destructive` button takes the filled danger look while pressed. The outline's
+    wash on hover is as it was.
+  - The trigger of an open menu or panel (a button with `aria-expanded="true"`)
+    has the accent wash.
+  - `MenuButton`'s list: rows are 40px (44px on touch), 15px, with a hairline
+    between them, where they were 32px and 13px with none; the list has a 10px
+    radius and a minimum width of 216px; an icon-only trigger needs `aria-label`,
+    as before. The menu's rows are square and the chosen one is framed.
+  - **Every dialog changes.** A `Dialog` is 440px wide, where it was 480px, with
+    no padding of its own: its heading row and body are 24px in from the edge,
+    as they were, the padding having moved from the dialog to its parts. The
+    title is in the sans at 17px, where it was in the serif at 24px, and under it
+    stands a double rule in `--double`. The body is a grid with a 16px gap, at
+    15px, so what is in it is spaced by the grid (a wrapper that put a margin
+    between a paragraph and a form now adds to the gap). The close button
+    overhangs its row, so the title stands where it does without one. The
+    colours, the radius and the shadow are as they were. A form in a dialog has a
+    392px column, where it had 432px.
+    The dialog's double rule is drawn in every stylesheet that loads the dialog:
+    `styles/dialog.css` carries it, with its forced-colours block, where a site that
+    loads the split sheets (Praktico loads `dialog.css` alone) would otherwise have
+    drawn the browser's own grey `<hr>`.
+  - Dialogs, menus and drawers **enter and leave**. A dialog fades in over 220ms
+    from 6px below (or from a few pixels toward the point it was opened from) and
+    leaves in 140ms, falling 3px, the drawer sliding out as it slid in and not
+    fading; the menu's list rises 6px as it fades in over 220ms and leaves in 140ms.
+    Every exit runs on `--ease-crisp`. The exits are
+    held by the engine and nothing waits on a timer or an event: the dialog is
+    closed at once, focus is on the opener, and the closed dialog is `inert` and
+    takes no press. Firefox and WebKit close a dialog at once until they ship
+    `overlay`; a dialog mounted only while open has no exit; reduced motion plays
+    and holds nothing. The drawer is a block, as the prototype's is: a long body
+    scrolls it, footer included, and the footer follows the body in the dialog
+    and the drawer alike.
+  - A `Button` with a `pendingLabel` has both labels in its markup, one cell on
+    top of the other, and the one not shown is `visibility: hidden` and
+    `aria-hidden`. The accessible name of a labelled button with no `aria-label` is
+    the label shown, so `getByRole('button', { name })` and a screen reader read one
+    label (an icon-only button is named by `label`, and an `aria-label` wins over
+    both). Its `textContent`, and so `toHaveText`, reads **both**:
+    "Sign inSigning in…"; `getByText` finds each label's span alone, the hidden one
+    included. An application's test that reads the button's text must read its
+    accessible name, or check the visible label. **Such a button
+    is as wide at rest as its longer label**: "Removing collaborator…" widens the
+    button that says "Remove", in every button that has a `pendingLabel` (the α app
+    writes 38, Praktico 5 and alpha 1). A button with no `pendingLabel` is as it was.
+  - A tooltip whose text is only its trigger's accessible name (an icon-only
+    button's label, a toggle's) is no longer tied to it by `aria-describedby`:
+    the name was read twice. A tooltip with more than the name stays tied.
+  - The icon-only small `MenuButton` trigger draws a 16px icon, as the prototype's
+    does. Any other small icon-only button's is 14px.
+  - A menu opened in a right-to-left page stands where it is placed (`right` is
+    taken from the stylesheet before `left` is written).
+  - The application's own toggle that opened the appearance panel closes it: its
+    anchor, and the control the panel opened from where that is a button, count as
+    inside the panel for a press and for focus. Focus landing anywhere else closes
+    the panel, and one press outside asks to close it once.
+  - A tooltip does not open while its trigger says `aria-expanded="true"`, so it
+    no longer comes up over the menu or panel its trigger has open.
+  - In a narrow window at a larger `--scale`, the menu's list and the appearance
+    panel are no wider than the window: their least widths are bounded by it.
+  - Every site that has an icon on a button sees it at 16px as before, and the
+    small button's at 14px.
+  - Tooltips: a trigger half out of its container keeps its tip; a container and
+    the window that scroll in one frame are both read; a trigger in the top layer
+    is not taken as clipped by a scroller outside it.
+
+  `keepInViewport`, an internal helper, is gone: the menu is placed by
+  `placeMenu`, which also chooses the side.
+
+- 3a05e20: feat(editor): the blocks and tables of a document take the prototype's look
+
+  The editor's rules, in `styles/editor.css`, now set a document's tables,
+  captions, images, callouts and footnotes as the prototype of the document
+  interface does, in Domico's colours. The new values apply to every site that
+  draws a document with `.ekd-editor`.
+
+  **What changes for a reader of an existing document.**
+
+  - **A table is set in the text, not in the interface.** Its cells are the
+    text's serif at 0.92 of its size (they were the sans at 13px), in lining and
+    tabular figures, padded 0.45em 0.7em 0.5em (they were 8px 12px) and at least
+    3em wide (they were 96px). The cells have a rule under each row and none
+    between columns (they were edged on every side), the head and the foot of the
+    table are closed by the double rule (there was none), and the borders are
+    separate, not collapsed. A head cell is the small label: the sans at 11px,
+    semibold and tracked, in `--fg-3`, in the case the writer typed (it was
+    semibold at the table's size). Its ground is `--bg-surface-2`, as it was. The
+    label follows the reader's text size, as the cells do.
+  - **A cell keeps a word whole.** A column narrower than the table makes the
+    table scroll in its wrapper, and does not break words in the middle (cells
+    were `overflow-wrap: anywhere`; they are `break-word`). The wrapper draws a
+    thin scroll bar (`scrollbar-width: thin`).
+  - **A table's caption is below it in the serif's italic** at 17px and a leading
+    of 1.4 (it was the sans at 13px), 12px from the table (it was 8px). An
+    image's caption is the same face, 8px under the picture.
+  - **A table stands 0.8em from the blocks round it** (it was one paragraph gap,
+    0.7em), and the paragraphs in a cell and in a callout stand 0.7em apart (they
+    were `--sp-1` and `--sp-4`).
+  - **A picture is square and has no border** (it had a 1px `--rule-soft` border
+    and the radius of a card). The frames of the two states that have no picture
+    keep their edge and are square.
+  - **A callout keeps its frame and wash**, with the gap between its paragraphs
+    changed as above. It is not drawn with a line at one edge, as the prototype
+    draws it.
+  - **A footnote marker is a small raised figure**: the sans at 0.7em, semibold,
+    raised by half an em, in the accent, with a wash under the pointer and no
+    underline (it was underlined and medium at the text's size), and its focus
+    ring is as round as its box, `--radius-md` (it was `--radius-xs`). The list of
+    notes has a dagger on a short rule above it (two hairlines in `--rule-strong`,
+    40% of the width) in place of a full rule, 2.4em of space above it (it was
+    `--sp-7`), entries at 17px (they were 15px) and old-style numbers, 1.6em in
+    (it was `--sp-7`). The wash on a note a reader has jumped to is clipped to the
+    text and reaches nothing past the entry (it spread 4px beyond it).
+  - **A heading under a heading is 0.5em below it, with a level or without.** A
+    heading with no `data-level` stood 1.3em or 1.6em under the heading above it.
+
+  **New.**
+
+  - `.ekd-table`, the class of a table block, a `figure` holding the table in its
+    wrapper and its caption after it. Two attributes on it: `data-frame`
+    (`top`, `bottom`, `none`; absent is both) says where the double rule stands,
+    and `data-line-style` (`dashed`, `dotted`, `double`; absent is solid) draws
+    the head and foot as one line of that style and gives the cells' borders the
+    same style. `data-borders` on a cell (`t`, `r`, `b`, `l` in that order, or the
+    empty string) is the sides that carry a border in `--rule-control`; a table
+    whose every cell has none has no rule at all. `data-height` on a row is the
+    editor's to write; nothing here reads it. An unknown value of `data-frame` or
+    `data-line-style` is ignored, as if the attribute were absent.
+  - A head cell is set in `.ekd-label` without a class, on its paragraph. A column
+    with a width given puts its table in a fixed layout.
+  - The `--ekd-table-*` properties, which each table block writes for its own
+    lines so that a table in a cell does not take the lines of the table round it.
+    They are the package's own: an application does not set them.
+  - The contrast of `--accent` on `--accent-soft` (the footnote marker under the
+    pointer) and of `--fg-1` on `--warn-soft` (a warning callout) is held at
+    4.5:1 by `check:contrast`, and that of `--rule-control` on `--accent-soft`
+    (a writer's cell border on a selected cell) at 3:1.
+
+  **Under forced colours** a gradient is not drawn and a transparent border is
+  forced to the text colour, so the head and foot of a table are borders (a
+  double border, or the line of the style, and none on a side the frame leaves
+  bare) and every cell is edged on all four sides, whether or not it has a border
+  of its own. A table whose every cell has no border has no rule at its head and
+  foot there either.
+
+  **For an application that takes this release.** The editor must write
+  `figure.ekd-table` round the table and its caption, with the attributes above
+  where they are not the default (the default is stored as no attribute), and
+  the table's caption after the table in the document order. A head cell is a
+  `th` holding a `p`. The footnote marker needs `:has()` for the `sup` that holds
+  it. The application's own rules for a table, a caption, a picture's border and
+  the cells' paragraph gaps are covered by these and are deleted.
+
+- 8d9b58f: feat: thirty-five icons for the editor's table toolbar, text layout, find bar and top bar
+
+  `@ekdotico/domico/icons` gains thirty-five icons, so an application takes them from Domico and not from a second icon set. The set was 48 icons and is 83. Thirty-one are Tabler outline icons, copied verbatim and recorded in `scripts/icon-sources.json`. Four are drawn after Lucide, with its geometry unchanged and the set's stroke, where Tabler has no glyph: `WholeWordIcon`, `ReplaceAllIcon`, `TableCellsMergeIcon` and `TableCellsSplitIcon`. `THIRD-PARTY-NOTICES.md` carries Lucide's ISC licence for them.
+
+  - **Table:** `RowInsertTopIcon`, `RowInsertBottomIcon`, `ColumnInsertLeftIcon`, `ColumnInsertRightIcon`, `RowRemoveIcon`, `ColumnRemoveIcon`, `TableCellsMergeIcon`, `TableCellsSplitIcon`, `PanelTopIcon`, `BorderAllIcon`, `BorderOuterIcon`, `BorderNoneIcon` and `RotateCcwIcon`.
+  - **Text layout and blocks:** `AlignLeftIcon`, `AlignCenterIcon`, `AlignRightIcon`, `AlignJustifyIcon`, `IndentDecreaseIcon`, `IndentIncreaseIcon`, `TextWrapIcon`, `BanIcon`, `PageBreakIcon`, `ListTreeIcon`, `CheckIcon`, `PanelRightCloseIcon` and `PanelRightOpenIcon`.
+  - **Find and replace:** `CaseSensitiveIcon`, `RegexIcon`, `ReplaceIcon`, `ReplaceAllIcon`, `WholeWordIcon`, `ChevronUpIcon` and `SlidersHorizontalIcon`.
+  - **Top bar:** `FilesIcon` and `LogOutIcon`.
+
+  Nothing existing changes. The geometry sits on the same 24-unit grid, at the same 1.5 stroke with round caps and joins, through the same `Icon` wrapper as the rest. `check:icons` holds each Tabler icon to its original, and now holds every icon, drawn or vendored, to shapes inside `<Icon {...props}>` with geometry attributes and nothing else.
+
+- 31a2807: feat(editor): the sheet and the prose of a document take the prototype's look
+
+  The editor's rules, in `styles/editor.css`, now set a document as the prototype
+  of the document interface does, in Domico's colours. The new values apply to
+  every site that draws a document with `.ekd-editor`.
+
+  **What changes for a consumer.**
+
+  - The text is `--fs-writing` (19px to 21px) and not `--fs-md`, at a leading of
+    1.55 and not `--lh-prose`, and the headings are `--fs-writing-h1` to `-h3`
+    and not `--fs-2xl` to `--fs-lg`. Level 3 is italic. Space between blocks is in
+    `em`, 0.7em, and a heading has 1.6em or 1.3em above and 0.5em below.
+  - **Greek in a document is no longer set in the sans.** The surface used to set
+    `lang="el"` in `--font-sans`. It does not now: Greek is drawn in the serif's
+    stack, which names Gentium Book Plus after Crimson Pro. An application that
+    draws a document and has not loaded Gentium Book Plus (README, "Consuming the
+    package") has Greek drawn in Crimson Pro's fallback face (Times New Roman
+    where it is installed, otherwise the system's serif), and must load it with
+    this release.
+  - Bold is `--fw-semi` and not `--fw-bold`. A code block is square with no border
+    and the mono at 0.8em of the text around it, and it does not wrap. A quote
+    stands in by 1em.
+  - Text is hyphenated, in old-style figures, and set with `text-wrap: pretty`.
+    Kerning stays off. A paragraph with a very long run with no space in it takes
+    longer to lay out than before (the README gives the figures).
+  - Smaller changes a reader may see: a list is indented 1.6em and not `--sp-6`;
+    the space inside a list item is 0.7em and not `--sp-1`; inline code has
+    em padding and a radius of `--radius-md`; underline and strikethrough are
+    1px; a tab in a code block is 4 wide; a heading stops below a sticky bar, by
+    `--topbar-h` and 32px (`scroll-margin`); the gap between two blocks is 0.7em
+    and no longer `--sp-4`.
+
+  **New.**
+
+  - `.ekd-sheet`: the ground a document is set on, 64 characters wide, with a
+    1px border, no radius and no shadow. `.ekd-document-title`: the title of a
+    document, at `--fs-writing-title`. `.ekd-label`: the small label (the sans at
+    `--fs-2xs`, semibold, tracked). `.ekd-double-rule`: a 2px rule over a hairline
+    4px below it, in `--double`.
+  - Three optional properties, each unset by default: `--ekd-text-scale` and
+    `--ekd-leading-scale`, the reader's setting for the size and the leading of
+    the text, and `--ekd-sheet-margin`, the room at the sheet's end edge for notes.
+  - The five layout attributes of a block, `data-align`, `data-spacing`,
+    `data-after`, `data-indent` and `data-first-line`, on a paragraph or a heading.
+  - A link with `target="_blank"` is followed by a generated notice, "(opens in a
+    new tab)", for a screen reader: in Greek, "(ανοίγει σε νέα καρτέλα)", in a
+    passage marked `lang="el"`, and none on a link that holds its own `.sr-only`
+    notice.
+  - Greek in the title of a document, under `.ekd-document-title`, is set in the
+    serif's companion as in the text: the span `PageHeading` and `EditableTitle`
+    write round a Greek run, and the field of an `EditableTitle` while it is
+    edited, take the title's face and size and not the sans. A `PageHeading`
+    elsewhere is as it was.
+
+- eea6f9d: feat(editor): the states of a table and an image
+
+  The editor's rules gain the states of a table and an image that the prototype
+  draws and that the editor, not the package, knows about. Domico starts reading
+  three new attributes (`data-table-current`, `data-row-resize`,
+  `data-caption-empty`) and one more on the root (`data-row-resizing`). None of
+  the four is written in a document that is only read, so the table's states
+  change nothing there. The image's place does change, below.
+
+  **What changes for a reader of an existing document.**
+
+  - **An image is centred.** The frame stands on the middle of the column and
+    its caption's text is centred under it (the frame started at the start edge,
+    the caption's text at the start). The width a document stores is the same
+    share of the column, so a picture at 50% moves from the start edge to the
+    middle and its size does not change. Only the Ekdotico application renders
+    `.ekd-image`; no other site of the suite does.
+  - **`attachImageResize` changes the width by twice the pointer's travel**, so
+    that the end edge of a centred frame stays under the pointer (it was the
+    travel itself). The keys are the same. An application that moves the handle
+    with the helper has nothing to change in its code, and its own tests that
+    drag the handle do: the Ekdotico application's `tests/e2e/images.spec.ts`
+    drags a 100% image to 30% of the column and now lands on the floor of 10;
+    drag to 65% of the column, where the end edge of a centred 30% frame is. One
+    that calls `imageWidthForDrag` itself gets the function as it was, which
+    takes the change of the width: it must pass twice the travel. One that
+    centres or places the frame by a rule of its own will see the edge run from
+    the pointer at twice its speed.
+  - **Crop marks stand round an image** that is selected, has focus in it or is
+    uploading: eight lines, 1px, 12px long, in `--fg-3`, 12px out for focus, 6px
+    for a selection and 2px for an upload; a selection wins over the others.
+    They fade in and out and nothing moves: the prototype's closing of the marks
+    on an upload goes (`v4-motion`, option a: a fade, and no movement). The
+    accent outline of a selection and the ring of the handle stay and both show.
+    They are not printed, and in Chromium's forced colours, where no gradient is
+    drawn, the outline and the ring remain.
+    **What the editor can now write.**
+
+  - `data-table-current` on a table's figure, or on the element that holds it (a
+    decoration on a React node view lands there), while the cursor or a
+    selection is in the table or its caption: the table has a faint grid (the
+    control rule at 35%, 1px, on logical sides, drawn from the cells'
+    pseudo-elements, none on a selected cell, dotted in the system's ink in
+    forced colours, not printed).
+  - `data-row-resize` on a `tr`, while the pointer is over the border under it
+    or it is dragged: a 2px accent line along the foot of its cells, and the
+    resize cursor over them (`Highlight` in forced colours, not printed), with
+    `data-row-resizing` on the root for the drag. A drag edge alone does not meet
+    WCAG 2.5.7: the editor owes a field for a row's height that the keyboard
+    reaches.
+  - `data-caption-empty` on a table's caption while it has no text: it is not
+    drawn until its table has the cursor, or focus is in something of the
+    figure's own, and then it is not printed. A caption that has text is never
+    hidden.
+
+  **Two guards for the applications that take the package.**
+
+  - `check:discipline` refuses an application's stylesheet that sets an
+    `--ekd-table-*` property, or declares on a selector that names a class the
+    installed package draws (outside a `:not()`). It reads class names in
+    stylesheets only: a class of the application's own on the package's element
+    (the Ekdotico application's `.table { margin }` on `figure.ekd-table`, in
+    `editor.module.css`) is the same override and no guard sees it.
+  - `check:styles` refuses a capitals value (`small-caps`, `all-small-caps`,
+    `petite-caps`, `all-petite-caps`, `unicase`, `titling-caps`) in
+    `font-variant-caps`, in the `font-variant` shorthand and in the `font`
+    shorthand, in any letter case, as it refuses `text-transform`. The package's
+    own `.smallcaps` role is named as the one exception.
+
+  Four sites fail one of them at their next bump, and each is a red CI there:
+  alpha `app/globals.css:611` (`.waitlist .ekd-fault`), docs `app/globals.css:187`
+  and `claude-design/colors_and_type.css:459`, deree
+  `app/user-research/research.css:143`, and praktico
+  `src/styles/typography.module.css:92` (its own copy of `.smallcaps`). The
+  Ekdotico application runs neither guard.
+
+- 85a92dd: feat(controls): a segmented look for `RadioGroup`, a `Listbox`, and the edges the reviews of the last two slices left
+
+  Slice D9 of the document interface's adoption. Every new prop is optional, and
+  there is no new token.
+
+  **New.**
+
+  - `RadioGroup` takes `look="segmented"`, with `size` (`medium`, `small`),
+    `fill` and `legendHidden`; an option takes `icon` and `iconOnly`. It is the
+    same native radios drawn as one bar, always one row: short of room it gives up
+    padding, then glyphs, then breaks a word. Its layout uses CSS subgrid.
+  - `Listbox`: a button showing the chosen value and a list of the package's own,
+    with the Authoring Practices' keys, as a `field`, `compact` or `quiet` box,
+    and with the value drawn as a glyph. New entry `styles/listbox.css` (a field
+    listbox also takes `styles/form.css`).
+  - `TextField` takes `mono`.
+  - On `Logo variant="ink"`, a `size` that is passed is the wordmark's font size.
+  - `placeMenu` takes `gap`.
+
+  **What a consumer will notice without passing anything.**
+
+  - `Avatar size="xs"` has no border: the picture fills all 20px, two wide letters
+    grow the disc later, and forced colours draw its edge as an outline.
+  - A numbered `TextArea` sizes itself where the browser has `field-sizing`, so a
+    classic scrollbar adds height under the last line instead of covering it. The
+    component now writes `--ekd-area-rows` on it, as on a ruled one.
+  - In a `popover`, as in a dialog, the line numbers take the hint's ink.
+  - The appearance panel stands at the end of the line: in a right-to-left page it
+    was drawn partly off the window and made the page scroll sideways.
+  - The appearance panel no longer takes a later focus for part of a press that
+    ended with no click, and a toggle that lists the panel among several
+    `aria-controls` ids no longer closes it.
+  - The tooltip's long press reads more of what is drawn: a word hidden by
+    `opacity: 0`, a closed or clipped-away box or a font size of 0 no longer
+    counts, and a Han, kana or Hangul character, or a letter with a spacing vowel
+    sign, now does.
+  - The rule that stops the browser's own long press selecting a wordless button
+    now applies wherever any pointer is coarse, a touch laptop included.
+  - The `PasswordField` and `OneTimeCodeField` prop types omit `mono`.
+  - Code is drawn as typed: `=>` and `!=` are two characters each wherever the
+    package sets the code font, and in any `code`, `kbd`, `samp` or `pre`.
+
+- 5d2fa4f: feat(controls): a 20px avatar, an ink logo, a ruled and numbered text area, a waiting save and a mark of the application's own, and a long press that shows an icon button's tooltip
+
+  Slice D8 of the document interface's adoption. Every new prop is optional, and
+  there is no new token.
+
+  **New.**
+
+  - `Avatar` takes `size="xs"`: 20px, 11px letters, no ring. `AvatarStack` does
+    not.
+  - `Logo` takes `variant="ink"` (the epsilon in the text colour, without the
+    tile, at 20px) and `compact` (the mark alone under 520px).
+  - `TextArea` takes `ruled`, `numbered` and `mono`. Line numbers are hidden from
+    a screen reader and are never selected or copied. `mono` turns contextual
+    alternates off, so what is typed is what is drawn.
+  - `SyncStatus` takes `mark`, and the state `waiting`. Give `waiting` words of
+    its own: a screen reader is told only when the label changes.
+    `CircleDashedIcon` is new.
+  - A long press on a button with a tooltip and no words on it shows the tooltip,
+    and lifting the finger does not then press the button. The next press on it,
+    while the name is up, presses it however long it is held.
+
+  **What a consumer will notice without passing anything.**
+
+  - `SyncState` has a fourth member. A `Record<SyncState, …>` or an exhaustive
+    switch of an application's own no longer type-checks until it names
+    `waiting`.
+  - `AvatarSize` has a fourth member, `xs`, and `AvatarStack`'s `size` is now the
+    narrower `Exclude<AvatarSize, 'xs'>`. A value typed `AvatarSize` no longer
+    type-checks where the stack takes it, and a `Record<AvatarSize, …>` must name
+    `xs`.
+  - A `SyncStatus` with `onClick` is at least 44px both ways on a coarse pointer
+    or under 760px wide.
+  - A finger held 500ms on an icon button inside a `Tooltip` (every icon-only
+    `Button` and `ButtonLink` has one) no longer presses it when lifted, and
+    nothing on it can be selected on a coarse pointer. An icon-only link gives up
+    the phone's own link menu on touch. A button with words on it is as before.
+  - An open `MenuButton` list is placed again on a scroll, as well as on a
+    resize.
+  - A controlled `AppearanceMenu` asks to close when another control inside
+    `anchorRef` turns `aria-expanded` to true.
+  - A controlled `AppearanceMenu` with no `anchorRef` is no taller than the
+    window, and scrolls.
+
+  **Fixed.**
+
+  - Escape on the appearance panel falls back to `anchorRef` where the control it
+    was opened from no longer takes focus, and an application that ignores a
+    request to close is asked again.
+  - A tooltip whose trigger has `aria-labelledby` stays tied to it by
+    `aria-describedby`.
+  - `check:discipline` reads a quoted `:has(` or `)` as text, ends a hex escape
+    on CSS white space only, and honours the `i` flag of a class attribute
+    selector. A consumer whose stylesheet relied on one of those misreadings may
+    now be refused.
+
+- ee75256: feat(controls): tooltips that flip, key hints, a panel in a toolbar, option rows with an icon
+
+  The second slice of the shared controls of the document interface's prototype.
+  It adds a component and props, and it changes how the tooltip, the toolbar and
+  the option list look and behave on every site that uses one.
+
+  **What a person using an existing site will see.**
+
+  - **Tooltips** (`Tooltip`): a mouse opens one after 350ms of resting on the
+    trigger, where it came up at once, and it closes 120ms after the pointer has
+    left. Keyboard focus still opens it at once. A touch no longer opens one by
+    hover; a tooltip on text is still pressed open and pressed shut. A press on
+    the control, a blur and Escape close it at once, and so does the trigger
+    opening a panel or a menu (its `aria-expanded` becoming true); a plain toggle
+    keeps its tooltip when pressed. A scroll closes a tooltip the pointer alone
+    holds, and does not close one that keyboard focus holds (with the pointer on
+    it or not): that is placed again beside its trigger, and closes only once the
+    trigger has left the window or the container that scrolled. It is
+    centred under its trigger, where it began at the trigger's start edge, and 6px
+    from it. It opens on the other side where it does not fit, and where it fits on
+    neither takes the side with more room and stays inside the window. It is drawn
+    in the top layer, so a scrolling dialog or a card no longer clips it. The box
+    is the prototype's: a 10px radius, 6px, 10px and 7px of padding, a line of
+    1.28, no border, 22rem at its widest, and a 220ms fade in, where it was a 6px
+    radius, 8px above and below and 12px each side, a line of 1.5, a 1px border
+    in its own colour, 20rem at its widest and a 140ms fade. A browser with no top
+    layer draws it as it does with one, fixed in the page.
+  - **Toolbars** (`Toolbar`, `ToggleButton`): the toggles stand 1px apart, where
+    they were 4px, and are 44px on a coarse pointer or in a window under 760px
+    wide, where they were 32px. Under 460px a toolbar over a selection wraps in
+    rows of five at the most, with a short last row centred under them (a plain
+    toolbar wraps where it must). A toolbar over a selection has
+    3px of padding and a 10px radius, where it had 4px and 6px, and it rises 4px as
+    it fades in over 220ms (not for a reader who asks for reduced motion). The
+    hairline between two groups is 4px from each toggle.
+  - **Option lists** (`OptionList`): the box has a 10px radius, where it had 6px,
+    and it comes in as the prototype's does, dropping 4px from above when it opens
+    below the cursor and rising 4px from below when it opens above, over 220ms
+    (not for a reader who asks for reduced motion). The detail still stands at the
+    end of the row.
+  - The tooltip's wrapper is a flex box, as the prototype's anchor is, so a toggle
+    or an icon-only button in a tooltip is as high as it is and has no line under
+    it.
+
+  **What is new.** Each is a new word in the package.
+
+  - `Kbd` (`@ekdotico/domico/components`, with `@ekdotico/domico/styles/kbd.css`),
+    a key hint: `<Kbd shortcut="s" shift />`, `<Kbd>Esc</Kbd>`. The platform is read
+    in the browser, so a server draws no key; it is hidden from a screen reader
+    and from a touch screen with no hover. It is 20px high at least, so enlarged
+    text does not spill out of it, and inside a tooltip its line is 45% of the
+    tooltip's ink.
+  - `shortcutLabel` and `isShortcut` take `{ shift, alt }`: ⌘⇧S and Ctrl+Shift+S.
+    `shortcutAria` writes `aria-keyshortcuts` for both platforms and reads none.
+    `isShortcut` refuses AltGr, which types a character (ą, µ, €) and is never a
+    chord, and a Ctrl+Alt chord matches by the key's letter and not by the
+    physical key.
+  - `Tooltip` and `OptionList` read every element that carries `data-page-bar`,
+    a bar the page keeps over its content (a top bar, a sticky row, a status
+    line), which the application writes once on each bar, and stay clear of it.
+    The tooltip writes the side it took as `data-placement`.
+  - `Toolbar` leaves the controls inside `data-toolbar-panel` to themselves. The
+    README documents the disclosure panel a toolbar can open.
+  - `OptionList` takes `prefer` (`'above'` or `'below'`) and `query` (the letters
+    typed, which it sets semibold in the row's own ink), and stays between the
+    bars the page marks, 4px from each. An `OptionListItem` takes `icon`, an 18px
+    icon or a character in the serif, in a leading cell.
+    `placeOptionList` takes `prefer` and `gutterBlock`, and `optionListBand` finds
+    the room between two bars.
+
+  **What is not carried**, by the owner's answers: the stripe on the chosen row,
+  the scroll cue at the ends of the list, and the rows gliding together as the
+  list is filtered. The tooltip's ink ground, Domico's frame and wash on the
+  chosen row, and Domico's shadow stay.
+
+  **Guards.** The D5 case reads every rule that names any class of a control's
+  family, so a later rule, a heavier selector or a redefined token is caught;
+  `check:styles` reads a space before the colon of `font-variant-caps`,
+  `font-variant`, `font` and `text-transform`; `check:discipline` reads
+  `:not(:not(.ekd-button))` as naming the class.
+
+- 291b8e4: feat(tokens): the writing sizes, the double rule, the filled danger control, and a Greek companion for the serif
+
+  Nothing in the package's stylesheets uses these yet: they are the values the
+  editor takes in the releases after this one.
+
+  **What breaks.** `fontConfig` from `@ekdotico/domico/fonts` gains a `greekSerif`
+  entry, and it is the first entry with a boolean option (`preload: false`). A
+  consumer that asserts every `fontConfig` entry at its `next/font` call, as
+  praktico's `src/app/layout.test.ts` does, fails at the pin bump: it must add the
+  `Gentium_Book_Plus({ … })` call to its layout, or skip that entry, and it must
+  render a boolean as written, `preload: false`, and not as a quoted string.
+  Rendering is unchanged for an application that has not loaded the companion.
+
+  - **Writing sizes.** `--fs-writing` is the text of a document a person writes or
+    reads, 19px growing to 21px with the window. `--fs-writing-title` is the
+    document's title (36px to 52px), and `--fs-writing-h1`, `--fs-writing-h2` and
+    `--fs-writing-h3` are the headings in it (28px to 38px, 24px to 30px, and 1.1
+    times the text). All are in `rem` with the interface scale applied, so a
+    reader's browser text size still applies. The headings are the prototype's
+    values and not steps of the scale, on the owner's answer of 3 December 2026.
+    The 17px of every other long-form text, `--fs-md`, is unchanged. This amends,
+    for the writing surface only, the owner's decision of 13 November 2026. The
+    prototype's growth of its whole interface above a 1440px window is not carried.
+  - **`--double`**, the ink of a double rule (a 2px rule over a hairline 4px
+    below it), written out in all eight palettes as the text colour at 72% over
+    `--bg-surface` made opaque, and measured at 3:1 on four grounds.
+  - **`--danger-hover` and `--danger-ink`**, the fill of a filled danger control
+    on hover, and of an outlined one while pressed, and the ink on it, declared in
+    all eight palettes and measured at 4.5:1 for the ink.
+  - **Gentium Book Plus for Greek.** `--font-serif` now names Crimson Pro and then
+    it, by family name, ahead of the variable, and
+    `@ekdotico/domico/fonts` gains `greekSerif` in `fontVariables`, `fontFamilies`,
+    `fontConfig` and `fontFaceUrls`, and the family in `fontLicences`. An
+    application loads it as the README shows. It stands after Crimson Pro and not
+    before it, because `next/font` declares every subset of a family, Latin
+    included, and the variable of Crimson Pro carries a face that would take the
+    Greek first; so the stack names the families and not their variables. An
+    application that has not loaded it has the serif it had. Rule 4 is amended
+    for a writer's text; the sans route for headings and interface stands. The
+    package does not limit the companion to a writer's text: an application does,
+    by where it loads it.
+  - `scaleToken` now gives the factor to a `clamp()` limit that is a length, as
+    well as to its middle term, and the token build fails on a `clamp()` it does
+    not recognise instead of passing it through without the factor.
+
+### Patch Changes
+
+- 5c63497: fix(controls): buttons, toggles, tooltips and option lists take the prototype's values
+
+  The button, the pressed toggle, the tooltip and the option list now have the
+  values of the document interface's prototype, in Domico's colours. Every site
+  that uses one takes them. Nothing is added: no prop, class or token.
+
+  **What a person using an existing site will see.**
+
+  - **Buttons** (`Button`, `ButtonLink`, and the trigger of `MenuButton`, in every
+    variant): the text is 15px at weight 500, where it was 13px at 600, and is no
+    longer tracked. A button is 40px high, where it was 37.5px, and 44px high on a
+    coarse pointer (a phone or a tablet) or in a window under 760px wide. The space
+    between an icon and its word is 6px, where it was 8px. Labelled buttons are
+    therefore wider for the same words, because the type is larger. The icon-only
+    button is a 40px square (44px in the same cases), where it was 20px with a 24px
+    target, so a row of them is wider and taller, and it keeps its square in a
+    squeezed row. A button beside a text field is now within half a pixel of the
+    field's height, where it was three pixels short. The quiet button's `edge`
+    margin is unchanged, because it follows the inline padding, which is unchanged.
+  - **Pressed toggles** (`ToggleButton`): a pressed toggle shows a 2px bar under
+    its glyph in the accent colour, with the accent wash behind it, and no longer
+    a 1px accent border. In forced colours the bar is the button's text colour and
+    the boundary is the heavier of the two. A toggle that is pressed and
+    unavailable shows neither, in colour or in forced colours. The toggle's size is
+    unchanged.
+  - **Tooltips** (`Tooltip`): the tooltip is now ink: the text colour as its ground
+    and the page's own colour for its text, in every palette, light and dark. It
+    was the raised surface with a hairline. The shadow, the size, the place and
+    the timing are unchanged.
+  - **Option lists** (`OptionList`): the text of the list is 15px, where it was
+    13px. A row is 40px high at its least, where it was 32px, and 44px on a coarse
+    pointer or in a window under 760px wide. A straight hairline stands between one
+    row and the next, with none above the first and none under the chosen row. The
+    chosen row keeps its wash and its full accent frame, and has no stripe at an
+    edge. The list caps its height at `maxVisible` rows of 40px (eight unless
+    given), so where a row is 44px it shows about 7.3 of eight and the last row is
+    cut.
+
+  **What changes for a site that sets these controls beside its own.** A row that
+  was laid out to the old heights (a toolbar of buttons, a header's actions, a
+  dialog's action row) is taller where it holds a button, an icon-only button or
+  an option; nothing in the package fixes a height to the old figures. A site that
+  wrote its own rule over `.ekd-button`, `.ekd-toggle`, `.ekd-tooltip-content` or
+  `.ekd-option` to reach these values should drop it.
+
+  **Guards.** `check:components` holds the sizes, the gap, the weight, the
+  tracking, the touch sizes, the bar, the hairlines and the absence of a stripe by
+  the browser's own order of rules (the last rule, every rule that sets the
+  property, the place of each media block), by the cascade in jsdom and by the
+  rule's text; `check:contrast` names the tooltip's pair and the bar's pairs, in
+  all eight palettes.
+
 ## 0.51.2
 
 ### Patch Changes

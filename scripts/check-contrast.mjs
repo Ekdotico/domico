@@ -17,7 +17,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { oklchToHex, contrast } from '../tokens/lib/color.mjs';
+import { oklchToHex, hexToOklch, parseOklch, contrast } from '../tokens/lib/color.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const THEMES = ['parchment', 'library', 'sepia', 'mono'];
@@ -301,6 +301,61 @@ const AVATAR_PAIRS = Array.from({ length: AVATAR_SLOTS }, (_, i) => i + 1).flatM
 ]);
 PAIRS.push(...AVATAR_PAIRS);
 
+/**
+ * A writer's own colours: six for the text (--fg-mark-*) and five washes under
+ * it (--hl-mark, which is the yellow one, and --hl-mark-*). A writer may put
+ * any tone on any wash, in a cell, a selected cell or a callout, so each tone is
+ * text on every one of those grounds, and body ink and a quotation's ink are
+ * text on every wash. Listed by loops, so a new tone or wash is measured against
+ * everything or not listed at all.
+ *
+ * The grounds: the sheet and the canvas; a head cell and a note callout
+ * (--bg-surface-2, which inline code also takes); the washes of the tip and the
+ * warning, and of the callouts a page that is read may draw (info, danger,
+ * quote); and the selected cell. The reader's own selection is not a ground
+ * here: it sets its text in --fg-1, or in --accent-ink over a highlight. Not
+ * measured, and not claimed: a collaborator's selection wash, which the
+ * catalogue measures under --fg-1 and --fg-2 alone.
+ */
+const TONES = ['red', 'orange', 'green', 'blue', 'purple', 'grey'].map((n) => `fg-mark-${n}`);
+const NEW_WASHES = ['green', 'blue', 'pink', 'orange'].map((n) => `hl-mark-${n}`);
+const WASHES = ['hl-mark', ...NEW_WASHES];
+const DOCUMENT_GROUNDS = [
+  'bg-surface', 'bg-canvas', 'bg-surface-2', 'accent-soft',
+  'info-soft', 'ok-soft', 'warn-soft', 'danger-soft', 'burgundy-soft',
+];
+PAIRS.push(
+  ...TONES.flatMap((tone) => [...DOCUMENT_GROUNDS, ...WASHES].map((ground) => [tone, ground, 4.5])),
+  // --fg-1 and --fg-2 on --hl-mark are listed above.
+  ...NEW_WASHES.flatMap((wash) => [['fg-1', wash, 4.5], ['fg-2', wash, 4.5]]),
+);
+
+/**
+ * And told apart, which contrast does not say: a distance in OKLab, for typical
+ * vision. A wash from the sheet it lies on, from the selected cell's wash, from
+ * the reader's own selection and from each other wash; a tone from each other
+ * tone and from the two inks of body text, so that a coloured word reads as
+ * coloured. A floor against collapse and not a promise to every eye: five pale
+ * washes cannot all stay apart under a dichromacy, which is one reason none of
+ * these colours carries a meaning. 0.03 is the floor `check:collaborators` holds
+ * a wash to for being seen at all.
+ */
+const FROM_SHEET = 0.06;
+const FROM_SELECTION = 0.03;
+const WASH_FROM_WASH = 0.045;
+const TONE_FROM_INK = 0.06;
+const APART = [
+  ...WASHES.flatMap((wash, i) => [
+    [wash, 'bg-surface', FROM_SHEET],
+    [wash, 'accent-soft', FROM_SELECTION],
+    [wash, '::selection', FROM_SELECTION],
+    ...WASHES.slice(i + 1).map((other) => [wash, other, WASH_FROM_WASH]),
+  ]),
+  ...TONES.flatMap((tone, i) =>
+    [...TONES.slice(i + 1), 'fg-1', 'fg-2'].map((other) => [tone, other, TONE_FROM_INK]),
+  ),
+];
+
 // `--pairs` prints the list and stops, for the guards that need to know what is
 // measured and would otherwise copy it.
 if (process.argv.includes('--pairs')) {
@@ -346,12 +401,58 @@ function resolve(tokens, name, seen = new Set()) {
   return resolve(tokens, alias[1], seen.add(name));
 }
 
+/** A colour as OKLab's three numbers. */
+const lab = (hex) => {
+  const { L, C, H } = parseOklch(hexToOklch(hex));
+  const h = (H * Math.PI) / 180;
+  return [L, C * Math.cos(h), C * Math.sin(h)];
+};
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/**
+ * The reader's selection is a mix and not a token, so its share is read from
+ * the reset: a change there is measured here, and a rewrite this cannot read
+ * fails.
+ */
+const share = /::selection\s*\{[^}]*color-mix\(in oklab, var\(--accent\) (\d+)%, var\(--bg-canvas\)\)/.exec(
+  readFileSync(join(ROOT, 'src/styles/reset.css'), 'utf8'),
+)?.[1];
+if (!share) {
+  console.error('check:contrast — cannot read the mix of ::selection in src/styles/reset.css');
+  process.exit(1);
+}
+
 const failures = [];
 let checked = 0;
+let told = 0;
 
 for (const theme of THEMES) {
   for (const mode of MODES) {
+    // The skip below passes over an absent token, and a dark theme in the
+    // stylesheet does not inherit parchment's dark values as the layering here
+    // does. So a writer's colour must be declared in every one of the eight.
+    const own = read(theme, mode);
+    for (const name of [...TONES, ...WASHES]) {
+      if (!own[name]) failures.push(`${theme}/${mode}: --${name} is not declared in color.${theme}.${mode}.json`);
+    }
+
     const tokens = layer(theme, mode);
+    const labOf = (name) => {
+      if (name !== '::selection') return lab(toHex(resolve(tokens, name)));
+      const [accent, canvas] = [labOf('accent'), labOf('bg-canvas')];
+      return accent.map((v, i) => (v * share + canvas[i] * (100 - share)) / 100);
+    };
+    for (const [a, b, floor] of APART) {
+      // An absent token has been reported above.
+      if (!tokens[a] || (b !== '::selection' && !tokens[b])) continue;
+      const apart = distance(labOf(a), labOf(b));
+      told++;
+      if (!(apart >= floor)) {
+        const other = b === '::selection' ? "the reader's selection" : `--${b}`;
+        failures.push(`${theme}/${mode}: --${a} is ${apart.toFixed(3)} from ${other} in OKLab, under ${floor}`);
+      }
+    }
+
     for (const [fg, bg, threshold] of PAIRS) {
       const fgValue = resolve(tokens, fg);
       const bgValue = resolve(tokens, bg);
@@ -374,14 +475,17 @@ for (const theme of THEMES) {
 }
 
 if (failures.length > 0) {
-  console.error('check:contrast — pairs below their WCAG threshold:\n');
+  console.error('check:contrast — pairs below their WCAG threshold, or colours too close to tell apart:\n');
   for (const f of failures) console.error(`  - ${f}`);
   console.error(
-    '\nRaise the foreground, or darken the surface. Do not lower the threshold:\n' +
+    '\nRaise the foreground, darken the surface, or move one of two near colours. Do not lower the threshold:\n' +
       'the reading measure and the colour system are both inclusive-design\n' +
       'constraints rather than preferences.',
   );
   process.exit(1);
 }
 
-console.log(`check:contrast — ${checked} foreground/surface pairs meet WCAG AA across 8 palettes`);
+console.log(
+  `check:contrast — ${checked} foreground/surface pairs meet WCAG AA across 8 palettes, ` +
+    `and ${told} pairs of a writer's colours are told apart`,
+);

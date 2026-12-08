@@ -186,6 +186,10 @@ points of lightness to get there, from 4.32:1, keeping its hue and chroma.
 **When not to.** Do not reach down the scale to de-emphasise text; use size and
 weight. Text that must be quieter than `--fg-3` is text that should be shorter.
 
+Six more foregrounds are not part of this ramp: `--fg-mark-red` and the other
+five are colours a writer gives to their own text. See "A writer's own
+colours" under "Highlight".
+
 ## Rule
 
 | Token            | Role                                                       |
@@ -365,15 +369,16 @@ one is decoration, and a reader learning the interface learns the difference.
 | `--hl-warn`     | Caution wash under text.                                |
 | `--hl-danger`   | Error wash under text.                                  |
 | `--hl-ai`       | Machine-generated or machine-assisted content.          |
-| `--hl-mark`     | The highlight a writer applies to a passage of their own text. |
+| `--hl-mark`     | The highlight a writer applies to a passage of their own text: the yellow. |
+| `--hl-mark-green`, `-blue`, `-pink`, `-orange` | The same highlight in four other colours the writer may choose. |
 
 These are the only colours calibrated to sit **behind body text** and stay
 readable. They are desaturated for that reason, and they are the answer whenever
 a passage of prose needs a tone.
 
-**`--hl-mark` is the one a person applies, and the other five are applied for
-them.** Quote, citation, warn, danger, and ai each say what a passage is, and
-the system decides it. A writer's highlight says only that the writer marked
+**`--hl-mark` and its four colours are the ones a person applies, and the other
+five are applied for them.** Quote, citation, warn, danger, and ai each say what
+a passage is, and the system decides it. A writer's highlight says only that the writer marked
 the passage, so it cannot borrow one of those five without borrowing its
 meaning: a highlighted sentence drawn in `--hl-warn` would read as a caution,
 and one drawn in `--hl-quote` would vanish under the reader's own selection,
@@ -389,13 +394,61 @@ parchment dark. A link inside a highlight therefore takes the ink of the text
 around it and keeps its underline. `styles/editor.css` does this; a consumer
 drawing a highlight of its own owes the same.
 
+### A writer's own colours
+
+A writer may colour their own text and choose the colour of a highlight. The
+editor stores a name, and these tokens draw it:
+
+| Name   | Text colour        | Highlight           |
+| ------ | ------------------ | ------------------- |
+| yellow |                    | `--hl-mark`         |
+| red    | `--fg-mark-red`    |                     |
+| orange | `--fg-mark-orange` | `--hl-mark-orange`  |
+| green  | `--fg-mark-green`  | `--hl-mark-green`   |
+| blue   | `--fg-mark-blue`   | `--hl-mark-blue`    |
+| purple | `--fg-mark-purple` |                     |
+| pink   |                    | `--hl-mark-pink`    |
+| grey   | `--fg-mark-grey`   |                     |
+
+**None of these carries a meaning, and colour is never the only carrier of
+one.** `--fg-mark-red` is not an error and `--hl-mark-orange` is not a caution:
+the writer chose a colour, and nothing in the system reads it. That is the
+difference from `--hl-warn`, `--hl-danger`, `--hl-quote`, `--hl-citation` and
+`--hl-ai`, which the system applies and which say what a passage is. They are
+named by colour for that reason, with `mark` in the name to say who applies
+them. If something needs to say "this is wrong" or "this is new", it takes a
+state token and words, never one of these.
+
+**One value in the four light palettes and one in the four dark**, as
+`--hl-mark` has: a writer's red is the same red to every reader, whatever theme
+they have chosen.
+
+**Measured** by `check:contrast`, in all eight palettes. Each tone is text, at
+4.5:1, on the sheet and the canvas, on `--bg-surface-2` (a head cell, a note
+callout, inline code), on `--accent-soft` (a selected cell), on `--info-soft`,
+`--ok-soft`, `--warn-soft`, `--danger-soft` and `--burgundy-soft` (the
+callouts), and on each of the five washes. `--fg-1` and `--fg-2` are text on
+each wash. And the colours are told apart, as a distance in OKLab for typical
+vision: a wash from the sheet, from the selected cell's wash, from the reader's
+selection and from every other wash; a tone from every other tone and from
+`--fg-1` and `--fg-2`. Five pale washes do not all stay apart for a reader with
+two cone types, which is one more reason nothing depends on which is which.
+
+**Not measured, and not claimed:** a tone, or a wash, under a collaborator's
+selection (`--collab-N-soft`).
+
+**When not to.** Do not use a `--fg-mark-*` tone for interface text, a status,
+a chart or a link, and do not use a `--hl-mark-*` wash behind anything the
+system chose. Do not put a tone on a ground that is not listed above without
+measuring it.
+
 **When not to.** Do not use a highlight as a surface for a whole component; they
 are washes over the canvas, not grounds in the surface stack. Do not use a
 `-soft` state value where a `--hl-*` belongs, or the reverse: the state washes
 are calibrated behind a hairline, the highlight washes behind running text. Do
 not stack two highlights on overlapping ranges — they composite into a third
-colour that is in no palette. Do not use `--hl-mark` for anything the system
-applies: a search match, a changed passage, a suggestion. Each of those is a
+colour that is in no palette. Do not use `--hl-mark` or any `--hl-mark-*` for
+anything the system applies: a search match, a changed passage, a suggestion. Each of those is a
 meaning, and a meaning needs its own token.
 
 ## Syntax

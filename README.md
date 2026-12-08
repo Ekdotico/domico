@@ -3083,6 +3083,48 @@ them.
   `mark`. A link is the accent, underlined, and a step heavier, so that it
   differs from underlined text by more than a hue. A highlight is `--hl-mark`.
   Bold is `--fw-semi`: the prototype's weight is 620, which is not a step.
+- **A writer's text colour and highlight colour** are stored as names, and the
+  editor writes the name and nothing else: no `style`, no colour. Six names for
+  the text, `<span data-text-tone data-tone="red">` with `red`, `orange`,
+  `green`, `blue`, `purple` or `grey`, and five for a highlight,
+  `<mark data-tone="green">` with `yellow`, `green`, `blue`, `pink` or
+  `orange`. A `mark` with no `data-tone` is the yellow, `--hl-mark`, as is one
+  named `yellow`. Any other name draws nothing. The tokens are
+  `--fg-mark-<name>` and `--hl-mark-<name>`. **They carry no meaning.** A writer
+  chose them and nothing reads them: no state, no status, no category rests on
+  one, and the system never applies one. The washes that do say something,
+  `--hl-warn`, `--hl-danger` and the rest, are not among them, and neither of
+  the two kinds is lent to the other.
+  - Every tone holds 4.5:1 on the sheet, on a head cell, a selected cell and a
+    callout, and on each of the five washes, in all eight palettes
+    (`check:contrast`), so a writer may put any tone on any wash. A link in a
+    coloured run takes the colour and keeps its underline and its weight, where
+    the link is the outer element and the coloured `span` is inside it, as
+    Tiptap's link mark writes it; a `span` outside the link leaves the link in
+    the accent. A link in a highlight takes the ink of the text round it, as
+    before.
+  - A selection draws the text in `--fg-1`, or over a highlight in the accent
+    and its ink, so a coloured word loses its colour while it is selected. A
+    collaborator's selection does not: no tone is measured under a
+    `--collab-N-soft` wash, and some fall under 4.5:1 there.
+  - Under forced colours every tone is the colour of the text round it and every
+    highlight is `Mark` with `MarkText`: that a passage is highlighted is kept,
+    and which colour it had is not shown.
+  - A printed document draws the text colours as on screen. A highlight is a
+    background, which a browser leaves out of print unless the reader asks it
+    to print background graphics, as for the yellow before this; the package does not
+    force it. The package has no print palette: a page in dark mode prints from
+    the dark values, which read poorly on a white page, as its body text
+    already does.
+  - **The two pickers are the application's, built from parts here:** a
+    `Toolbar`, a panel marked `data-toolbar-panel`, and a `ToggleButton` for
+    each choice (the choice in force is pressed), named in its tooltip: "No
+    highlight" and "Default colour" are choices like the others. `BanIcon` is
+    the mark for no highlight and `HighlighterIcon` the highlight menu's. The swatch is
+    the application's own element, filled with the token. Give it a line in
+    `--rule-control` so a pale wash has an edge, and
+    `forced-color-adjust: none`, or forced colours empty it; the name beside it
+    is what says which colour it is.
 - A link that opens a new tab (`target="_blank"`) is followed by the notice
   "(opens in a new tab)", drawn the way `.sr-only` draws and so read by a
   screen reader and absent from the page. It is generated text, which screen
@@ -3360,6 +3402,8 @@ that is not the package's. Leave the element's styles to the package.
 | `class="ekd-editor"` | The editable root | The document surface |
 | `lang="el"` | The root, or any block or span | Text in Greek. It is drawn in the serif's stack, with Gentium Book Plus for the Greek, and takes the hyphenation of its language |
 | `data-align`, `data-spacing`, `data-after`, `data-indent`, `data-first-line` | A `p`, or a heading (`h1` to `h4`) | The layout of one block, with the values in "The document surface" |
+| `data-text-tone` and `data-tone` | A `span` | The writer's text colour, by name: `red`, `orange`, `green`, `blue`, `purple`, `grey` |
+| `data-tone` | A `mark` | The writer's highlight colour, by name: `yellow`, `green`, `blue`, `pink`, `orange`. Absent is yellow |
 | `class="ekd-sheet"` | The element that holds the title and the editor | The sheet: the ground a document is set on, 64 characters wide, with its room round it. One optional property: `--ekd-sheet-margin`, a length, for the room at its end edge where notes stand |
 | `class="ekd-document-title"` | A heading, or a `PageHeading` or `EditableTitle` through `className` | The title of the document, at `--fs-writing-title` |
 | `class="ekd-label"` | A running head. A table's head cells take it without a class, on their paragraph | The small label: sans, `--fs-2xs`, semibold, tracked, `--fg-3`. Case is the writer's; not for a line above a heading |

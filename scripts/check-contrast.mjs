@@ -164,8 +164,9 @@ const PAIRS = [
   ['burgundy', 'burgundy-soft', 4.5],
   // The line numbers of a numbered text area: on its own ground while it is
   // edited, and on whatever the form stands on once it is read-only. Not on
-  // --bg-raised: burgundy is 4.27:1 there in parchment dark, so in a dialog the
-  // numbers are --fg-2, which is held above.
+  // --bg-raised: burgundy is 4.27:1 there in parchment dark, so in a dialog or a
+  // popover the numbers are --fg-2, which is held above.
+  ['burgundy', 'bg-elevated', 4.5],
   ['burgundy', 'bg-inset', 4.5],
   ['burgundy', 'bg-surface', 4.5],
   ['burgundy', 'bg-surface-2', 4.5],

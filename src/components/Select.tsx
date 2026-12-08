@@ -20,13 +20,15 @@ import { ChevronDownIcon } from './icons.js';
  * The options are `<option>` and `<optgroup>` children, and every attribute of
  * the element passes through. `ref` reaches it. Server-safe: it holds no state.
  *
- * **Which control for which choice.** A `Select` for a long list, or for a
- * short one where the row has no room: the language of a code block. A
- * `RadioGroup` for two to five answers a reader should see at once: the type
- * of a callout, the depth of a table of contents. A `MenuButton` is not a
- * choice at all. It holds actions, and nothing in it stays selected. An
- * `OptionList` is the one drawn listbox, for the one place a native select
- * cannot go: at the cursor of a text being typed in, with focus left there.
+ * **Which control for which choice.** In a form, use `Select`. In a toolbar or
+ * a panel such as the inspector, use `Listbox`: for instance for a value drawn
+ * as a glyph, a glyph beside each option, or a box the height of its line.
+ * Anywhere else, such as the header of a block, a `Select` serves a long list,
+ * or a short one where the row has no room. A `RadioGroup` is for two to five
+ * answers a reader should see at once: the type of a callout, the depth of a
+ * table of contents. A `MenuButton` is not a choice at all. It holds actions,
+ * and nothing in it stays selected. An `OptionList` is for the cursor of a text
+ * being typed in, with focus left there.
  *
  * The label is visible, as on every field. `labelHidden` keeps it for a screen
  * reader and takes it off the page, for a select in the header of a block

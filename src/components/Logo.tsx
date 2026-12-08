@@ -33,6 +33,8 @@
  * Nothing here reads the document, so this module is not a client component.
  */
 
+import type { CSSProperties } from 'react';
+
 export type LogoMarkVariant = 'ink' | 'solid' | 'dark-solid' | 'light-solid';
 
 const VARIANT_TOKENS: Record<Exclude<LogoMarkVariant, 'ink'>, { tile: string; glyph: string }> = {
@@ -95,9 +97,13 @@ export function LogoMark({
  * E, in the text's colour, cropped to its own box and set on the baseline,
  * 0.655em tall. `compact` hides "kdotico" under 520px, for a bar whose
  * tools need the width; the name is still read.
+ *
+ * On the ink lockup a `size` that is passed is the wordmark's font size, in px
+ * at a scale of 1: 40 on a title page. With none it stands at 20px. The tile
+ * lockup is sized by the stylesheet whatever is passed.
  */
 export function Logo({
-  size = 22,
+  size,
   variant = 'tile',
   compact = false,
 }: {
@@ -105,14 +111,18 @@ export function Logo({
   variant?: 'tile' | 'ink';
   compact?: boolean;
 }) {
+  const claimed = size ?? 22;
+  const sized = variant === 'ink' && size != null
+    ? ({ '--ekd-logo-size': `calc(${size / 16}rem * var(--scale))` } as CSSProperties)
+    : undefined;
   return (
-    <div className={['logo', variant === 'ink' && 'logo--ink', compact && 'logo--compact'].filter(Boolean).join(' ')}>
+    <div className={['logo', variant === 'ink' && 'logo--ink', compact && 'logo--compact'].filter(Boolean).join(' ')} style={sized}>
       {variant === 'ink' ? (
-        <svg viewBox={EPSILON_BOX} width={size} height={size} className="logo-mark" aria-hidden="true">
+        <svg viewBox={EPSILON_BOX} width={claimed} height={claimed} className="logo-mark" aria-hidden="true">
           <path d={EPSILON} style={{ fill: 'currentColor' }} />
         </svg>
       ) : (
-        <LogoMark size={size} className="logo-mark logo-mark--tile" variant="solid" title="" />
+        <LogoMark size={claimed} className="logo-mark logo-mark--tile" variant="solid" title="" />
       )}
       <span className="logo-wordmark" aria-hidden="true">
         kdotico

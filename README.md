@@ -301,7 +301,8 @@ const account = useRef<HTMLSpanElement>(null);
 The panel is placed under the element `anchorRef` names, its end edge on that
 element's, inside the window and clear of every `data-page-bar` element, and
 placed again on a resize and a scroll; with no anchor it stands at the top of the
-window at its end. It is the same disclosure: no focus trap and no `aria-modal`,
+window at its end. The end is the end of the line: the left of a right-to-left
+page. It is the same disclosure: no focus trap and no `aria-modal`,
 focus lands on the theme in use, and a press outside it, or focus landing outside
 it, closes it without taking focus from where the reader went. Escape closes it
 and puts focus back where it was when the panel opened (the menu button the item
@@ -313,8 +314,8 @@ focus a button on a click, so this is the way back there.
 The panel also closes when another control inside `anchorRef` turns
 `aria-expanded` to true, as the account button does when it opens its menu: the
 two would lie one over the other, and the menu is what the reader asked for. A
-control whose `aria-controls` names the panel's `id` is the panel's own and
-does not close it.
+control whose `aria-controls` lists the panel's `id`, alone or among others, is
+the panel's own and does not close it.
 
 The anchor counts as inside the panel, and so does the control it was opened
 from where that is a button, a `role="button"` or a `summary`: the application's
@@ -459,9 +460,10 @@ the platform's, and every attribute the native element takes passes through.
 | `PasswordField` | A password field with a button that shows what is typed | `styles/form.css` |
 | `OneTimeCodeField` | One field for a numeric code, six digits unless told otherwise | `styles/form.css` |
 | `TextArea` | A multi-line field, with a count against a maximum | `styles/form.css` |
-| `RadioGroup` | A fieldset of native radios, named by its legend | `styles/form.css` |
+| `RadioGroup` | A fieldset of native radios, named by its legend; `look="segmented"` draws them as one bar | `styles/form.css`, and `styles/tooltip.css` for a segment that is a drawing alone |
 | `Checkbox` | One native checkbox, inside its label | `styles/form.css` |
 | `Select` | The native select, for one choice from a list | `styles/form.css` |
+| `Listbox` | A button showing the chosen value, and a list of the package's own, for a toolbar or a panel | `styles/listbox.css`, with `styles/form.css` for the field and its label |
 | `FormFault` | The statement of a fault, at the head of a form or anywhere else on a page | `styles/form.css` |
 | `Dialog` | A modal dialog, on the native element | `styles/dialog.css` |
 | `Tooltip` | An explanation shown on hover and on focus | `styles/tooltip.css` |
@@ -586,8 +588,14 @@ the lines scroll with the words. `numbered` hangs a number beside every line.
 The numbers are decoration: hidden from a screen reader, and written by the
 stylesheet, so a selection or a copy never takes them. A numbered area does not
 wrap: a long line scrolls sideways, so that each number stays beside its line,
-and the area is as tall as its lines. `mono` sets the mono face, with its
-contextual alternates off, so `5x6` and `!=` are drawn as they were typed.
+and the area is as tall as its lines. Where the browser has `field-sizing`, a
+classic scrollbar under a long line adds its own height and covers no line.
+In a dialog or a `popover` the numbers take the hint's ink, because red is under
+4.5:1 on that ground in one theme; a raised box of an application's own cannot
+be told from the page, so keep a numbered area out of one. `mono` sets the mono
+face, with its contextual alternates off, so `5x6` and `!=` are drawn as they
+were typed. `TextField` takes `mono` too, for an identifier or a line of code;
+`PasswordField` and `OneTimeCodeField` do not.
 Read-only, a ruled or numbered area is drawn as a written page: no box and no
 writing lines, only a dashed rule under the words.
 
@@ -606,8 +614,100 @@ typing, and it needs no script. `labelHidden` keeps the label for a screen
 reader and takes it off the page, and `size="small"` is the size for the header
 of a block; both are for a select whose position already says what it chooses.
 
-Use a `Select` for a long list, or for a short one where there is no room. Use
-a `RadioGroup` for two to five answers a person should see at once.
+In a form, use `Select`. In a toolbar or a panel such as the inspector, use
+`Listbox`: for instance for a value drawn as a glyph, a glyph beside each
+option, or a box the height of the line it sits in. Anywhere else, such as the
+header of a block, a `Select` serves a long list, or a short one where there is
+no room. Use a `RadioGroup` for two to five answers a person should see at once.
+
+### The segmented look
+
+```tsx
+<RadioGroup name="role" legend="Role" look="segmented" defaultValue="editor"
+  options={[{ value: 'editor', label: 'Editor' }, { value: 'viewer', label: 'Viewer' }]} />
+
+<RadioGroup name="align" legend="Alignment" legendHidden look="segmented" size="small"
+  value={align} onChange={setAlign}
+  options={[
+    { value: 'start', label: 'Align start', icon: <StartGlyph />, iconOnly: true },
+    { value: 'end', label: 'Align end', icon: <EndGlyph />, iconOnly: true },
+  ]} />
+```
+
+The same radios drawn as one bar, with a raised face on the chosen one. It is a
+look and not another control: the arrow keys, the one Tab stop, the form value,
+`required`, `hint` and `error` are the group's as before. Two to five short
+choices. Changing `look`, or an option's `iconOnly`, makes the radios afresh:
+pass `value` if either can change while the group is shown.
+
+The bar is always one row. Short of room, it gives up the padding in every
+segment first, then glyphs, and only then breaks a word, the longest first: a
+bar of words alone breaks one only where the words together are wider than the
+bar. Give a bar with glyphs beside words `fill`. A bar that does not fill leaves
+a glyph out one segment at a time, and can keep a short word's glyph while a
+longer word breaks. Above scale 1 a `fill` bar wider than 13.5rem and too narrow
+for all its glyphs does the same: the container queries are in `rem`, which the
+scale does not change.
+
+In a browser without subgrid (Chrome and Edge 105 to 116, emulated) every
+segment takes an equal share and words break sooner; the bar stays on one row
+and nothing is cut.
+
+| Prop | Meaning |
+|---|---|
+| `look` | `'segmented'`. Without it the group is drawn as a list, as before |
+| `size` | Unset, a form's bar: a face is 36px and its target 40. `'medium'` (a 28px face, a 32px target) is for a panel, `'small'` (26px and 30px) for a bar over a block. By touch, or under 760px wide, a face is 40px and its target 44 |
+| `fill` | The bar takes the whole line and its segments share it. At 16rem or less it draws a glyph closer to its word; at 13.5rem or less it leaves out, all together, the glyphs that have a word beside them |
+| `legendHidden` | Keeps the legend for a screen reader and takes it off the page |
+| `options[].icon` | A glyph before the word, hidden from a screen reader |
+| `options[].iconOnly` | The glyph alone. The word stays for a screen reader, and a tooltip shows it on hover, on focus, or while a finger is held on it, which chooses nothing |
+
+The face changes place by a fade and does not slide. In forced colours the
+chosen segment is the system's highlight.
+
+### The listbox
+
+```tsx
+<Listbox label="Language" value={language} onChange={setLanguage}
+  options={[{ value: 'el', label: 'Greek' }, { value: 'en', label: 'English' }]} />
+
+<Tooltip content="Line style">
+  <Listbox label="Line style" labelHidden variant="quiet" valueAs="icon"
+    value={line} onChange={setLine}
+    options={[{ value: 'solid', label: 'Solid', icon: <SolidGlyph /> }, …]} />
+</Tooltip>
+```
+
+| Prop | Meaning |
+|---|---|
+| `label` | The name of the box and of its list. Required; `labelHidden` takes it off the page and keeps the name |
+| `options` | `{ value, label, icon?, disabled? }`. `label` is a string: it is what type-ahead matches and what a screen reader hears |
+| `value`, `onChange` | Controlled. `onChange` is called when a different option is chosen |
+| `variant` | `'field'` (default, a form field), `'compact'` (a small box), `'quiet'` (the words alone, in the type of what holds it) |
+| `valueAs` | `'icon'` draws the chosen option as its glyph; its words stay for a screen reader |
+| `hint`, `error` | As on every field |
+
+It is modelled on the Authoring Practices' select-only combobox. Focus stays on
+the button.
+Down, Up, Enter, Space and Alt+Down open it at the chosen option, Home and End
+at the first and last. Open, the arrows, Page Up, Page Down, Home and End move
+without wrapping; Enter, Space and Alt+Up choose; Escape closes the list only,
+so a dialog around it stays; Tab closes without choosing. Typing moves to the
+option that starts with what was typed and chooses nothing. The highlight
+follows its option when `options` changes; if that option goes, or is disabled,
+the highlight moves to the chosen one, else the first that can be chosen.
+
+A box with `labelHidden` and no `hint` or `error` stands in an element that
+takes no room (`display: contents`), so what holds it lays the box out; a `>`
+selector of your own meets that element first.
+
+The list is a manual popover in the top layer: no dialog or scrolling panel
+clips it. It opens under the box, or above where there is no room, clear of
+every `data-page-bar` element, and is placed again on a scroll or a resize. In a
+`Toolbar` it is one of the toolbar's controls: Left and Right pass a closed box.
+
+**It submits nothing with a form**, and has no `required`. In a form, use
+`Select`.
 
 ### The width of a form
 
@@ -1051,15 +1151,21 @@ however long the finger stays. A finger that moves more than 10px is
 scrolling, and shows nothing.
 
 What is written is read from what the control draws, not from its props: two
-letters in a row are a word, and an SVG or an image is not read. So a control
-that draws one character, in any script, counts as an icon. The wrapper of such
-a control carries `data-wordless`.
+letters in a row are a word, as are a letter with a spacing vowel sign (की) and
+one character of Chinese, Japanese or Korean, and an SVG or an image is not read.
+So a control that draws one letter of an alphabet counts as an icon. The
+wrapper of such a control carries `data-wordless`.
 
 **Hide a button's words in one of these ways, or they still count:**
-`display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only` class, or
-an absolute box one pixel wide. Words hidden any other way (`opacity: 0`,
-`font-size: 0`, `width: 0` with `overflow: hidden`, a `clip-path` alone) are
-still counted as words, so such a control gets no long press.
+`display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only` class, an
+absolute box one pixel wide, `opacity: 0`, `font-size: 0`, `width: 0` with
+`overflow` hidden or clipped, or `clip-path: inset(50%)` or more. Words hidden
+any other way are still counted, so such a control gets no long press. Words a
+stylesheet draws itself, in `::before` or `::after`, are not seen at all.
+
+On a laptop with a touch screen the long press holds as it does on a phone; the
+44px targets of the package's controls follow the first pointer and the width
+of the window.
 
 A button with words on it, a plain link and a field keep the platform's own long
 press. A link that is an icon alone gives up the phone's own link menu (open in
@@ -3444,6 +3550,10 @@ baseline, at 20px. `compact` hides the word under 520px and keeps the mark. The
 logo's name is read the same in every form, so where it is a link the
 application wraps it, and the link needs no second name.
 
+On the ink lockup, a `size` that is passed is the wordmark's font size in px at
+a scale of 1: `<Logo variant="ink" size={40} />` on a title page. With none it
+stands at 20px. The tile lockup takes its size from the stylesheet, as before.
+
 ### The opening sequence
 
 `OpeningSequence` draws the mark, fades in the wordmark, and lifts, once per
@@ -3677,6 +3787,15 @@ to stylesheets: the Expression Guidelines rule requiring a monospace face for
 cryptographic identifiers names `--font-mono`, so it survives a change of face.
 It previously named a family, and that put a language rule in conflict with the
 design system the moment typography was revisited.
+
+Code is drawn as typed: `code`, `kbd`, `samp`, `pre` and the package's classes
+in the mono face set `font-feature-settings: "ss01", "cv11", "calt" 0`, so `=>`
+and `!=` stay two characters, and an application that puts the mono face on any
+other element sets the same value there. The elements' rule has no specificity,
+so an application's own rule on the element still wins. A rule of yours inside
+`@layer` loses to it, and a list set on a container is not inherited by the code
+inside it. A `font` shorthand on the element resets the list, which joins the
+signs again.
 
 ### A vocabulary addition
 

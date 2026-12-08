@@ -93,6 +93,7 @@
     "./styles/toolbar.css": "./dist/styles/toolbar.css",
     "./styles/menu.css": "./dist/styles/menu.css",
     "./styles/option-list.css": "./dist/styles/option-list.css",
+    "./styles/listbox.css": "./dist/styles/listbox.css",
     "./styles/sync-status.css": "./dist/styles/sync-status.css",
     "./styles/avatar.css": "./dist/styles/avatar.css",
     "./styles/editor.css": "./dist/styles/editor.css",

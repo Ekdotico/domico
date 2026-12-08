@@ -65,8 +65,8 @@ import { PAGE_BAR } from './pageBar.js';
  * however long it is held. A finger that moves more than 10px is scrolling,
  * and nothing happens.
  *
- * Which controls. A button, a `role="button"` or a link drawn as one
- * (`ButtonLink`) whose name is not written on it: no word is drawn there. A
+ * Which controls. A button, a `role="button"`, a link drawn as one
+ * (`ButtonLink`) or a segment of a segmented `RadioGroup` whose name is not written on it: no word is drawn there. A
  * drawing, an image, a single letter and a count are not words, and two
  * letters in a row are one. Words are passed over only where they are hidden
  * by `display: none`, `visibility: hidden`, `aria-hidden`, the `.sr-only`
@@ -135,15 +135,28 @@ export const TOOLTIP_CLOSE_MS = 120;
 const PRESS_MS = 500;
 const PRESS_SLOP = 10;
 const LIFT_MS = 400;
-// What can take a long press. The stylesheet names the same three.
-const PRESSABLE = 'button, [role="button"], .ekd-button';
+// What can take a long press: a button, and a segment of a segmented `RadioGroup`, whose name is not written on it
+// either when it is a drawing alone. The stylesheet names the same four.
+const PRESSABLE = 'button, [role="button"], .ekd-button, .ekd-segment';
 // What is drawn in a control and is not its words.
 const PICTURE = 'svg, img, [role="img"], [aria-hidden="true"], .sr-only';
+// A word: two letters in a row, a letter and the vowel sign that rides on it, or one character of a script whose words
+// are written with one.
+const WORD = /\p{L}[\p{L}\p{Mc}]|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** The ways a stylesheet keeps a box and what is in it on the page and out of sight. */
+const outOfSight = (style: CSSStyleDeclaration) =>
+  // The screen-reader-only box of a stylesheet that is not this package's.
+  (style.position === 'absolute' && style.width === '1px') ||
+  parseFloat(style.opacity) === 0 ||
+  (parseFloat(style.width) === 0 && /hidden|clip/.test(`${style.overflow} ${style.overflowX}`)) ||
+  // Every side in by half or more, which leaves nothing. A side left out of that may leave words to be read.
+  /^inset\((50|100)%( (50|100)%){0,3}\)$/.test(style.clipPath);
 
 /**
- * Whether a control's name is not written on it, which is what a long press is for: no two letters in a row are drawn
- * there. Read from the page and not from the props, since an application wraps controls of its own and a stylesheet
- * can hide a button's words in a narrow window.
+ * Whether a control's name is not written on it, which is what a long press is for: no word is drawn there. Read from
+ * the page and not from the props, since an application wraps controls of its own and a stylesheet can hide a button's
+ * words in a narrow window. Words a stylesheet draws itself, in `::before` or `::after`, are not seen.
  */
 function wordless(control: Element): boolean {
   const view = control.ownerDocument.defaultView;
@@ -151,20 +164,21 @@ function wordless(control: Element): boolean {
   const unseen = view?.getComputedStyle(control).visibility === 'hidden';
   let drawn = '';
   const read = (node: Node) => {
-    if (node.nodeType === 3) drawn += node.nodeValue;
+    // Letters at no size are not drawn, and an element inside may give its own a size again.
+    if (node.nodeType === 3 && node.parentElement && parseFloat(view?.getComputedStyle(node.parentElement).fontSize ?? '') !== 0) {
+      drawn += node.nodeValue;
+    }
     if (node.nodeType !== 1) return;
     const element = node as Element;
     if (element !== control) {
       if (element.matches(PICTURE)) return;
       const style = view?.getComputedStyle(element);
-      if (style?.display === 'none' || (!unseen && style?.visibility === 'hidden')) return;
-      // The screen-reader-only box of a stylesheet that is not this package's.
-      if (style?.position === 'absolute' && style.width === '1px') return;
+      if (style && (style.display === 'none' || (!unseen && style.visibility === 'hidden') || outOfSight(style))) return;
     }
     element.childNodes.forEach(read);
   };
   read(control);
-  return !/\p{L}{2}/u.test(drawn);
+  return !WORD.test(drawn);
 }
 
 /** Whether a control is still there to be pressed: `click()` reaches one a page has since hidden or taken out. */
@@ -309,7 +323,10 @@ export function Tooltip({
   // no render.
   const [bare, setBare] = useState(false);
   useBeforePaint(() => {
-    const control = Array.from(wrapperRef.current?.children ?? []).find((child) => child.matches(PRESSABLE));
+    // A `Listbox` with its label hidden stands in an element of its own, which takes no room.
+    const control = Array.from(wrapperRef.current?.children ?? [])
+      .flatMap((child) => (child.matches('.ekd-listbox-bare') ? Array.from(child.children) : child))
+      .find((child) => child.matches(PRESSABLE));
     setBare(control != null && wordless(control));
   });
 

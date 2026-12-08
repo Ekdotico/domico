@@ -46,12 +46,12 @@ body {
   line-height: var(--lh-normal);
   color: var(--fg-1);
   background: var(--bg-canvas);
-  /* `calt` keeps contextual alternates on. In Fira Code they change what is
-     drawn: an x between two figures is a times sign, and `=>` or `!=` one
-     sign. Where the characters typed must be the ones seen, turn it off with
-     this property, which `font-variant-ligatures` does not override.
-     `ss01` and `cv11` are stylistic-set requests carried over from an earlier
-     sans; revisit if the interface family changes again. */
+  /* `calt` keeps contextual alternates on for the interface and for prose.
+     Whatever is set as code turns it off: see the end of this file, and every
+     rule that sets --font-mono. `ss01` and `cv11` are stylistic-set requests
+     carried over from an earlier sans; revisit if the interface family changes
+     again. A rule that turns `calt` off repeats them, since the property is one
+     list. */
   font-feature-settings: "ss01", "cv11", "calt";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -418,4 +418,16 @@ html {
    keeps the block's own size. */
 :not(pre) > :is(code, kbd, samp) {
   font-size: var(--serif-fit);
+}
+
+/* Code is drawn as typed. Fira Code's contextual alternates draw an x between
+   two figures as a times sign, and `=>` or `!=` as one sign; this property is
+   the one that turns them off, since `font-variant-ligatures` does not override
+   the body's. On the elements, so that code is covered whoever gives it its
+   face; `:where`, so that an application's own rule on the element still wins
+   (not one inside `@layer`, nor a list set on a container; and a `font`
+   shorthand on the element resets the list). Every rule in the package that
+   sets --font-mono says the same. */
+:where(code, kbd, samp, pre) {
+  font-feature-settings: "ss01", "cv11", "calt" 0;
 }

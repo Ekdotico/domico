@@ -33,7 +33,7 @@ import type { TextFieldProps } from './TextField.js';
  */
 export const PasswordField = forwardRef<
   HTMLInputElement,
-  Omit<TextFieldProps, 'type' | 'autoComplete'> & {
+  Omit<TextFieldProps, 'type' | 'autoComplete' | 'mono'> & {
     /** The toggle's name, such as "Show password". The same in both states. */
     toggleLabel: ReactNode;
     autoComplete: 'current-password' | 'new-password';

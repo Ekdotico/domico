@@ -10,6 +10,7 @@ import {
 } from './optionListHelpers.js';
 import { useBeforePaint } from './viewport.js';
 import { PAGE_BAR } from './pageBar.js';
+import { OptionRow, showRow } from './optionRow.js';
 
 /**
  * A list of options at the text cursor, filtered by what is typed, that never
@@ -414,17 +415,9 @@ export function OptionList({
     place();
   });
 
-  // The active option into view. By the list's own scroll position and not
-  // `scrollIntoView`, which would scroll the page under the reader as well.
+  // The active option into view.
   useBeforePaint(() => {
-    const list = listRef.current;
-    if (!open || !list || activeId == null) return;
-    const row = list.ownerDocument.getElementById(optionListOptionId(id, activeId));
-    if (!row || !list.contains(row)) return;
-    const frame = list.getBoundingClientRect();
-    const at = row.getBoundingClientRect();
-    if (at.top < frame.top) list.scrollTop -= frame.top - at.top;
-    else if (at.bottom > frame.bottom) list.scrollTop += at.bottom - frame.bottom;
+    if (open && activeId != null && listRef.current) showRow(listRef.current, optionListOptionId(id, activeId));
   }, [open, id, activeId, options]);
 
   useEffect(() => {
@@ -619,29 +612,20 @@ export function OptionList({
           style={{ maxBlockSize: `calc(${rows} * max(var(--sp-8), 1lh + 2 * var(--sp-1) + 2px))` }}
         >
           {options.map((option) => (
-            <div
+            <OptionRow
               key={option.id}
               id={optionListOptionId(id, option.id)}
               role="option"
               aria-selected={option.id === activeId}
-              className="ekd-option"
+              icon={option.icon}
+              label={marked(option.label, query)}
+              detail={option.detail}
+              detailInName={detailInName}
               onPointerMove={() => {
                 if (option.id !== activeId) onActiveChange(option.id);
               }}
               onClick={() => onSelect(option.id)}
-            >
-              {option.icon != null && (
-                <span className="ekd-option-icon" aria-hidden="true">
-                  {option.icon}
-                </span>
-              )}
-              <span className="ekd-option-label">{marked(option.label, query)}</span>
-              {option.detail != null && (
-                <span className="ekd-option-detail" aria-hidden={detailInName ? undefined : true}>
-                  {option.detail}
-                </span>
-              )}
-            </div>
+            />
           ))}
         </div>
       ) : (

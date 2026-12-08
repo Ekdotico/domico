@@ -235,7 +235,7 @@
 .appearance-panel {
   position: absolute;
   top: calc(100% + var(--sp-2));
-  right: 0;
+  inset-inline-end: 0;
   z-index: 20;
   /* Bounded by the window: at a larger scale 240px of it is wider than a narrow
      one, and a least width beats a greatest. */
@@ -286,7 +286,7 @@
 .appearance-menu[data-anchored] .appearance-panel {
   position: fixed;
   top: var(--sp-2);
-  right: var(--sp-4);
+  inset-inline-end: var(--sp-4);
   overflow-y: auto;
   overscroll-behavior: contain;
   box-sizing: border-box;

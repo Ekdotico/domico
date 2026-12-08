@@ -958,6 +958,10 @@ in…"). The button is `aria-live="polite"` and `aria-busy`, and stays
 `aria-disabled` and not `disabled`, so it keeps focus and refuses a second
 press. The pending label is italic at regular weight, and where the button has
 an icon it stands in both labels. Without a `pendingLabel` the label stays.
+A bordered button centres the shorter label in its box. A quiet one, which draws
+no box, sets it at the start of the cell, or at its end with `edge="end"`, so
+the word stands where the button's edge is and the spare width is on the other
+side.
 
 **Quiet, an icon, pressed, open.** A quiet button has 12px of inline padding,
 where a bordered one has 16px, and an icon before the label sits 2px nearer the
@@ -1068,6 +1072,10 @@ dialog an application mounts only while it is open (`{open && <Dialog …/>}`) h
 no exit either, since React removes it at once. Where reduced motion is asked
 for, it appears and goes at once.
 
+A live region (`role="status"` or `role="alert"`) that is a direct child of the
+body takes no row and no gap while it is empty, so it can be in the page before
+it speaks, which is what lets it be announced.
+
 `kind="drawer"` docks the same dialog at the inline end of the window, full
 height and 320px wide at most, and it slides in from that edge (from the left
 in a right-to-left page). The drawer has the dialog's name, focus, Escape and
@@ -1112,7 +1120,8 @@ pointer has left both the trigger and the tip, which is what lets the pointer
 cross the gap onto the tip, and at once on a blur, on a press on the control,
 on the trigger opening something and on Escape. These are the prototype's
 figures, and every site takes them: a tooltip that came up as the pointer
-arrived now comes up 350ms later.
+arrived now comes up 350ms later. One that Escape put away comes back to the
+next arrival of the pointer, after the same 350ms, or to focus given again.
 
 A trigger that discloses something says so with `aria-expanded`, and when that
 becomes true its tooltip goes, so it does not stand over the panel it opened,
@@ -3131,13 +3140,15 @@ them.
     `forced-color-adjust: none`, or forced colours empty them; a choice's name
     is what says which colour it is.
 - A link that opens a new tab (`target="_blank"`) is followed by the notice
-  "(opens in a new tab)", drawn the way `.sr-only` draws and so read by a
-  screen reader and absent from the page. It is generated text, which screen
-  readers read as part of the link. In a passage marked Greek (`lang="el"` on
-  the link or on anything that holds it) the words are Greek, "(ανοίγει σε νέα
-  καρτέλα)", and in any other language they are English. It changes the words
-  and nothing else. A link that holds its own `.sr-only` notice, as the
-  package's components write one, is given none.
+  "(opens in a new tab)" as the alternative text of its `::after`
+  (`content: "" / "…"`): it draws nothing, a screen reader is given it as part
+  of the link's name, and the pseudo-element is still the arrow's, so a document
+  that is not edited keeps the arrow beside it. An editable one has no arrow, as
+  before. In a passage marked Greek (`lang="el"` on the link or on anything that
+  holds it) the words are Greek, "(ανοίγει σε νέα καρτέλα)", and in any other
+  language they are English. A link that holds its own `.sr-only` notice, as the
+  package's components write one, is given none. Safari before 17.4 and Firefox
+  before 128 do not know the form: they draw the arrow and are given no notice.
 - Five attributes lay out one block, on a paragraph or a heading, in the form
   the editor writes: `data-align` (`center`, `right`, `justify`),
   `data-spacing` (`single`, `oneHalf`, `double`), `data-after` (`none`,
@@ -3455,10 +3466,16 @@ plugin and its editor write, and they cannot be changed from an application.
 The package's own name comes first and is the one to use where there is a
 choice.
 
-Three things are the application's and not here: where a floating toolbar is
-placed and when it opens (see "The toolbar and the toggle button"), a
-collaborator's caret and selection, which take the `--collab-N` tokens, and
-the white-space handling its editor needs on the root.
+Two things are the application's and not here: where a floating toolbar is
+placed and when it opens (see "The toolbar and the toggle button"), and a
+collaborator's caret and selection, which take the `--collab-N` tokens.
+
+The white-space of a ProseMirror root is here: `.ekd-editor.ProseMirror`, the
+element Tiptap mounts, editable or not, is `pre-wrap`. Tiptap's own stylesheet
+asks for `break-spaces`, which with this one's hyphenation began wrapped lines
+with a space in Chromium. The price is that spaces typed at the end of a full
+line hang there and do not wrap. An `.ekd-editor` that is not mounted keeps the
+white-space of its page, and an editor of another kind sets its own.
 
 ---
 

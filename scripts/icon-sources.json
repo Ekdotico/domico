@@ -156,8 +156,6 @@
   "ChevronUpIcon": { "tabler": "chevron-up" },
   "SlidersHorizontalIcon": { "tabler": "adjustments-horizontal" },
   "FilesIcon": { "tabler": "files" },
-  "BallpenIcon": {
-    "tabler": "ballpen"
-  },
-  "LogOutIcon": { "tabler": "logout" }
+  "LogOutIcon": { "tabler": "logout" },
+  "BallpenIcon": { "tabler": "ballpen" }
 }

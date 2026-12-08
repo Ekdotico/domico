@@ -1888,7 +1888,14 @@ at every width.
 - **Focus** goes to the first tool after Back, and Left reaches Back. Back and
   Escape return to the categories, with focus on the category that was open. A
   tooltip that is showing takes the first Escape, as everywhere. At the
-  categories, Escape is the application's, as before.
+  categories, Escape is the application's, as before. A held Enter or Space
+  presses once, so that opening a category does not go on to press its first
+  tool.
+- **A window that crosses 460px,** as a phone turned on its side may, keeps
+  focus in the row if it was there. Narrowing, a tool that goes hands focus to
+  its category's button. Widening, a category button or Back hands it to that
+  category's first tool, and a tool that stays keeps it. A widened row closes
+  its open category.
 - **Over a selection** a touch or a mouse press leaves focus in the text: focus
   moves only when it was already in the row, or when no pointer made the click.
   A floating toolbar cancels `mousedown` on its own buttons; cancel it on your
@@ -1898,22 +1905,31 @@ at every width.
   it is on"). A pressed toggle inside a panel does not count. Where the state is
   not a pressed toggle, such as a chosen text colour, pass `on` on the category.
 - **Panels** open from inside a category as they do from the row. Back presses
-  any control in the category that says `aria-expanded="true"`, so that no
-  panel or menu stays open out of sight. A panel's button must therefore close
-  its panel when pressed again.
-- **Names.** `backLabel` renames Back. `tooltipPlacement` sets the side of the
-  tooltips on the category buttons and on Back.
+  any control in the category that says `aria-expanded="true"`, and opening a
+  category presses any single action that does, so that no panel or menu stays
+  open out of sight. Any control in a toolbar with categories that carries
+  `aria-expanded` must therefore close what it opened when pressed again.
+- **Names.** `backLabel` renames Back and `onDescription` is what a screen
+  reader hears of a category with something on. Both default to English, so an
+  interface in another language passes both, beside its category labels; an
+  English Back in a Greek row is read by a Greek voice. `tooltipPlacement` sets
+  the side of the tooltips on the category buttons and on Back.
 
-The application owes one thing more over a selection: the row's width changes
+The application owes one thing more over a selection. The row's width changes
 when a category opens, so place it again when its width changes, with a
-`ResizeObserver` on the toolbar for instance. Do not put a toolbar with
-categories in a sideways scroller.
+`ResizeObserver` on the toolbar for instance, **and** give the box you place
+`inline-size: max-content` and `max-inline-size: 100%`. An observer alone is not
+enough: an absolutely placed row measured while it is squeezed wraps, measures
+its own wrapped width, and stays in two rows.
 
 Limits. The categories are decided by the window's width and not by the room the
-toolbar has, so a surface narrower than the widest category wraps it: the
-default grouping's widest is Emphasis, 277px with its surface. A tool of your own
-whose whole face is one letter is as wide as `Button` makes it, 36px; give such
-a face a chevron or an icon.
+toolbar has. A surface narrower than the widest category wraps it: the default
+grouping's widest is Emphasis, 277px with its surface. Above the categories'
+width the full row wraps wherever it does not fit: the default grouping's is
+606.5px with its surface where targets are 44px, so with 16px of page padding it
+is two rows up to a 638px window. Where the categories stop is under review. A
+tool of your own whose whole face is one letter is as wide as `Button` makes it,
+36px; give such a face a chevron or an icon.
 
 ### The menu button
 

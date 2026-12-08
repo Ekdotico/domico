@@ -10851,7 +10851,12 @@ await it('A writer\'s text colour and highlight are drawn by the names the edito
 // --- The toolbar in categories (slice D12) ------------------------------------
 // The owner, 8 December 2026: "I think on phone we should show categories, click should open specific tools of said
 // category (with the first item being a back button)".
-const NARROW_BLOCK = '@media (max-width: 459px)';
+
+// Two widths that are the same today and need not stay so. D6's: under it a floating toolbar given children wraps at
+// five. The categories' own: under it a toolbar given `categories` shows them. Where the categories stop is with the
+// owner; if it moves, this constant and the query in components.css move, and D6's stays.
+const D6_BLOCK = '@media (max-width: 459px)';
+const CATEGORIES_BLOCK = '@media (max-width: 459px)';
 
 /**
  * The page at a width, as far as jsdom can be taken: the shipped toolbar and tooltip stylesheets, with the rules of the
@@ -10864,7 +10869,7 @@ async function atWidth(width) {
   const { everything } = cssRules(`${sheet('tooltip')}\n${sheet('toolbar')}`);
   const style = document.createElement('style');
   style.textContent = everything
-    .flatMap((b) => (!b.inner ? [b] : width === 'narrow' && b.prelude === NARROW_BLOCK ? b.inner : []))
+    .flatMap((b) => (!b.inner ? [b] : width === 'narrow' && [D6_BLOCK, CATEGORIES_BLOCK].includes(b.prelude) ? b.inner : []))
     .filter((b) => !b.prelude.startsWith('@') && !/::|:popover|:dir/.test(b.prelude))
     .map((b) => `${b.prelude} {${b.body}}`)
     .join('\n');
@@ -11264,15 +11269,20 @@ await it('Toolbar in categories, in the stylesheet: one row with no cap of five,
   assert.equal(declared(ruleFor('.ekd-toolbar-back-slot'), 'display'), 'none');
   assert.equal(declared(ruleFor('.ekd-toolbar-group'), 'display'), 'contents');
   assert.equal(declared(ruleFor('.ekd-toolbar-single'), 'display'), 'contents');
-  // Narrow: the same 460px as the wrap, and a row of categories is not capped at five.
-  assert.equal(inside(NARROW_BLOCK, '.ekd-toolbar[data-floating][data-categories]', 'max-inline-size'), '100%', 'a row of categories is capped at five and wraps');
-  assert.equal(inside(NARROW_BLOCK, '.ekd-toolbar-group', 'display'), 'none');
-  assert.equal(inside(NARROW_BLOCK, '.ekd-toolbar-group[data-open]', 'display'), 'flex');
+  // The cap of five is D6's, so it is lifted under D6's width.
+  assert.equal(inside(D6_BLOCK, '.ekd-toolbar[data-floating][data-categories]', 'max-inline-size'), '100%', 'a row of categories is capped at five and wraps');
+  assert.equal(inside(CATEGORIES_BLOCK, '.ekd-toolbar-group', 'display'), 'none');
+  assert.equal(inside(CATEGORIES_BLOCK, '.ekd-toolbar-group[data-open]', 'display'), 'flex');
   // The same height in both states: the open group adds no space of its own and keeps the row's gap.
-  const open = ruleFor('.ekd-toolbar-group[data-open]', block(NARROW_BLOCK, '.ekd-toolbar-group[data-open]').inner);
+  const open = ruleFor('.ekd-toolbar-group[data-open]', block(CATEGORIES_BLOCK, '.ekd-toolbar-group[data-open]').inner);
   assert.equal(declared(open, 'gap'), '1px');
   assert.equal(declared(open, 'align-items'), 'center');
-  for (const property of ['padding', 'margin', 'border', 'block-size', 'min-block-size']) assert.equal(declared(open, property), undefined, `the open category declares ${property}, and the row's height changes`);
+  // By longhand too: a `padding-block: 1px` makes the open row 2px taller than the closed one.
+  const taller = open.body.split(';').map((d) => d.split(':')[0].trim()).filter((p) => /^(padding|margin|border|inset)(-|$)|^(block-size|height)$|^min-(?!inline-size$)/.test(p));
+  assert.deepEqual(taller, [], `the open category declares ${taller.join(', ')}, and the row's height changes`);
+  assert.equal(declared(open, 'min-inline-size'), '0');
+  // Where a surface is narrower than a category (Emphasis at 320 to 342px in the app) it wraps and stays inside.
+  assert.equal(declared(open, 'flex-wrap'), 'wrap', 'a category wider than its surface runs out of it');
   assert.ok(!/overflow/.test(raw), 'a toolbar scrolls');
   // The focus ring is the base layer's in both states and in forced colours: this sheet draws no outline over it.
   assert.ok(!/outline/.test(raw), 'the toolbar draws over the focus ring');
@@ -11280,11 +11290,11 @@ await it('Toolbar in categories, in the stylesheet: one row with no cap of five,
   assert.equal(declared(ruleFor('.ekd-toolbar-category'), 'grid-auto-flow'), 'column');
   // The swap: a fade by the motion tokens, only once the row has been swapped, and none under reduced motion.
   const SWAP = '.ekd-toolbar-group[data-swap][data-open]';
-  assert.equal(inside(NARROW_BLOCK, SWAP, 'animation'), 'ekd-toolbar-swap var(--dur-fast) var(--ease-soft)');
+  assert.equal(inside(CATEGORIES_BLOCK, SWAP, 'animation'), 'ekd-toolbar-swap var(--dur-fast) var(--ease-soft)');
   for (const selector of [SWAP, '.ekd-toolbar-category-slot[data-swap] > *', '.ekd-toolbar-single[data-swap] > *']) {
-    assert.equal(inside(NARROW_BLOCK, selector, 'animation'), 'ekd-toolbar-swap var(--dur-fast) var(--ease-soft)');
+    assert.equal(inside(CATEGORIES_BLOCK, selector, 'animation'), 'ekd-toolbar-swap var(--dur-fast) var(--ease-soft)');
     assert.equal(inside(REDUCED, selector, 'animation'), 'none', `${selector} still moves under reduced motion`);
-    assert.ok(placeOf(NARROW_BLOCK, selector) < placeOf(REDUCED, selector), 'the reduced-motion rule comes first, and loses');
+    assert.ok(placeOf(CATEGORIES_BLOCK, selector) < placeOf(REDUCED, selector), 'the reduced-motion rule comes first, and loses');
   }
   const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-toolbar-swap');
   assert.equal(keyframes?.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0;', 'the swap moves something, and not only fades');
@@ -11293,6 +11303,189 @@ await it('Toolbar in categories, in the stylesheet: one row with no cap of five,
   assert.equal(declared(ruleFor('.ekd-toggle[data-on]::after'), 'block-size'), '2px', 'a category that is on has no bar, and rests on its wash');
   assert.equal(inside(FORCED, '.ekd-toggle[data-on]:not(:disabled, [aria-disabled="true"])', 'border-width'), '2px');
   assert.equal(inside(FORCED, '.ekd-toggle[data-on]::after', 'background'), 'ButtonText');
+});
+
+/** A toolbar in categories whose window can be turned: the sheet of the other width, then the resize that tells of it. */
+async function turnable(first, element = categorised()) {
+  let restore = await atWidth(first);
+  const view = await mount(element);
+  const s = onScreen(view);
+  const lay = async (width) => {
+    restore();
+    restore = await atWidth(width);
+  };
+  const resize = () => act(async () => { window.dispatchEvent(new window.Event('resize')); });
+  return {
+    view,
+    s,
+    lay,
+    resize,
+    turn: async (width) => {
+      await lay(width);
+      await resize();
+    },
+    focus: (el) => act(async () => el.focus()),
+    done: async () => {
+      await view.unmount();
+      restore();
+    },
+  };
+}
+
+await it('Toolbar in categories, turned narrow: focus on a tool that goes moves to the category that holds it, and only focus that was in the row', async () => {
+  const t = await turnable('wide');
+  const outside = document.createElement('input');
+  document.body.appendChild(outside);
+  const { s } = t;
+  try {
+    await t.focus(s.byName('Italic'));
+    await t.turn('narrow');
+    assert.equal(s.focused(), 'Emphasis', 'focus was lost with the tool that went');
+    assert.deepEqual(s.stops(), ['Emphasis']);
+    // A browser may take focus from a control that lost its box before it tells of the resize.
+    await t.turn('wide');
+    await t.focus(s.byName('Alignment'));
+    await t.lay('narrow');
+    await act(async () => document.activeElement.blur());
+    await t.resize();
+    assert.equal(s.focused(), 'Paragraph', 'focus the browser had already taken was not given back');
+    // A single action is in both rows, and keeps focus.
+    await t.turn('wide');
+    await t.focus(s.byName('Link'));
+    await t.turn('narrow');
+    assert.equal(s.focused(), 'Link');
+    // Focus that had left the row is not fetched back: to the text, or to nowhere.
+    await t.turn('wide');
+    await t.focus(s.byName('Italic'));
+    await t.focus(outside);
+    await t.turn('narrow');
+    // `ok` and not `equal`: a failing `equal` of two elements prints their difference, and does not finish.
+    assert.ok(document.activeElement === outside, 'the turn took focus from outside the row');
+    await t.turn('wide');
+    await t.focus(s.byName('Italic'));
+    await act(async () => document.activeElement.blur());
+    await t.turn('narrow');
+    assert.ok(document.activeElement === document.body, 'the turn fetched back focus the reader had put down');
+  } finally {
+    outside.remove();
+    await t.done();
+  }
+});
+
+await it('Toolbar in categories, turned wide: focus goes to the category\'s first tool, a tool that stays keeps it, and the category is closed', async () => {
+  const t = await turnable('narrow');
+  const { s } = t;
+  try {
+    await t.focus(s.byName('Emphasis'));
+    await t.turn('wide');
+    assert.equal(s.focused(), 'Bold', 'focus was lost with the category button');
+    await t.turn('narrow');
+    await s.enter(s.byName('Text'));
+    await t.focus(s.byName('Back'));
+    await t.turn('wide');
+    assert.equal(s.focused(), 'Font and size', 'focus was lost with Back');
+    await t.turn('narrow');
+    assert.deepEqual(s.row(), TOP, 'a category stayed open over the turn');
+    assert.equal(s.focused(), 'Text');
+    await s.enter(s.byName('Emphasis'));
+    await t.focus(s.byName('Italic'));
+    // A resize that stays narrow, as a phone's keyboard makes, closes nothing.
+    await t.resize();
+    assert.deepEqual(s.row(), ['Back', 'Bold', 'Italic', 'Inline code'], 'a resize that stayed narrow closed the category');
+    assert.equal(s.focused(), 'Italic');
+    await t.turn('wide');
+    assert.equal(s.focused(), 'Italic', 'focus moved off a tool that stayed');
+    await t.turn('narrow');
+    assert.deepEqual(s.row(), TOP);
+    assert.equal(s.focused(), 'Emphasis');
+    assert.deepEqual(s.stops(), ['Emphasis']);
+  } finally {
+    await t.done();
+  }
+});
+
+await it('Toolbar in categories: a held Enter or Space presses once; a panel\'s controls and a toolbar given children keep the repeat', async () => {
+  const panel = h('div', { 'data-toolbar-panel': '' }, h('button', { id: 'in-panel', type: 'button' }, 'In panel'));
+  const t = await turnable('narrow', categorised({ textTools: panel }));
+  const plain = await mount(h(Toolbar, { label: 'Plain' }, h('button', { id: 'plain', type: 'button' }, 'Plain')));
+  const { s } = t;
+  try {
+    await t.focus(s.byName('Emphasis'));
+    for (const held of ['Enter', ' ']) {
+      assert.ok((await s.press({ key: held, repeat: true })).defaultPrevented, `a held ${JSON.stringify(held)} presses again`);
+      assert.ok(!(await s.press({ key: held })).defaultPrevented, `a first ${JSON.stringify(held)} is refused`);
+    }
+    for (const id of ['in-panel', 'plain']) {
+      const el = document.getElementById(id);
+      let event;
+      await act(async () => {
+        event = key(el, { key: 'Enter', repeat: true });
+      });
+      assert.ok(!event.defaultPrevented, `the repeat was taken from ${id}`);
+    }
+  } finally {
+    await plain.unmount();
+    await t.done();
+  }
+});
+
+await it('Toolbar in categories: opening a category closes what a single action had open', async () => {
+  let presses = 0;
+  function Linker() {
+    const [open, setOpen] = React.useState(false);
+    return h(React.Fragment, null,
+      h('button', { type: 'button', 'aria-label': 'Link', 'aria-expanded': open, onClick: () => { presses += 1; setOpen(!open); } }, 'L'),
+      open ? h('div', { 'data-toolbar-panel': '' }, h('button', { type: 'button', 'aria-expanded': 'true' }, 'Within')) : null);
+  }
+  const t = await turnable('narrow', categorised({
+    categories: [
+      { label: 'Emphasis', icon: h('svg'), tools: h(ToggleButton, { label: 'Bold', pressed: false }, h('svg')) },
+      { tool: h(Linker) },
+    ],
+  }));
+  const { s } = t;
+  try {
+    const link = s.byName('Link');
+    await s.enter(link);
+    assert.equal(link.getAttribute('aria-expanded'), 'true');
+    await s.enter(s.byName('Emphasis'));
+    assert.equal(link.getAttribute('aria-expanded'), 'false', 'a panel stayed open with its button out of sight');
+    assert.equal(presses, 2, 'its button was not pressed once');
+    assert.equal(s.focused(), 'Bold');
+  } finally {
+    await t.done();
+  }
+});
+
+await it('Toolbar in categories: Escape in a wide window with a category still chosen is left to the application', async () => {
+  const t = await turnable('narrow');
+  const { s } = t;
+  try {
+    await s.enter(s.byName('Emphasis'));
+    // The sheet alone, with no resize: what the toolbar draws decides, and not what it remembers.
+    await t.lay('wide');
+    await t.focus(s.byName('Bold'));
+    assert.ok(!(await s.press({ key: 'Escape' })).defaultPrevented, 'Escape was taken in a wide window');
+    assert.ok(s.bar.querySelector('.ekd-toolbar-group[data-open]'));
+  } finally {
+    await t.done();
+  }
+});
+
+await it('Toolbar in categories: the swap is marked once there has been one, and not on the first drawing', async () => {
+  const t = await turnable('narrow');
+  const { s } = t;
+  const marked = (selector) => [...s.bar.querySelectorAll(selector)].map((el) => el.hasAttribute('data-swap'));
+  const BOXES = '.ekd-toolbar-category-slot, .ekd-toolbar-group, .ekd-toolbar-single';
+  try {
+    assert.ok(!marked(BOXES).includes(true), 'the row fades in as it is first drawn');
+    await s.enter(s.byName('Emphasis'));
+    assert.ok(!marked(BOXES).includes(false), 'opening a category marks no swap, and nothing fades');
+    await s.enter(s.byName('Back'));
+    assert.ok(!marked(BOXES).includes(false), 'Back marks no swap, and the categories do not fade in');
+  } finally {
+    await t.done();
+  }
 });
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

@@ -94,7 +94,11 @@ import { useBeforePaint } from './viewport.js';
  * its tools. A category whose tools hold a pressed `ToggleButton` (or that is
  * given `on`) carries the pressed toggle's wash and bar, and says so to a
  * screen reader. Going back presses any button in the category that says
- * `aria-expanded="true"`, so no panel or menu stays open out of sight.
+ * `aria-expanded="true"`, and opening a category presses any single action that
+ * does, so no panel or menu stays open out of sight. A held Enter or Space
+ * presses once. A window that crosses 460px keeps focus in the row if it was
+ * there: on the category that holds the tool that went, or on that category's
+ * first tool.
  *
  * The buttons the component draws are named by tooltips, so import
  * `styles/tooltip.css` beside this component's sheet.
@@ -181,13 +185,22 @@ function Category({
   useBeforePaint(() => {
     const tools = group.current;
     if (!tools) return;
-    const read = () =>
-      setPressed(
-        [...tools.querySelectorAll('[aria-pressed="true"]')].some(
-          (el) => !el.closest(OPENED) && !el.matches(':disabled, [aria-disabled="true"]'),
-        ),
+    const find = () =>
+      [...tools.querySelectorAll('[aria-pressed="true"]')].some(
+        (el) => !el.closest(OPENED) && !el.matches(':disabled, [aria-disabled="true"]'),
       );
-    read();
+    const read = () => setPressed(find());
+    const first = find();
+    setPressed(first);
+    // The first reading is no change. A style may already have been computed without it, and the toggle's
+    // transition would fade the wash in as the row is drawn.
+    const button = tools.previousElementSibling?.querySelector<HTMLElement>('[data-ekd-category]');
+    if (first && button) {
+      button.style.transition = 'none';
+      button.setAttribute('data-on', '');
+      void getComputedStyle(button).backgroundColor;
+      button.style.transition = '';
+    }
     const watcher = new MutationObserver(read);
     watcher.observe(tools, { subtree: true, childList: true, attributeFilter: ['aria-pressed', 'aria-disabled', 'disabled'] });
     return () => watcher.disconnect();
@@ -256,6 +269,7 @@ export function Toolbar({
   children,
   onKeyDown,
   onFocus,
+  onBlur,
   ...toolbar
 }: Omit<HTMLAttributes<HTMLDivElement>, 'role' | 'aria-label'> & {
   /** What the row is for. It names the toolbar. */
@@ -284,6 +298,8 @@ export function Toolbar({
   const swapped = useRef(false);
   // Where focus goes once the swapped row is on the page.
   const follow = useRef<{ category: string } | 'tool' | null>(null);
+  // Where focus is in the row, kept when the stylesheet hides that control and the browser lets focus go.
+  const held = useRef<HTMLElement | null>(null);
 
   const rove = (to?: HTMLElement) => {
     const root = ref.current;
@@ -298,12 +314,34 @@ export function Toolbar({
   // application's children, and one may have arrived, gone, or been disabled.
   useEffect(() => rove());
 
-  // A window that crosses 460px changes which controls are on screen with no render.
+  // A window that crosses the categories' width changes which controls are on screen with no render, as a phone
+  // turned on its side does. No width is named here: the stylesheet decides, and this reads what it drew.
   useEffect(() => {
     if (!inCategories) return;
-    const again = () => rove();
-    window.addEventListener('resize', again);
-    return () => window.removeEventListener('resize', again);
+    const drawn = (el: Element) => el.getClientRects().length > 0;
+    const turned = () => {
+      const root = ref.current;
+      // A toolbar that is not drawn at all says nothing about the width.
+      if (!root || !drawn(root)) return;
+      // Only the narrow row draws a category button or Back.
+      const wide = ![...root.querySelectorAll('[data-ekd-category], [data-ekd-back]')].some(drawn);
+      // Narrowed again, the row shows the categories, and the one that held focus has a button to give it to.
+      if (wide) setChosen(null);
+      const now = document.activeElement;
+      // Focus that was in the row, whether the browser still has it there or has just let it go.
+      const was = root.contains(now) ? (now as HTMLElement) : now === document.body ? held.current : null;
+      rove();
+      if (!was?.isConnected || drawn(was)) return;
+      const group = was.closest<HTMLElement>('.ekd-toolbar-group') ?? was.closest('.ekd-toolbar-category-slot')?.nextElementSibling;
+      const next = wide
+        ? group && controls(group as HTMLElement, true)[0]
+        : group?.previousElementSibling?.querySelector<HTMLElement>('[data-ekd-category]');
+      if (!next) return;
+      rove(next);
+      next.focus();
+    };
+    window.addEventListener('resize', turned);
+    return () => window.removeEventListener('resize', turned);
   }, [inCategories]);
 
   useBeforePaint(() => {
@@ -323,7 +361,14 @@ export function Toolbar({
 
   // Focus follows the row where it was in the row, or where no pointer made the click (a key, a screen reader).
   const follows = (event?: MouseEvent) => !event || event.detail === 0 || !!ref.current?.contains(document.activeElement);
+  // Presses what says it is expanded in `where`, which is about to leave the screen: a panel or a menu would stay
+  // open with its button out of sight.
+  const shut = (where: string) =>
+    ref.current?.querySelectorAll<HTMLElement>(`${where} [aria-expanded="true"]`).forEach((el) => {
+      if (!el.closest(OPENED)) el.click();
+    });
   const show = (category: string, event: MouseEvent) => {
+    shut('.ekd-toolbar-single');
     swapped.current = true;
     follow.current = follows(event) ? 'tool' : null;
     setChosen(category);
@@ -331,10 +376,7 @@ export function Toolbar({
   const back = (event?: MouseEvent) => {
     if (open === null) return;
     follow.current = follows(event) ? { category: open } : null;
-    // A panel or a menu opened from this category would stay open where it cannot be seen.
-    ref.current?.querySelectorAll<HTMLElement>('.ekd-toolbar-group[data-open] [aria-expanded="true"]').forEach((el) => {
-      if (!el.closest(OPENED)) el.click();
-    });
+    shut('.ekd-toolbar-group[data-open]');
     setChosen(null);
   };
 
@@ -345,6 +387,12 @@ export function Toolbar({
     if (event.defaultPrevented || !root || event.altKey || event.ctrlKey || event.metaKey) return;
     // An open menu inside the row, and a panel the row holds, have the arrow keys while focus is in them.
     if (target.closest(OPENED)) return;
+    // A held key presses once. A category hands focus straight to a toggle, which would go on turning. Only with
+    // categories: a toolbar given children is as it was.
+    if (inCategories && event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'Escape' && open !== null) {
       // Not in a wide window, where there is no Back and every tool is in the row.
       if (!root.querySelector('.ekd-toolbar-group[data-open] [data-ekd-back]')?.getClientRects().length) return;
@@ -384,9 +432,21 @@ export function Toolbar({
       onKeyDown={handleKeyDown}
       onFocus={(event) => {
         onFocus?.(event);
+        held.current = event.target as HTMLElement;
         // Focus that arrived by a press makes that control the row's stop.
         const root = ref.current;
         if (root && controls(root, inCategories).includes(event.target as HTMLElement)) rove(event.target as HTMLElement);
+      }}
+      onBlur={(event) => {
+        onBlur?.(event);
+        // The reader put focus down or took it elsewhere. A control with no box has had it taken, and is kept.
+        if (
+          inCategories &&
+          !ref.current?.contains(event.relatedTarget) &&
+          (event.target as HTMLElement).getClientRects().length
+        ) {
+          held.current = null;
+        }
       }}
     >
       {categories

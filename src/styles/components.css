@@ -3315,8 +3315,13 @@ dialog .ekd-field-numbers,
 }
 /* A toolbar in categories (the owner, 8 December 2026: "on phone we should
    show categories, click should open specific tools of said category (with the
-   first item being a back button)"). Both states are in the page, and the 460px
-   of the wrap above chooses between them.
+   first item being a back button)"). Both states are in the page, and the query
+   below chooses between them.
+
+   That query is the categories' own. It names the width of the wrap above
+   today, and need not: where the categories stop is under review, and the wrap
+   and its cap of five are a toolbar given children's, which stays as it is. The
+   TypeScript names no width.
 
    From 460px up the component's own boxes are not there: no category button and
    no Back, and a category's group and a single action are `display: contents`,

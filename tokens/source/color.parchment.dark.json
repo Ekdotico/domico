@@ -164,6 +164,46 @@
     "$value": "oklch(33% 0.055 96)",
     "$type": "color"
   },
+  "hl-mark-green": {
+    "$value": "oklch(35% 0.06 150)",
+    "$type": "color"
+  },
+  "hl-mark-blue": {
+    "$value": "oklch(35% 0.06 245)",
+    "$type": "color"
+  },
+  "hl-mark-pink": {
+    "$value": "oklch(35% 0.07 350)",
+    "$type": "color"
+  },
+  "hl-mark-orange": {
+    "$value": "oklch(36% 0.07 45)",
+    "$type": "color"
+  },
+  "fg-mark-red": {
+    "$value": "oklch(76% 0.12 25)",
+    "$type": "color"
+  },
+  "fg-mark-orange": {
+    "$value": "oklch(78% 0.11 60)",
+    "$type": "color"
+  },
+  "fg-mark-green": {
+    "$value": "oklch(78% 0.11 150)",
+    "$type": "color"
+  },
+  "fg-mark-blue": {
+    "$value": "oklch(77% 0.09 252)",
+    "$type": "color"
+  },
+  "fg-mark-purple": {
+    "$value": "oklch(76% 0.11 312)",
+    "$type": "color"
+  },
+  "fg-mark-grey": {
+    "$value": "oklch(73% 0.008 80)",
+    "$type": "color"
+  },
   "accent-xref": {
     "$value": "oklch(71.75% 0.0808 246.78)",
     "$type": "color"

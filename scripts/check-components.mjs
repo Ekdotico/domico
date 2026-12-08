@@ -10761,4 +10761,87 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
   }
 });
 
+// A writer's own colours (slice D10). The names are the ones the editor stores,
+// so they are written out here and not read from the stylesheet. jsdom cascades
+// by specificity, then order, and inherits `color`, so what a nesting draws is
+// computed; for forced colours, which it does not emulate, the blocks of that
+// query are unwrapped where they stand, so that a rule which loses to a heavier
+// one outside it loses here too.
+await it('A writer\'s text colour and highlight are drawn by the names the editor stores, keep through forced colours, and are all measured', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const TONES = ['red', 'orange', 'green', 'blue', 'purple', 'grey'];
+  const WASHES = ['green', 'blue', 'pink', 'orange'];
+  const tone = (name, inner = 'x', id = '') => `<span data-text-tone data-tone="${name}"${id && ` id="${id}"`}>${inner}</span>`;
+  const markup = [
+    ...TONES.map((n) => tone(n, 'x', `tone-${n}`)),
+    ...[...WASHES, 'yellow', 'teal'].map((n) => `<mark data-tone="${n}" id="wash-${n}">x</mark>`),
+    '<mark id="wash-none">x</mark>',
+    tone('teal', 'x', 'tone-teal'),
+    '<span data-tone="red" id="not-a-tone">x</span>',
+    tone('blue', '<mark id="mark-in-tone">x</mark>'),
+    `<mark data-tone="pink">${tone('green', 'x', 'tone-in-mark')}</mark>`,
+    `<a href="#">${tone('red', 'x', 'tone-in-link')}</a>`,
+    ...TONES.map((n) => `<a href="#">${tone(n, `<mark id="mark-in-${n}-in-link">x</mark>`)}</a>`),
+    `<a href="#">${tone('teal', '<mark id="mark-in-unknown-in-link">x</mark>')}</a>`,
+    '<a href="#"><mark id="mark-in-link">x</mark></a>',
+    '<mark data-tone="green"><a href="#" id="link-in-mark">x</a></mark>',
+  ].join(' ');
+
+  for (const file of ['editor.css', 'components.css']) {
+    const raw = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const { css, everything } = cssRules(raw);
+    const drawn = (sheet) => {
+      const win = new JSDOM(`<style>${sheet}</style><div class="ekd-editor"><p id="text">${markup}</p></div>`).window;
+      return (id, property) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(property);
+    };
+    const look = drawn(css);
+    const ink = look('text', 'color');
+    for (const n of TONES) assert.equal(look(`tone-${n}`, 'color'), `var(--fg-mark-${n})`, `${file}: the ${n} text colour is not drawn`);
+    for (const n of WASHES) assert.equal(look(`wash-${n}`, 'background'), `var(--hl-mark-${n})`, `${file}: the ${n} highlight is not drawn`);
+    for (const n of ['none', 'yellow', 'teal']) assert.equal(look(`wash-${n}`, 'background'), 'var(--hl-mark)', `${file}: a highlight named "${n}" is not the yellow of --hl-mark`);
+    for (const id of ['tone-teal', 'not-a-tone']) assert.equal(look(id, 'color'), ink, `${file}: ${id} draws a colour for a name or an element outside the contract`);
+    assert.equal(look('mark-in-tone', 'color'), 'var(--fg-mark-blue)', `${file}: a highlight inside a coloured run loses the colour`);
+    assert.equal(look('tone-in-mark', 'color'), 'var(--fg-mark-green)', `${file}: a coloured run inside a highlight loses the colour`);
+    assert.equal(look('tone-in-link', 'color'), 'var(--fg-mark-red)', `${file}: a coloured run in a link loses the colour`);
+    for (const n of TONES) assert.equal(look(`mark-in-${n}-in-link`, 'color'), `var(--fg-mark-${n})`, `${file}: a highlight in a ${n} run in a link loses the colour`);
+    assert.equal(look('mark-in-link', 'color'), 'var(--fg-1)', `${file}: a highlight in a link takes the accent, which does not hold on a wash`);
+    assert.equal(look('mark-in-unknown-in-link', 'color'), 'var(--fg-1)', `${file}: a highlight in a run with an unknown name, in a link, takes the accent, which does not hold on a wash`);
+    assert.equal(look('link-in-mark', 'color'), ink, `${file}: a link in a highlight takes the accent, which does not hold on a wash`);
+
+    // Forced colours: one text colour and one highlight, the system's.
+    const FORCED = '@media (forced-colors: active)';
+    const forced = drawn(everything
+      .flatMap((b) => (b.inner ? (b.prelude === FORCED ? b.inner : []) : [b]))
+      .map((r) => `${r.prelude} {${r.body}}`)
+      .join('\n')
+      // jsdom resolves a system colour to an RGB triplet, which a token could not be told from: each
+      // stands as a name it keeps.
+      .replace(/\bMarkText\b/g, 'var(--system-marktext)')
+      .replace(/\bMark\b/g, 'var(--system-mark)'));
+    for (const n of TONES) assert.equal(forced(`tone-${n}`, 'color'), forced('text', 'color'), `${file}: in forced colours the ${n} text keeps a colour of its own`);
+    for (const n of [...WASHES, 'yellow', 'none']) {
+      assert.equal(forced(`wash-${n}`, 'background'), 'var(--system-mark)', `${file}: in forced colours the ${n} highlight is not drawn`);
+      assert.equal(forced(`wash-${n}`, 'color'), 'var(--system-marktext)', `${file}: in forced colours the text of the ${n} highlight is not MarkText`);
+    }
+    for (const id of ['tone-in-mark', 'mark-in-tone', ...TONES.map((n) => `mark-in-${n}-in-link`), 'mark-in-unknown-in-link', 'mark-in-link']) {
+      assert.equal(forced(id, 'color'), 'var(--system-marktext)', `${file}: in forced colours ${id} is not MarkText on Mark`);
+    }
+
+    // Every colour the sheet draws by these names is one the contrast guard holds, tone on wash included.
+    const pairs = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('./check-contrast.mjs', import.meta.url)), '--pairs'], { encoding: 'utf8' }));
+    const held = (fg, bg) => pairs.some(([f, b, t]) => f === fg && b === bg && t >= 4.5);
+    const used = (prefix) => [...new Set([...raw.matchAll(new RegExp(`var\\(--(${prefix}-[a-z]+)\\)`, 'g'))].map((m) => m[1]))].sort();
+    assert.deepEqual(used('fg-mark'), TONES.map((n) => `fg-mark-${n}`).sort(), `${file}: the tones it draws are not the six the editor stores`);
+    assert.deepEqual(used('hl-mark'), WASHES.map((n) => `hl-mark-${n}`).sort(), `${file}: the washes it draws are not the four beside --hl-mark`);
+    for (const wash of ['hl-mark', ...used('hl-mark')]) {
+      for (const fg of ['fg-1', 'fg-2', ...used('fg-mark')]) assert.ok(held(fg, wash), `--${fg} on --${wash} is not a pair check:contrast holds`);
+    }
+    for (const fg of used('fg-mark')) {
+      for (const bg of ['bg-surface', 'bg-surface-2', 'accent-soft', 'ok-soft', 'warn-soft']) assert.ok(held(fg, bg), `--${fg} on --${bg} is not a pair check:contrast holds`);
+    }
+  }
+});
+
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

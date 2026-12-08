@@ -4615,6 +4615,39 @@ button.ekd-sync-control:hover {
   background: var(--accent);
   color: var(--accent-ink);
 }
+/* A writer's own colour, for the text and under it, keyed by the name the
+   editor stores: `<span data-text-tone data-tone="red">` for the text and
+   `<mark data-tone="green">` under it. A highlight with no name, and one named
+   yellow, is --hl-mark above. A `span` with any other name keeps the ink round
+   it, and a `mark` with any other name is the yellow. The system gives these
+   colours no meaning: the writer chose them, and nothing in the system reads
+   them. Every tone holds 4.5:1 on each ground a document's text stands on and
+   on each of the five washes (`check:contrast`), so a toned run inside a link
+   takes the tone and keeps the link's underline and weight. The last rule is
+   for a highlight inside a toned run inside a link, which would otherwise take
+   the ink of the link rule above and lose the writer's colour. It names the
+   six: a run with any other name has no colour of its own to hand on, and its
+   highlight must keep that ink, not take the link's accent. */
+.ekd-editor span[data-text-tone][data-tone="red"] { color: var(--fg-mark-red); }
+.ekd-editor span[data-text-tone][data-tone="orange"] { color: var(--fg-mark-orange); }
+.ekd-editor span[data-text-tone][data-tone="green"] { color: var(--fg-mark-green); }
+.ekd-editor span[data-text-tone][data-tone="blue"] { color: var(--fg-mark-blue); }
+.ekd-editor span[data-text-tone][data-tone="purple"] { color: var(--fg-mark-purple); }
+.ekd-editor span[data-text-tone][data-tone="grey"] { color: var(--fg-mark-grey); }
+.ekd-editor mark[data-tone="green"] { background: var(--hl-mark-green); }
+.ekd-editor mark[data-tone="blue"] { background: var(--hl-mark-blue); }
+.ekd-editor mark[data-tone="pink"] { background: var(--hl-mark-pink); }
+.ekd-editor mark[data-tone="orange"] { background: var(--hl-mark-orange); }
+.ekd-editor a span[data-text-tone]:is([data-tone="red"], [data-tone="orange"], [data-tone="green"], [data-tone="blue"], [data-tone="purple"], [data-tone="grey"]) mark { color: inherit; }
+/* Forced colours keep one highlight and one text colour, the system's: every
+   tone is the colour of the text round it and every wash is Mark. Which of the
+   five a passage had is not shown there, and nothing depends on it. These stand
+   here because each is as specific as the rule it takes back. */
+@media (forced-colors: active) {
+  .ekd-editor span[data-text-tone][data-tone] { color: inherit; }
+  .ekd-editor mark[data-tone] { background: Mark; color: MarkText; }
+  .ekd-editor a span[data-text-tone][data-tone] mark { color: MarkText; }
+}
 
 /* How a writer lays out one block. Five attributes on a paragraph or a
    heading (an h2, h3 or h4 carrying `data-level`, or an h1 to h3 without),

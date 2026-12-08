@@ -523,6 +523,10 @@ export function Tooltip({
         // can open it just before the press, so by the time the press
         // arrives the tooltip may already be up, and a press that closed
         // whatever was showing would close it on the tap that opened it.
+        // The press decides from here, so an opening wait still running is
+        // dropped: it would bring back a tip that a second press put away.
+        clearTimeout(timers.current.open);
+        timers.current.open = undefined;
         if (held.current.pinned) {
           held.current.pinned = false;
           setDismissed(true);
@@ -545,13 +549,12 @@ export function Tooltip({
       onPointerEnter={(event) => {
         // A touch has no hover; its press is the text trigger's own.
         if (event.pointerType === 'touch') return;
-        // Back from the gap, or onto the tip: it was open and was about to close, and stays.
-        if (timers.current.close) {
-          clearTimeout(timers.current.close);
-          timers.current.close = undefined;
-          return;
-        }
-        if (held.current.hover || timers.current.open) return;
+        clearTimeout(timers.current.close);
+        timers.current.close = undefined;
+        // Back from the gap, or onto the tip: it was open and was about to close, and stays. One that Escape put away
+        // is not open, though the pointer still counts as holding it (it came back inside the closing wait, or Escape
+        // ended that wait), so this is an arrival like any other.
+        if ((held.current.hover && !dismissed) || timers.current.open) return;
         timers.current.open = setTimeout(() => {
           timers.current.open = undefined;
           hold({ hover: true });

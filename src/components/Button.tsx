@@ -238,7 +238,7 @@ export function Button({
       data-size={size === 'small' ? 'small' : undefined}
       data-edge={variant === 'quiet' ? edge : undefined}
       data-icon-only={iconOnly ? '' : undefined}
-      // A quiet button whose icon and pending label stand as one centred pair has the same padding on both sides.
+      // A quiet button whose icon and pending label stand in one held cell has the same padding on both sides.
       data-leading-icon={icon != null && !iconOnly && !(variant === 'quiet' && button.pendingLabel != null) ? '' : undefined}
       lead={iconFor(icon, size)}
       holdWidth

@@ -2866,7 +2866,7 @@ await it('Tooltip opens after 350ms of a mouse and at once on keyboard focus, an
     await clock.tick(500);
     await pointerOn(wrapper, 'pointerover');
     await clock.tick(350);
-    assert.ok(isOpen(), 'Escape during the closing wait left the tooltip gone for every later arrival');
+    assert.ok(isOpen(), 'Escape during the closing wait left the tooltip not shown on the next arrival');
     // A press on the control puts it away at once; a scroll does too.
     await act(async () => history.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
     assert.ok(isOpen(), 'a press on another control closed this tooltip');
@@ -2910,6 +2910,15 @@ await it('Tooltip opens after 350ms of a mouse and at once on keyboard focus, an
     await clock.tick(120);
     assert.ok(document.activeElement === history, 'the case lost the focus it is about');
     assert.ok(!isOpen(wrapped), 'the tooltip stayed up on the focus a mouse press left');
+
+    // An arriving pointer, pressed twice inside the opening wait: put away, and it stays away.
+    await pointerOn(wrapper, 'pointerover');
+    await act(async () => trigger.click());
+    await act(async () => trigger.click());
+    await clock.tick(400);
+    assert.ok(!isOpen(), 'the opening wait brought back a tip that two presses had put away');
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
 
     // The package's own trigger, pressed with no hover and no keyboard: a touch.
     // The press pins it, the next unpins it, and a press elsewhere releases it.
@@ -8345,18 +8354,23 @@ await it('The editor holds its heading look, its spacing, its link notice, its d
     }
   }
 
-  // The notice after a link that opens a new tab: the alternative text of an
-  // empty string, so it is read and nothing is drawn, only on a link under the
-  // editor, and not twice. An element has one ::after, and in a document that
-  // is not edited the reset's arrow is in it, so these rules set `content` and
-  // nothing else: a box or a position here takes the arrow's drawing away, as
-  // 0.52.0's .sr-only drawing did.
+  // The notice after a link that opens a new tab: the alternative text of a word
+  // joiner, so it is read and no glyph is drawn, only on a link under the
+  // editor, and not twice. The joiner is not decoration: after an empty string
+  // WebKit starts lines with the punctuation that follows a link. An element has
+  // one ::after, and in a document that is not edited the reset's arrow is in
+  // it, so the rules set `content`, and `overflow` so the joiner is not that
+  // box's baseline, and nothing else: a box or a position here takes the arrow's
+  // drawing away, as 0.52.0's .sr-only drawing did.
   const declarations = (rule) => rule?.body.split(';').map((d) => d.trim()).filter(Boolean);
+  const JOINER = '"\\2060"';
   const notice = ruleFor('.ekd-editor :where(a)[target="_blank"]::after');
   assert.ok(notice, 'a link that opens a new tab has no notice');
-  assert.deepEqual(declarations(notice), ['content: "" / " (opens in a new tab)"'], 'the notice is not alternative text alone: a drawing here takes the place of the arrow in a document that is not edited');
+  assert.equal(declarations(notice)[0], `content: ${JOINER} / " (opens in a new tab)"`, 'the notice is not the alternative text of a word joiner: WebKit breaks before the punctuation after a link');
+  assert.ok(declarations(notice).includes('overflow: hidden'), 'without overflow: hidden the joiner is the arrow box\'s baseline, and a read-only line with an arrow grows');
+  assert.equal(declarations(notice).length, 2, 'the notice sets more than its words: a drawing here takes the place of the arrow');
   const cancel = ruleFor('.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after');
-  assert.deepEqual(declarations(cancel), ['content: ""'], 'a link with its own notice is told twice, or loses the arrow');
+  assert.deepEqual(declarations(cancel), [`content: ${JOINER} / ""`], 'a link with its own notice is told twice, or has the joiner in its name, or loses it before punctuation');
   assert.ok(!selectors(notice.prelude).some((s) => s.includes(':has(')), 'the notice has :has() in its own selector, and a browser without it would draw no notice');
   for (const b of top) {
     for (const s of selectors(b.prelude)) {
@@ -8403,7 +8417,7 @@ await it('The editor holds its heading look, its spacing, its link notice, its d
   const GREEK_NOTICE = ' (ανοίγει σε νέα καρτέλα)';
   const greekNotice = ruleFor('.ekd-editor :where(a)[target="_blank"]:lang(el)::after');
   assert.ok(greekNotice, 'a link in a passage marked Greek has no Greek notice');
-  assert.deepEqual(declarations(greekNotice), [`content: "" / "${GREEK_NOTICE}"`], 'the Greek notice does not say what the owner approved, or sets more than its words');
+  assert.deepEqual(declarations(greekNotice), [`content: ${JOINER} / "${GREEK_NOTICE}"`], 'the Greek notice does not say what the owner approved, has no joiner, or sets more than its words');
   assert.ok(at('.ekd-editor :where(a)[target="_blank"]::after') < at('.ekd-editor :where(a)[target="_blank"]:lang(el)::after'), 'the Greek notice is before the English rule and loses to it');
   assert.ok(at('.ekd-editor :where(a)[target="_blank"]:lang(el)::after') < at('.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after'), 'the Greek notice is after the cancelling rule, and a link with its own notice is told twice in Greek');
 
@@ -10920,8 +10934,12 @@ await it('An empty live region in a dialog\'s body takes no gap, and takes its p
     for (const id of ['status', 'alert']) {
       assert.equal(of(id, 'position'), 'absolute', `${file}: an empty ${id} region takes a row of the body, and its gap`);
       assert.notEqual(of(id, 'display'), 'none', `${file}: the empty ${id} region is not rendered, and may not be announced`);
+      assert.equal(of(id, 'clip-path'), 'inset(50%)', `${file}: a box an application gives the empty ${id} region is painted`);
     }
-    for (const id of ['speaking', 'plain', 'deeper']) assert.notEqual(of(id, 'position'), 'absolute', `${file}: ${id} was taken out of the body's flow`);
+    for (const id of ['speaking', 'plain', 'deeper']) {
+      assert.notEqual(of(id, 'position'), 'absolute', `${file}: ${id} was taken out of the body's flow`);
+      assert.notEqual(of(id, 'clip-path'), 'inset(50%)', `${file}: ${id} is clipped away`);
+    }
   }
 });
 

@@ -1073,8 +1073,10 @@ no exit either, since React removes it at once. Where reduced motion is asked
 for, it appears and goes at once.
 
 A live region (`role="status"` or `role="alert"`) that is a direct child of the
-body takes no row and no gap while it is empty, so it can be in the page before
-it speaks, which is what lets it be announced.
+body is out of flow and clipped while it is empty, so it takes no row and no gap
+and paints nothing, and it can be in the page before it speaks, which is what
+lets it be announced. When words arrive it takes its row, with whatever box the
+application gives it.
 
 `kind="drawer"` docks the same dialog at the inline end of the window, full
 height and 320px wide at most, and it slides in from that edge (from the left
@@ -3141,14 +3143,20 @@ them.
     is what says which colour it is.
 - A link that opens a new tab (`target="_blank"`) is followed by the notice
   "(opens in a new tab)" as the alternative text of its `::after`
-  (`content: "" / "…"`): it draws nothing, a screen reader is given it as part
-  of the link's name, and the pseudo-element is still the arrow's, so a document
-  that is not edited keeps the arrow beside it. An editable one has no arrow, as
-  before. In a passage marked Greek (`lang="el"` on the link or on anything that
-  holds it) the words are Greek, "(ανοίγει σε νέα καρτέλα)", and in any other
-  language they are English. A link that holds its own `.sr-only` notice, as the
-  package's components write one, is given none. Safari before 17.4 and Firefox
-  before 128 do not know the form: they draw the arrow and are given no notice.
+  (`content: "\2060" / "…"`): a screen reader is given it as part of the link's
+  name, and none of its words are drawn. The content is a word joiner, which
+  keeps a link and the punctuation after it on one line in WebKit.
+  `overflow: hidden` on the same rule keeps the read-only arrow on its line,
+  where the joiner would otherwise raise it. The pseudo-element is still the
+  arrow's, so a document that is not edited keeps the arrow beside the link, and
+  an editable one has none, as before. In a passage marked Greek (`lang="el"` on
+  the link or on anything that holds it) the words are Greek, "(ανοίγει σε νέα
+  καρτέλα)", and in any other language they are English. A link that holds its
+  own `.sr-only` notice, as the package's components write one, is given none.
+  Safari before 17.4 and Firefox before 128 do not know the form, and that
+  includes versions the suite supports (NFR-IC-05), Firefox 120 to 127 and
+  Safari 17.0 to 17.3. No notice is read there: a document that is not edited
+  draws the arrow, and one that is edited draws none.
 - Five attributes lay out one block, on a paragraph or a heading, in the form
   the editor writes: `data-align` (`center`, `right`, `justify`),
   `data-spacing` (`single`, `oneHalf`, `double`), `data-after` (`none`,
@@ -3474,8 +3482,12 @@ The white-space of a ProseMirror root is here: `.ekd-editor.ProseMirror`, the
 element Tiptap mounts, editable or not, is `pre-wrap`. Tiptap's own stylesheet
 asks for `break-spaces`, which with this one's hyphenation began wrapped lines
 with a space in Chromium. The price is that spaces typed at the end of a full
-line hang there and do not wrap. An `.ekd-editor` that is not mounted keeps the
-white-space of its page, and an editor of another kind sets its own.
+line hang there and do not wrap. In Firefox and WebKit the text now sets in
+slightly fewer lines than before, as the prototype sets it. A pasted run of
+spaces at the end of a full line can carry the caret past the column, off the
+screen at phone width in Chromium and WebKit, and a tab there does not hang in
+Chromium or Firefox. An `.ekd-editor` that is not mounted keeps the white-space
+of its page, and an editor of another kind sets its own.
 
 ---
 

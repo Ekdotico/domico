@@ -523,6 +523,10 @@ export function Tooltip({
         // can open it just before the press, so by the time the press
         // arrives the tooltip may already be up, and a press that closed
         // whatever was showing would close it on the tap that opened it.
+        // The press decides from here, so an opening wait still running is
+        // dropped: it would bring back a tip that a second press put away.
+        clearTimeout(timers.current.open);
+        timers.current.open = undefined;
         if (held.current.pinned) {
           held.current.pinned = false;
           setDismissed(true);

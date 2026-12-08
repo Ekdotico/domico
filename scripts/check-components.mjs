@@ -11274,6 +11274,8 @@ await it('Toolbar in categories, in the stylesheet: one row with no cap of five,
   assert.equal(declared(open, 'align-items'), 'center');
   for (const property of ['padding', 'margin', 'border', 'block-size', 'min-block-size']) assert.equal(declared(open, property), undefined, `the open category declares ${property}, and the row's height changes`);
   assert.ok(!/overflow/.test(raw), 'a toolbar scrolls');
+  // The focus ring is the base layer's in both states and in forced colours: this sheet draws no outline over it.
+  assert.ok(!/outline/.test(raw), 'the toolbar draws over the focus ring');
   // The chevron beside the drawing, in one box of the toggle's size.
   assert.equal(declared(ruleFor('.ekd-toolbar-category'), 'grid-auto-flow'), 'column');
   // The swap: a fade by the motion tokens, only once the row has been swapped, and none under reduced motion.

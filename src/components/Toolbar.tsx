@@ -2,12 +2,20 @@
 
 import {
   forwardRef,
+  Fragment,
   useEffect,
+  useId,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type HTMLAttributes,
   type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
 } from 'react';
+import { Tooltip } from './Tooltip.js';
+import { ChevronDownIcon, ChevronLeftIcon } from './icons.js';
+import { useBeforePaint } from './viewport.js';
 
 /**
  * Toolbar, ToolbarSeparator and ToggleButton: a row of controls with one Tab
@@ -66,25 +74,184 @@ import {
  * Before the page is interactive every control is a Tab stop; the single stop
  * is set when the component mounts.
  *
+ * Categories. Give the controls as `categories` instead of children and a
+ * narrow window shows them a category at a time:
+ *
+ *   <Toolbar label="Formatting" floating categories={[
+ *     { label: 'Emphasis', icon: <BallpenIcon />, tools: <>{bold}{italic}</> },
+ *     { label: 'Paragraph', icon: <PilcrowIcon />, tools: alignment },
+ *     { tool: link },
+ *   ]} />
+ *
+ * From 460px up the row is every tool in order, with a hairline between one
+ * entry and the next, and a named group round each category's tools. Under
+ * 460px it is one button per category, and each `tool` entry as itself. A
+ * press on a category puts Back and that category's tools in the row. Back and
+ * Escape return, with focus on the category that was open. Focus follows the
+ * row only where it was already in the row, or where no pointer made the
+ * click: over a selection a touch must leave focus in the text, so a floating
+ * toolbar cancels `mousedown` on its own buttons, as the application does on
+ * its tools. A category whose tools hold a pressed `ToggleButton` (or that is
+ * given `on`) carries the pressed toggle's wash and bar, and says so to a
+ * screen reader. Going back presses any button in the category that says
+ * `aria-expanded="true"`, so no panel or menu stays open out of sight.
+ *
+ * The buttons the component draws are named by tooltips, so import
+ * `styles/tooltip.css` beside this component's sheet.
+ *
  * Styles ship in `@ekdotico/domico/styles/toolbar.css`.
  */
 
 const CONTROL = 'button, select, a[href]';
 
+// What the row opens, and whose controls are its own: a menu, and a panel the application marks.
+const OPENED = '[role="menu"], [data-toolbar-panel]';
+
 /**
  * The controls of a toolbar, in document order. Not the items of a menu that is open inside it, and not what is
  * inside a panel the toolbar holds (`data-toolbar-panel`): a panel's controls take Tab and the arrow keys for
- * themselves, and the row's one Tab stop stays on the row.
+ * themselves, and the row's one Tab stop stays on the row. With `onScreen`, only those with a box: a toolbar in
+ * categories holds both its states, and the stylesheet shows one.
  */
-function controls(root: HTMLElement): HTMLElement[] {
+function controls(root: HTMLElement, onScreen = false): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(CONTROL)].filter(
-    (el) => !el.closest('[role="menu"], [data-toolbar-panel]') && !el.matches(':disabled'),
+    (el) => !el.closest(OPENED) && !el.matches(':disabled') && (!onScreen || el.getClientRects().length > 0),
+  );
+}
+
+/**
+ * One entry of a toolbar given `categories`: a named category of controls, or one action that stays in the row as
+ * itself.
+ */
+export type ToolbarEntry =
+  | {
+      /** The category's name, which names its button and its group. No two categories share one. */
+      label: string;
+      /** The drawing on the category's button in a narrow window. An icon, with no title of its own. */
+      icon: ReactNode;
+      /** The category's controls, as they would be written as children. */
+      tools: ReactNode;
+      /** Says something in the category is on, for a state that no pressed `ToggleButton` among the tools says. */
+      on?: boolean;
+      tool?: never;
+    }
+  | {
+      /** One control that opens nothing and is in the row at every width. */
+      tool: ReactNode;
+      label?: never;
+    };
+
+const rule = (className?: string) => (
+  <span
+    className={['ekd-toolbar-separator', className].filter(Boolean).join(' ')}
+    role="separator"
+    aria-orientation="vertical"
+  />
+);
+
+/** A category: its button for the narrow row, and the group of its tools with Back before them. */
+function Category({
+  entry,
+  open,
+  away,
+  swapped,
+  floating,
+  backLabel,
+  onDescription,
+  placement,
+  onOpen,
+  onBack,
+}: {
+  entry: Extract<ToolbarEntry, { label: string }>;
+  open: boolean;
+  /** Some category is open, so no category button is in the row. */
+  away: boolean;
+  swapped: boolean;
+  floating: boolean;
+  backLabel: string;
+  onDescription: string;
+  placement?: 'top' | 'bottom';
+  onOpen: (event: MouseEvent) => void;
+  onBack: (event: MouseEvent) => void;
+}) {
+  const id = useId();
+  const group = useRef<HTMLDivElement>(null);
+  const [pressed, setPressed] = useState(false);
+  // Read from the page and watched there: a tool may be the application's own component, holding its own state.
+  useBeforePaint(() => {
+    const tools = group.current;
+    if (!tools) return;
+    const read = () =>
+      setPressed(
+        [...tools.querySelectorAll('[aria-pressed="true"]')].some(
+          (el) => !el.closest(OPENED) && !el.matches(':disabled, [aria-disabled="true"]'),
+        ),
+      );
+    read();
+    const watcher = new MutationObserver(read);
+    watcher.observe(tools, { subtree: true, childList: true, attributeFilter: ['aria-pressed', 'aria-disabled', 'disabled'] });
+    return () => watcher.disconnect();
+  }, []);
+  const on = pressed || entry.on === true;
+  // Over a selection the press must not take the selection from the text.
+  const keepSelection = floating ? (event: MouseEvent) => event.preventDefault() : undefined;
+  const swap = swapped ? '' : undefined;
+
+  return (
+    <>
+      <span className="ekd-toolbar-category-slot" data-away={away ? '' : undefined} data-swap={swap}>
+        <Tooltip content={entry.label} placement={placement}>
+          <button
+            type="button"
+            className="ekd-toggle ekd-toolbar-category"
+            aria-label={entry.label}
+            aria-expanded={open}
+            aria-controls={id}
+            aria-describedby={on ? `${id}on` : undefined}
+            data-on={on ? '' : undefined}
+            data-ekd-category={entry.label}
+            onMouseDown={keepSelection}
+            onClick={onOpen}
+          >
+            {entry.icon}
+            <ChevronDownIcon size={12} />
+          </button>
+        </Tooltip>
+        {on ? (
+          <span id={`${id}on`} hidden>
+            {onDescription}
+          </span>
+        ) : null}
+      </span>
+      <div
+        ref={group}
+        id={id}
+        role="group"
+        aria-label={entry.label}
+        className="ekd-toolbar-group"
+        data-open={open ? '' : undefined}
+        data-swap={swap}
+      >
+        <span className="ekd-toolbar-back-slot">
+          <Tooltip content={backLabel} placement={placement}>
+            <button type="button" className="ekd-toggle" aria-label={backLabel} data-ekd-back="" onMouseDown={keepSelection} onClick={onBack}>
+              <ChevronLeftIcon />
+            </button>
+          </Tooltip>
+        </span>
+        {entry.tools}
+      </div>
+    </>
   );
 }
 
 export function Toolbar({
   label,
   floating = false,
+  categories,
+  backLabel = 'Back',
+  onDescription = 'A tool in it is on',
+  tooltipPlacement,
   className,
   children,
   onKeyDown,
@@ -95,16 +262,33 @@ export function Toolbar({
   label: string;
   /** Draws the row as a raised surface, for a toolbar placed over a selection. Show it once the selection is complete, not during a drag. */
   floating?: boolean;
+  /** The controls by category, in place of children: from 460px up one row, under it a category at a time. */
+  categories?: readonly ToolbarEntry[];
+  /** The name of the button that returns to the categories. */
+  backLabel?: string;
+  /** What a screen reader hears of a category that holds something that is on. */
+  onDescription?: string;
+  /** The side the tooltips of the category buttons and of Back open on, where it fits. */
+  tooltipPlacement?: 'top' | 'bottom';
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // The control Tab returns to. An element and not an index: the controls can
   // change between renders, and the one that had focus is still the one.
   const current = useRef<HTMLElement | null>(null);
 
+  const inCategories = categories !== undefined;
+  // The category whose tools the narrow row shows, by name. A name that has gone is no category.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const open = categories?.some((entry) => entry.label === chosen) ? chosen : null;
+  // True once the row has been swapped: the fade is for a change, and not for the row's first frame.
+  const swapped = useRef(false);
+  // Where focus goes once the swapped row is on the page.
+  const follow = useRef<{ category: string } | 'tool' | null>(null);
+
   const rove = (to?: HTMLElement) => {
     const root = ref.current;
     if (!root) return;
-    const list = controls(root);
+    const list = controls(root, inCategories);
     if (to) current.current = to;
     if (!current.current || !list.includes(current.current)) current.current = list[0] ?? null;
     for (const el of list) el.tabIndex = el === current.current ? 0 : -1;
@@ -114,15 +298,65 @@ export function Toolbar({
   // application's children, and one may have arrived, gone, or been disabled.
   useEffect(() => rove());
 
+  // A window that crosses 460px changes which controls are on screen with no render.
+  useEffect(() => {
+    if (!inCategories) return;
+    const again = () => rove();
+    window.addEventListener('resize', again);
+    return () => window.removeEventListener('resize', again);
+  }, [inCategories]);
+
+  useBeforePaint(() => {
+    const want = follow.current;
+    const root = ref.current;
+    follow.current = null;
+    if (!want || !root) return;
+    const list = controls(root, true);
+    const next =
+      want === 'tool'
+        ? (list.find((el) => !el.hasAttribute('data-ekd-back')) ?? list[0])
+        : list.find((el) => el.dataset.ekdCategory === want.category);
+    if (!next) return;
+    rove(next);
+    next.focus();
+  }, [open]);
+
+  // Focus follows the row where it was in the row, or where no pointer made the click (a key, a screen reader).
+  const follows = (event?: MouseEvent) => !event || event.detail === 0 || !!ref.current?.contains(document.activeElement);
+  const show = (category: string, event: MouseEvent) => {
+    swapped.current = true;
+    follow.current = follows(event) ? 'tool' : null;
+    setChosen(category);
+  };
+  const back = (event?: MouseEvent) => {
+    if (open === null) return;
+    follow.current = follows(event) ? { category: open } : null;
+    // A panel or a menu opened from this category would stay open where it cannot be seen.
+    ref.current?.querySelectorAll<HTMLElement>('.ekd-toolbar-group[data-open] [aria-expanded="true"]').forEach((el) => {
+      if (!el.closest(OPENED)) el.click();
+    });
+    setChosen(null);
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event);
     const root = ref.current;
     const target = event.target as HTMLElement;
     if (event.defaultPrevented || !root || event.altKey || event.ctrlKey || event.metaKey) return;
     // An open menu inside the row, and a panel the row holds, have the arrow keys while focus is in them.
-    if (target.closest('[role="menu"], [data-toolbar-panel]')) return;
+    if (target.closest(OPENED)) return;
+    if (event.key === 'Escape' && open !== null) {
+      // Not in a wide window, where there is no Back and every tool is in the row.
+      if (!root.querySelector('.ekd-toolbar-group[data-open] [data-ekd-back]')?.getClientRects().length) return;
+      event.preventDefault();
+      // A tooltip that is showing takes this press (WCAG 1.4.13), and the next one returns.
+      if (target.closest('.ekd-tooltip[data-open]')) return;
+      event.stopPropagation();
+      back();
+      return;
+    }
     const select = target.tagName === 'SELECT';
-    const list = controls(root);
+    const list = controls(root, inCategories);
     const at = list.indexOf(target);
     if (at < 0) return;
     const rtl = getComputedStyle(root).direction === 'rtl';
@@ -146,22 +380,51 @@ export function Toolbar({
       aria-label={label}
       className={['ekd-toolbar', className].filter(Boolean).join(' ')}
       data-floating={floating ? '' : undefined}
+      data-categories={inCategories ? '' : undefined}
       onKeyDown={handleKeyDown}
       onFocus={(event) => {
         onFocus?.(event);
         // Focus that arrived by a press makes that control the row's stop.
         const root = ref.current;
-        if (root && controls(root).includes(event.target as HTMLElement)) rove(event.target as HTMLElement);
+        if (root && controls(root, inCategories).includes(event.target as HTMLElement)) rove(event.target as HTMLElement);
       }}
     >
-      {children}
+      {categories
+        ? categories.map((entry, index) => (
+            <Fragment key={entry.label ?? index}>
+              {index > 0 ? rule('ekd-toolbar-entry-rule') : null}
+              {entry.label === undefined ? (
+                <span
+                  className="ekd-toolbar-single"
+                  data-away={open !== null ? '' : undefined}
+                  data-swap={swapped.current ? '' : undefined}
+                >
+                  {entry.tool}
+                </span>
+              ) : (
+                <Category
+                  entry={entry}
+                  open={open === entry.label}
+                  away={open !== null}
+                  swapped={swapped.current}
+                  floating={floating}
+                  backLabel={backLabel}
+                  onDescription={onDescription}
+                  placement={tooltipPlacement}
+                  onOpen={(event) => show(entry.label, event)}
+                  onBack={back}
+                />
+              )}
+            </Fragment>
+          ))
+        : children}
     </div>
   );
 }
 
 /** A hairline between two groups of controls in a toolbar. */
 export function ToolbarSeparator() {
-  return <span className="ekd-toolbar-separator" role="separator" aria-orientation="vertical" />;
+  return rule();
 }
 
 /**

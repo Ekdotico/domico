@@ -1773,10 +1773,11 @@ await it('ButtonLink', async () => {
   await view.unmount();
 });
 
-await it('the icon set exports its 84 names', () => {
+await it('the icon set exports its 85 names', () => {
   const names = Object.keys(icons).filter((name) => name.endsWith('Icon'));
-  assert.equal(names.length, 84);
+  assert.equal(names.length, 85);
   assert.ok(names.includes('CircleDashedIcon'), 'the waiting mark is not exported');
+  assert.ok(names.includes('BallpenIcon'), 'the glyph of the emphasis category is not exported');
   for (const name of [
     'PilcrowIcon', 'Heading1Icon', 'Heading2Icon', 'Heading3Icon', 'ListIcon', 'ListNumbersIcon',
     'PhotoIcon', 'CopyIcon', 'UsersIcon', 'TrashIcon', 'BellIcon', 'SettingsIcon',
@@ -6273,6 +6274,9 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   // ---- The pressed toggle ---------------------------------------------------
   const BAR = '.ekd-toggle[aria-pressed="true"]::after';
   const PRESSED = '.ekd-toggle[aria-pressed="true"]';
+  // A toolbar's category button that holds something on (slice D12) is drawn by the same rules, beside the pressed one.
+  const ON = '.ekd-toggle[data-on]';
+  const ON_BAR = '.ekd-toggle[data-on]::after';
   assert.equal(val(ruleFor('.ekd-toggle'), 'position'), 'relative', 'the toggle does not hold its bar');
   assert.equal(val(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)', 'the toggle is not 32px');
   assert.equal(val(ruleFor('.ekd-toggle'), 'min-block-size'), 'var(--sp-7)', 'the toggle is not 32px');
@@ -6281,7 +6285,7 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(val(ruleFor(PRESSED), 'background'), 'var(--accent-soft)', 'the pressed toggle has no wash');
   // The bar is the only mark, so no later rule draws a boundary beside it, in colour or in the bar's size.
   only(TOGGLE, 'border-color', ['.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]'], 'the toggle\'s boundary');
-  only(TOGGLE, 'border-width', [`${PRESSED}:not(:disabled, [aria-disabled="true"]) @ ${FORCED}`], 'the toggle\'s boundary');
+  only(TOGGLE, 'border-width', [PRESSED, ON].map((s) => `${s}:not(:disabled, [aria-disabled="true"]) @ ${FORCED}`), 'the toggle\'s boundary');
   none(TOGGLE, ['border-top-color', 'border-bottom-color', 'border-left-color', 'border-right-color', 'border-block-color', 'border-inline-color', 'outline', 'box-shadow'], 'the toggle');
   only(TOGGLE, 'border', ['.ekd-toggle'], 'the toggle\'s border');
   assert.equal(val(ruleFor('.ekd-toggle'), 'border'), '1px solid transparent');
@@ -6290,14 +6294,14 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   for (const [property, value] of Object.entries({ content: '""', position: 'absolute', 'block-size': '2px', 'inset-block-end': '1px', 'margin-inline': '-1px', background: 'var(--accent)' })) {
     assert.equal(val(bar, property), value, `the pressed toggle's bar does not declare ${property}: ${value}`);
   }
-  assert.match(raw('components.css'), /\.ekd-toggle\[aria-pressed="true"\]::after \{[^}]*inset-inline:\s*calc\(6px \* var\(--scale\)\);/, 'the bar\'s inset does not take the interface scale');
+  assert.match(raw('components.css'), /\.ekd-toggle\[aria-pressed="true"\]::after,\s*\.ekd-toggle\[data-on\]::after \{[^}]*inset-inline:\s*calc\(6px \* var\(--scale\)\);/, 'the bar\'s inset does not take the interface scale');
   assert.equal(val(bar, 'inset-inline'), '6px');
-  only(TOGGLE, 'block-size', [BAR], 'the bar\'s height');
+  only(TOGGLE, 'block-size', [BAR, ON_BAR], 'the bar\'s height');
   none(TOGGLE, ['height', 'max-block-size', 'width', 'inline-size', 'inset-block-start', 'top'], 'the toggle and its bar');
-  only(TOGGLE, 'content', [BAR], 'the bar\'s content');
-  only(TOGGLE, 'inset-inline', [BAR], 'the bar\'s inset');
-  only(TOGGLE, 'margin-inline', [BAR], 'the bar\'s margin');
-  assert.deepEqual(setters(TOGGLE, 'background'), ['.ekd-toggle', '.ekd-toggle:hover', PRESSED, BAR, '.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]', `${BAR} @ ${FORCED}`], 'a rule other than the intended ones sets the toggle\'s ground, or the bar\'s');
+  only(TOGGLE, 'content', [BAR, ON_BAR], 'the bar\'s content');
+  only(TOGGLE, 'inset-inline', [BAR, ON_BAR], 'the bar\'s inset');
+  only(TOGGLE, 'margin-inline', [BAR, ON_BAR], 'the bar\'s margin');
+  assert.deepEqual(setters(TOGGLE, 'background'), ['.ekd-toggle', '.ekd-toggle:hover', PRESSED, ON, BAR, ON_BAR, '.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]', `${BAR} @ ${FORCED}`, `${ON_BAR} @ ${FORCED}`], 'a rule other than the intended ones sets the toggle\'s ground, or the bar\'s');
   // No motion on a surface already on screen: no transition, animation or transform on the bar.
   assert.deepEqual(rules.filter((r) => TOGGLE.test(r.selector) && /::after/.test(r.selector) && /(^|;)\s*(transition|animation|transform|translate|scale|rotate)\s*:/.test(r.body)).map((r) => r.selector), [], 'the bar draws in, and moves a surface already on screen');
   // Order: hover, then pressed (so hover does not hide the wash), then the bar, then unavailable (which holds over them).
@@ -6402,7 +6406,7 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   }
   // The pressed bar survives forced colours, and nothing takes it back: no other rule sets forced-color-adjust on the
   // toggle or its bar, and the bar's own rule is the forced block's.
-  assert.deepEqual(setters(TOGGLE, 'forced-color-adjust'), [`${BAR} @ ${FORCED}`], 'a rule other than the forced block\'s sets forced-color-adjust on a toggle or its bar');
+  assert.deepEqual(setters(TOGGLE, 'forced-color-adjust'), [`${BAR} @ ${FORCED}`, `${ON_BAR} @ ${FORCED}`], 'a rule other than the forced block\'s sets forced-color-adjust on a toggle or its bar');
   assert.deepEqual(setters(TOGGLE, 'color').filter((s) => !/:disabled|aria-disabled/.test(s)), ['.ekd-toggle'], 'a rule other than the intended ones sets the toggle\'s ink');
   // An icon-only button is a 40px square that neither grows nor shrinks, whatever attribute it is selected by.
   const ICONONLY = /data-icon-only/;
@@ -10842,6 +10846,451 @@ await it('A writer\'s text colour and highlight are drawn by the names the edito
       for (const bg of ['bg-surface', 'bg-surface-2', 'accent-soft', 'ok-soft', 'warn-soft']) assert.ok(held(fg, bg), `--${fg} on --${bg} is not a pair check:contrast holds`);
     }
   }
+});
+
+// --- The toolbar in categories (slice D12) ------------------------------------
+// The owner, 8 December 2026: "I think on phone we should show categories, click should open specific tools of said
+// category (with the first item being a back button)".
+const NARROW_BLOCK = '@media (max-width: 459px)';
+
+/**
+ * The page at a width, as far as jsdom can be taken: the shipped toolbar and tooltip stylesheets, with the rules of the
+ * narrow query unwrapped or left out (jsdom answers no media query), and an element under `display: none` reporting no
+ * box, which is what the toolbar reads to know which controls are on screen.
+ */
+async function atWidth(width) {
+  const { readFileSync } = await import('node:fs');
+  const sheet = (name) => readFileSync(new URL(`../dist/styles/${name}.css`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const { everything } = cssRules(`${sheet('tooltip')}\n${sheet('toolbar')}`);
+  const style = document.createElement('style');
+  style.textContent = everything
+    .flatMap((b) => (!b.inner ? [b] : width === 'narrow' && b.prelude === NARROW_BLOCK ? b.inner : []))
+    .filter((b) => !b.prelude.startsWith('@') && !/::|:popover|:dir/.test(b.prelude))
+    .map((b) => `${b.prelude} {${b.body}}`)
+    .join('\n');
+  document.head.appendChild(style);
+  const boxes = window.HTMLElement.prototype.getClientRects;
+  window.HTMLElement.prototype.getClientRects = function getClientRects() {
+    for (let el = this; el; el = el.parentElement) if (window.getComputedStyle(el).display === 'none') return [];
+    return [{ width: 1, height: 1 }];
+  };
+  return () => {
+    style.remove();
+    window.HTMLElement.prototype.getClientRects = boxes;
+  };
+}
+
+/** The default grouping, as an application would write it: three categories, then two single actions. */
+function categorised({ bold = false, textOn, textTools, ...props } = {}) {
+  const toggle = (id, label, pressed = false, extra = {}) =>
+    h(Tooltip, { key: id, content: label },
+      h(ToggleButton, { id, label, pressed, onMouseDown: (event) => event.preventDefault(), ...extra }, h('svg')));
+  return h(Toolbar, {
+    label: 'Formatting',
+    floating: true,
+    categories: [
+      { label: 'Emphasis', icon: h('svg'), tools: [toggle('bold', 'Bold', bold), toggle('italic', 'Italic'), toggle('code', 'Inline code')] },
+      { label: 'Text', icon: h('svg'), on: textOn, tools: textTools ?? toggle('font', 'Font and size') },
+      { label: 'Paragraph', icon: h('svg'), tools: toggle('align', 'Alignment') },
+      { tool: toggle('link', 'Link') },
+      { tool: toggle('comment', 'Comment') },
+    ],
+    ...props,
+  });
+}
+
+/** The row as it is on screen, and the keys and presses of these cases. */
+function onScreen(view) {
+  const bar = view.container.querySelector('[role="toolbar"]');
+  const shown = () => [...bar.querySelectorAll('button, select')].filter((el) => !el.closest('[data-toolbar-panel]') && el.getClientRects().length);
+  const name = (el) => el?.getAttribute('aria-label') ?? el?.textContent;
+  return {
+    bar,
+    name,
+    row: () => shown().map(name),
+    stops: () => shown().filter((el) => el.tabIndex === 0).map(name),
+    byName: (label) => {
+      const found = shown().find((el) => name(el) === label);
+      assert.ok(found, `no control named ${label} on screen: ${shown().map(name).join(', ')}`);
+      return found;
+    },
+    focused: () => name(document.activeElement),
+    press: async (init) => {
+      let event;
+      await act(async () => {
+        event = key(document.activeElement, init);
+      });
+      return event;
+    },
+    /** Enter or Space on a control: focus is on it, and the click it makes counts no pointer press. */
+    enter: async (el) => {
+      await act(async () => el.focus());
+      await act(async () => el.click());
+    },
+    /** A pointer's press: focus moves to the control unless its mousedown is cancelled. */
+    point: async (el) => {
+      const down = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, detail: 1 });
+      await act(async () => {
+        el.dispatchEvent(down);
+        if (!down.defaultPrevented) el.focus();
+        el.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      });
+      return down;
+    },
+  };
+}
+
+const TOOLS = ['Bold', 'Italic', 'Inline code', 'Font and size', 'Alignment', 'Link', 'Comment'];
+const TOP = ['Emphasis', 'Text', 'Paragraph', 'Link', 'Comment'];
+
+await it('Toolbar in categories, wide: the row is the tools in order, a hairline between entries, and each category a named group', async () => {
+  const restore = await atWidth('wide');
+  const view = await mount(categorised());
+  try {
+    const s = onScreen(view);
+    assert.deepEqual(s.row(), TOOLS, 'the wide row is not the tools alone');
+    const rules = [...s.bar.querySelectorAll('.ekd-toolbar-separator')].filter((el) => el.getClientRects().length);
+    assert.equal(rules.length, 4, 'the five entries do not have four hairlines between them');
+    assert.ok(rules.every((r) => r.getAttribute('role') === 'separator'));
+    const groups = [...s.bar.querySelectorAll('[role="group"]')];
+    assert.deepEqual(groups.map((g) => g.getAttribute('aria-label')), ['Emphasis', 'Text', 'Paragraph']);
+    // The group is no box in a wide window, so its tools are the row's own flex items, laid out as without it.
+    for (const g of groups) assert.equal(window.getComputedStyle(g).display, 'contents', 'a category is a box of its own in a wide window');
+    assert.deepEqual(s.stops(), ['Bold'], 'not one Tab stop on the first tool');
+    s.byName('Bold').focus();
+    await s.press({ key: 'End' });
+    assert.equal(s.focused(), 'Comment');
+    await s.press({ key: 'ArrowRight' });
+    assert.equal(s.focused(), 'Bold', 'the arrows did not wrap over the tools');
+    // Escape is nobody's here, as before.
+    assert.ok(!(await s.press({ key: 'Escape' })).defaultPrevented);
+  } finally {
+    await view.unmount();
+    restore();
+  }
+});
+
+await it('Toolbar in categories, narrow: one button per category, the single actions as themselves, one Tab stop', async () => {
+  const restore = await atWidth('narrow');
+  const view = await mount(categorised());
+  try {
+    const s = onScreen(view);
+    assert.equal(view.container.querySelectorAll('[role="toolbar"]').length, 1);
+    assert.deepEqual(s.row(), TOP, 'the narrow row is not the categories and the single actions');
+    assert.equal([...s.bar.querySelectorAll('.ekd-toolbar-separator')].filter((el) => el.getClientRects().length).length, 0, 'a hairline stands in the narrow row, which has no room for it');
+    for (const label of ['Emphasis', 'Text', 'Paragraph']) {
+      const button = s.byName(label);
+      assert.equal(button.getAttribute('type'), 'button');
+      assert.equal(button.getAttribute('aria-expanded'), 'false', `${label} does not say it opens something`);
+      assert.ok(!button.hasAttribute('aria-pressed'), `${label} claims to be a toggle`);
+      const group = document.getElementById(button.getAttribute('aria-controls'));
+      assert.equal(group?.getAttribute('aria-label'), label, `${label} does not name what it opens`);
+      assert.ok(button.classList.contains('ekd-toggle'), `${label} does not take the toggle's size and states`);
+    }
+    for (const label of ['Link', 'Comment']) {
+      assert.ok(!s.byName(label).hasAttribute('aria-expanded'), `${label}, a single action, claims to open something`);
+    }
+    assert.deepEqual(s.stops(), ['Emphasis']);
+    s.byName('Emphasis').focus();
+    for (const label of ['Text', 'Paragraph', 'Link', 'Comment', 'Emphasis']) {
+      await s.press({ key: 'ArrowRight' });
+      assert.equal(s.focused(), label);
+      assert.deepEqual(s.stops(), [label]);
+    }
+    await s.press({ key: 'ArrowLeft' });
+    assert.equal(s.focused(), 'Comment');
+    await s.press({ key: 'Home' });
+    assert.equal(s.focused(), 'Emphasis');
+  } finally {
+    await view.unmount();
+    restore();
+  }
+});
+
+await it('Toolbar in categories: a category opens its tools after Back, with focus on its first tool, and says which it is', async () => {
+  const restore = await atWidth('narrow');
+  const view = await mount(categorised());
+  try {
+    const s = onScreen(view);
+    const emphasis = s.byName('Emphasis');
+    await s.enter(emphasis);
+    assert.deepEqual(s.row(), ['Back', 'Bold', 'Italic', 'Inline code'], 'the row is not Back and then the category\'s tools');
+    assert.equal(emphasis.getAttribute('aria-expanded'), 'true');
+    assert.equal(s.focused(), 'Bold', 'focus did not go to the first tool after Back');
+    assert.deepEqual(s.stops(), ['Bold']);
+    const group = document.activeElement.closest('[role="group"]');
+    assert.equal(group?.getAttribute('aria-label'), 'Emphasis', 'nothing says which category is shown');
+    await s.press({ key: 'ArrowLeft' });
+    assert.equal(s.focused(), 'Back');
+    await s.press({ key: 'ArrowLeft' });
+    assert.equal(s.focused(), 'Inline code', 'the arrows left the open category');
+    await s.press({ key: 'Home' });
+    assert.equal(s.focused(), 'Back');
+    assert.equal(s.byName('Back').getAttribute('type'), 'button');
+    // A category with every tool unavailable opens with focus on Back.
+    await view.rerender(categorised({ textTools: h(ToggleButton, { id: 'font', label: 'Font and size', pressed: false, disabled: true }, h('svg')) }));
+    await act(async () => s.byName('Back').click());
+    await s.enter(s.byName('Text'));
+    assert.equal(s.focused(), 'Back');
+  } finally {
+    await view.unmount();
+    restore();
+  }
+});
+
+await it('Toolbar in categories: Back and Escape return to the categories, with focus on the one that was open', async () => {
+  const restore = await atWidth('narrow');
+  // jsdom answers false to :focus-visible; with this, focus opens a tooltip as the keyboard's does.
+  let keyboard = false;
+  const matches = window.Element.prototype.matches;
+  window.Element.prototype.matches = function patched(selector) {
+    if (selector === ':focus-visible') return keyboard && document.activeElement === this;
+    return matches.call(this, selector);
+  };
+  // What reaches the page behind the toolbar, and whether it had been answered on the way.
+  const heard = [];
+  const listen = (event) => event.key === 'Escape' && heard.push(event.defaultPrevented);
+  const view = await mount(categorised({ backLabel: 'Back to categories' }));
+  document.addEventListener('keydown', listen);
+  try {
+    const s = onScreen(view);
+    await s.enter(s.byName('Paragraph'));
+    await s.enter(s.byName('Back to categories'));
+    assert.deepEqual(s.row(), TOP, 'Back did not return to the categories');
+    assert.equal(s.focused(), 'Paragraph', 'focus did not return to the category that was open');
+    assert.equal(s.byName('Paragraph').getAttribute('aria-expanded'), 'false');
+    assert.deepEqual(s.stops(), ['Paragraph']);
+
+    // No tooltip showing: one Escape returns, and goes no further than the toolbar.
+    await s.enter(s.byName('Text'));
+    const escape = await s.press({ key: 'Escape' });
+    assert.ok(escape.defaultPrevented);
+    assert.deepEqual(s.row(), TOP, 'Escape did not return to the categories');
+    assert.equal(s.focused(), 'Text', 'Escape did not leave focus on the category that was open');
+    assert.deepEqual(heard, [], 'the Escape that returned went on to what is behind the toolbar');
+
+    // A tooltip showing takes the first press, as everywhere, and the application is told it was answered.
+    keyboard = true;
+    await s.enter(s.byName('Emphasis'));
+    const tip = document.activeElement.closest('.ekd-tooltip');
+    assert.ok(tip.hasAttribute('data-open'), 'the case has no tooltip showing, and proves nothing');
+    await s.press({ key: 'Escape' });
+    assert.ok(!tip.hasAttribute('data-open'), 'the first Escape did not hide the tooltip');
+    assert.equal(s.row()[0], 'Back to categories', 'one Escape hid the tooltip and left the category');
+    assert.deepEqual(heard, [true], 'the application was not told that the first Escape was answered');
+    heard.length = 0;
+    keyboard = false;
+    await s.press({ key: 'Escape' });
+    assert.deepEqual(s.row(), TOP);
+    assert.equal(s.focused(), 'Emphasis');
+    assert.deepEqual(heard, []);
+
+    // At the top level it is what it was: not prevented, not stopped.
+    await s.press({ key: 'Escape' });
+    assert.deepEqual(heard, [false], 'Escape at the top level was taken by the toolbar');
+    assert.deepEqual(s.row(), TOP);
+  } finally {
+    document.removeEventListener('keydown', listen);
+    window.Element.prototype.matches = matches;
+    await view.unmount();
+    restore();
+  }
+});
+
+await it('Toolbar in categories: a pointer press over a selection leaves focus in the text', async () => {
+  const restore = await atWidth('narrow');
+  const view = await mount(h('div', null, h('input', { id: 'text', 'aria-label': 'The text' }), categorised()));
+  try {
+    const s = onScreen(view);
+    const text = document.getElementById('text');
+    text.focus();
+    assert.ok((await s.point(s.byName('Emphasis'))).defaultPrevented, 'a press on a category takes the selection from the text');
+    assert.deepEqual(s.row(), ['Back', 'Bold', 'Italic', 'Inline code']);
+    same(document.activeElement, text, 'opening a category took focus from the text');
+    assert.ok((await s.point(s.byName('Back'))).defaultPrevented, 'a press on Back takes the selection from the text');
+    assert.deepEqual(s.row(), TOP);
+    same(document.activeElement, text, 'Back took focus from the text');
+    // A screen reader's activation is a click with no pointer press behind it, and focus follows the row.
+    await act(async () => s.byName('Emphasis').click());
+    assert.equal(s.focused(), 'Bold');
+    // A plain toolbar, in a block's header, does not cancel the press.
+    await view.rerender(h('div', null, h('input', { id: 'text', 'aria-label': 'The text' }), categorised({ floating: false })));
+    await s.point(s.byName('Back'));
+    assert.equal(s.focused(), 'Emphasis');
+    assert.ok(!(await s.point(s.byName('Text'))).defaultPrevented);
+  } finally {
+    await view.unmount();
+    restore();
+  }
+});
+
+await it('Toolbar in categories: a category that holds a tool that is on says so, and stops saying it', async () => {
+  const restore = await atWidth('narrow');
+  const view = await mount(categorised({ bold: true }));
+  try {
+    const s = onScreen(view);
+    const on = (label) => s.byName(label).hasAttribute('data-on');
+    const description = (label) => document.getElementById(s.byName(label).getAttribute('aria-describedby') ?? '')?.textContent;
+    assert.ok(on('Emphasis'), 'bold is on and the category does not show it');
+    assert.equal(description('Emphasis'), 'A tool in it is on', 'a screen reader is not told');
+    assert.ok(!on('Text') && !on('Paragraph'));
+    assert.equal(description('Text'), undefined);
+    await view.rerender(categorised({ bold: false }));
+    assert.ok(!on('Emphasis'), 'the category still shows a tool that went off');
+    assert.equal(description('Emphasis'), undefined);
+    // The application's own word for it, for a state no pressed toggle says.
+    await view.rerender(categorised({ textOn: true, onDescription: 'Holds a setting' }));
+    assert.ok(on('Text'));
+    assert.equal(description('Text'), 'Holds a setting');
+    // A pressed segment inside a panel is a setting's value and not a mark, and an unavailable toggle is not on.
+    await view.rerender(categorised({
+      textTools: [
+        h('div', { key: 'p', 'data-toolbar-panel': '' }, h(ToggleButton, { label: 'Left', pressed: true }, h('svg'))),
+        h(ToggleButton, { key: 'd', label: 'Highlight', pressed: true, disabled: true }, h('svg')),
+      ],
+    }));
+    assert.ok(!on('Text'), 'a toggle in a panel, or an unavailable one, lights the category');
+  } finally {
+    await view.unmount();
+    restore();
+  }
+});
+
+await it('Toolbar in categories: a panel opens from inside a category, stays outside the arrow keys, and Back closes it', async () => {
+  const { useState, useEffect, useRef } = React;
+  function TextSettings() {
+    const [open, setOpen] = useState(false);
+    const holder = useRef(null);
+    useEffect(() => {
+      if (!open) return;
+      const escape = (event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        document.getElementById('aa')?.focus();
+        setOpen(false);
+      };
+      document.addEventListener('keydown', escape, true);
+      return () => document.removeEventListener('keydown', escape, true);
+    }, [open]);
+    return h('div', { ref: holder },
+      h(Button, { id: 'aa', variant: 'quiet', 'aria-label': 'Font and size', 'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: () => setOpen(!open) }, 'Aa'),
+      open ? h('div', { role: 'dialog', 'aria-label': 'Font and size', 'data-toolbar-panel': '' }, h('button', { id: 'serif' }, 'Serif'), h('button', { id: 'sans' }, 'Sans')) : null);
+  }
+  const restore = await atWidth('narrow');
+  const view = await mount(categorised({ textTools: h(TextSettings) }));
+  try {
+    const s = onScreen(view);
+    await s.enter(s.byName('Text'));
+    assert.equal(s.focused(), 'Font and size');
+    await act(async () => document.activeElement.click());
+    const panel = view.container.querySelector('[data-toolbar-panel]');
+    assert.ok(panel?.getClientRects().length, 'the panel is not on screen inside its category');
+    assert.deepEqual(s.row(), ['Back', 'Font and size'], 'the panel\'s controls joined the row');
+    await s.press({ key: 'ArrowRight' });
+    assert.equal(s.focused(), 'Back', 'the arrows went into the panel');
+    // Escape is the panel's first, and the category stays.
+    await act(async () => document.getElementById('serif').focus());
+    await s.press({ key: 'Escape' });
+    assert.ok(!view.container.querySelector('[data-toolbar-panel]'), 'Escape did not close the panel');
+    assert.deepEqual(s.row(), ['Back', 'Font and size'], 'one Escape closed the panel and the category');
+    assert.equal(s.focused(), 'Font and size');
+    // Back with the panel open closes it, so nothing stays open where it cannot be seen.
+    await act(async () => document.activeElement.click());
+    assert.ok(view.container.querySelector('[data-toolbar-panel]'));
+    await s.enter(s.byName('Back'));
+    assert.deepEqual(s.row(), TOP);
+    assert.ok(!view.container.querySelector('[data-toolbar-panel]'), 'a panel stayed open behind the categories');
+  } finally {
+    await view.unmount();
+    restore();
+  }
+});
+
+await it('Toolbar in categories: a long press shows the name of a category button and of Back, and presses nothing', async () => {
+  const clock = fakeClock();
+  const restore = await atWidth('narrow');
+  const view = await mount(categorised());
+  try {
+    const s = onScreen(view);
+    const { pointer, click } = fingers();
+    const held = async (button, label) => {
+      const wrapper = button.closest('.ekd-tooltip');
+      assert.ok(wrapper?.hasAttribute('data-wordless'), `${label} is not taken as a button with no words`);
+      assert.equal(wrapper.querySelector('[role="tooltip"]').textContent, label);
+      await pointer(button, 'pointerdown');
+      await clock.tick(500);
+      assert.ok(wrapper.hasAttribute('data-open'), `a long press did not show the name of ${label}`);
+      await pointer(button, 'pointerup');
+      await click(button);
+      await clock.tick(1000);
+    };
+    await held(s.byName('Emphasis'), 'Emphasis');
+    assert.deepEqual(s.row(), TOP, 'lifting the finger after a long press opened the category');
+    await act(async () => s.byName('Text').click());
+    await held(s.byName('Back'), 'Back');
+    assert.deepEqual(s.row(), ['Back', 'Font and size'], 'lifting the finger after a long press went back');
+  } finally {
+    await view.unmount();
+    clock.restore();
+    restore();
+  }
+});
+
+await it('Toolbar in categories: the tooltips take the side asked for, and a toolbar with no categories is as it was', async () => {
+  const view = await mount(categorised({ tooltipPlacement: 'top' }));
+  const own = (selector) => [...view.container.querySelectorAll(`${selector} .ekd-tooltip`)].map((el) => el.getAttribute('data-placement'));
+  assert.deepEqual(own('.ekd-toolbar-category-slot'), ['top', 'top', 'top']);
+  assert.deepEqual(own('.ekd-toolbar-back-slot'), ['top', 'top', 'top']);
+  assert.ok(view.container.querySelector('[role="toolbar"]').hasAttribute('data-categories'));
+  await view.rerender(h(Toolbar, { label: 'Formatting', floating: true }, h(ToggleButton, { id: 'b', label: 'Bold', pressed: false }, h('svg'))));
+  const bar = view.container.querySelector('[role="toolbar"]');
+  assert.ok(!bar.hasAttribute('data-categories'));
+  assert.equal(bar.children.length, 1, 'a toolbar with no categories draws something of its own');
+  await view.unmount();
+});
+
+await it('Toolbar in categories, in the stylesheet: one row with no cap of five, the same height, the swap, and the state in forced colours', async () => {
+  const { readFileSync } = await import('node:fs');
+  const raw = readFileSync(new URL('../dist/styles/toolbar.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const { everything, ruleFor, declared, selectors, placeOf } = cssRules(raw);
+  const block = (query, selector) => everything.find((b) => b.inner && b.prelude === query && b.inner.some((r) => selectors(r.prelude).includes(selector)));
+  const inside = (query, selector, property) => declared(ruleFor(selector, block(query, selector)?.inner ?? []), property);
+  const REDUCED = '@media (prefers-reduced-motion: reduce)';
+  const FORCED = '@media (forced-colors: active)';
+
+  // Wide: the component's own boxes are not there, and a category is no box.
+  assert.equal(declared(ruleFor('.ekd-toolbar-category-slot'), 'display'), 'none');
+  assert.equal(declared(ruleFor('.ekd-toolbar-back-slot'), 'display'), 'none');
+  assert.equal(declared(ruleFor('.ekd-toolbar-group'), 'display'), 'contents');
+  assert.equal(declared(ruleFor('.ekd-toolbar-single'), 'display'), 'contents');
+  // Narrow: the same 460px as the wrap, and a row of categories is not capped at five.
+  assert.equal(inside(NARROW_BLOCK, '.ekd-toolbar[data-floating][data-categories]', 'max-inline-size'), '100%', 'a row of categories is capped at five and wraps');
+  assert.equal(inside(NARROW_BLOCK, '.ekd-toolbar-group', 'display'), 'none');
+  assert.equal(inside(NARROW_BLOCK, '.ekd-toolbar-group[data-open]', 'display'), 'flex');
+  // The same height in both states: the open group adds no space of its own and keeps the row's gap.
+  const open = ruleFor('.ekd-toolbar-group[data-open]', block(NARROW_BLOCK, '.ekd-toolbar-group[data-open]').inner);
+  assert.equal(declared(open, 'gap'), '1px');
+  assert.equal(declared(open, 'align-items'), 'center');
+  for (const property of ['padding', 'margin', 'border', 'block-size', 'min-block-size']) assert.equal(declared(open, property), undefined, `the open category declares ${property}, and the row's height changes`);
+  assert.ok(!/overflow/.test(raw), 'a toolbar scrolls');
+  // The chevron beside the drawing, in one box of the toggle's size.
+  assert.equal(declared(ruleFor('.ekd-toolbar-category'), 'grid-auto-flow'), 'column');
+  // The swap: a fade by the motion tokens, only once the row has been swapped, and none under reduced motion.
+  const SWAP = '.ekd-toolbar-group[data-swap][data-open]';
+  assert.equal(inside(NARROW_BLOCK, SWAP, 'animation'), 'ekd-toolbar-swap var(--dur-fast) var(--ease-soft)');
+  for (const selector of [SWAP, '.ekd-toolbar-category-slot[data-swap] > *', '.ekd-toolbar-single[data-swap] > *']) {
+    assert.equal(inside(NARROW_BLOCK, selector, 'animation'), 'ekd-toolbar-swap var(--dur-fast) var(--ease-soft)');
+    assert.equal(inside(REDUCED, selector, 'animation'), 'none', `${selector} still moves under reduced motion`);
+    assert.ok(placeOf(NARROW_BLOCK, selector) < placeOf(REDUCED, selector), 'the reduced-motion rule comes first, and loses');
+  }
+  const keyframes = everything.find((b) => b.prelude === '@keyframes ekd-toolbar-swap');
+  assert.equal(keyframes?.inner[0].body.replace(/\s+/g, ' ').trim(), 'opacity: 0;', 'the swap moves something, and not only fades');
+  // On: the pressed toggle's own wash and bar, and its forced colours.
+  assert.equal(declared(ruleFor('.ekd-toggle[data-on]'), 'background'), 'var(--accent-soft)');
+  assert.equal(declared(ruleFor('.ekd-toggle[data-on]::after'), 'block-size'), '2px', 'a category that is on has no bar, and rests on its wash');
+  assert.equal(inside(FORCED, '.ekd-toggle[data-on]:not(:disabled, [aria-disabled="true"])', 'border-width'), '2px');
+  assert.equal(inside(FORCED, '.ekd-toggle[data-on]::after', 'background'), 'ButtonText');
 });
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

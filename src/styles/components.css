@@ -3296,6 +3296,9 @@ dialog .ekd-field-numbers,
     justify-content: center;
     max-inline-size: min(100%, calc(5 * calc(44px * var(--scale)) + 4 * 1px + 2 * 3px + 2 * 1px));
   }
+  /* A row of categories is not capped: its buttons are few, and a second row
+     would hide that they are one choice. */
+  .ekd-toolbar[data-floating][data-categories] { max-inline-size: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ekd-toolbar[data-floating] { animation: none; }
@@ -3309,6 +3312,59 @@ dialog .ekd-field-numbers,
   margin-block: var(--sp-1);
   margin-inline: 3px;
   background: var(--rule);
+}
+/* A toolbar in categories (the owner, 8 December 2026: "on phone we should
+   show categories, click should open specific tools of said category (with the
+   first item being a back button)"). Both states are in the page, and the 460px
+   of the wrap above chooses between them.
+
+   From 460px up the component's own boxes are not there: no category button and
+   no Back, and a category's group and a single action are `display: contents`,
+   so every tool is a flex item of the row, as if written as its child.
+
+   Under 460px the row is the category buttons and the single actions, with no
+   hairlines; or, where a category is open, its group alone, which is a box of
+   its own with Back first and the row's gap and alignment, so the row is as high
+   in one state as in the other. The group wraps only where its tools are wider
+   than the window. The swap is a fade over 140ms and nothing moves; the row's
+   first frame has none, and a reader who asks for reduced motion has none. */
+.ekd-toolbar-category-slot,
+.ekd-toolbar-back-slot { display: none; }
+.ekd-toolbar-group,
+.ekd-toolbar-single { display: contents; }
+/* The drawing and, after it, the chevron that says it opens something, in the
+   toggle's own box. */
+.ekd-toolbar-category {
+  grid-auto-flow: column;
+  justify-content: center;
+  gap: 2px;
+}
+@media (max-width: 459px) {
+  .ekd-toolbar-category-slot,
+  .ekd-toolbar-back-slot { display: contents; }
+  .ekd-toolbar-entry-rule,
+  .ekd-toolbar-group,
+  .ekd-toolbar-category-slot[data-away],
+  .ekd-toolbar-single[data-away] { display: none; }
+  .ekd-toolbar-group[data-open] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-inline-size: 0;
+  }
+  .ekd-toolbar-group[data-swap][data-open],
+  .ekd-toolbar-category-slot[data-swap] > *,
+  .ekd-toolbar-single[data-swap] > * { animation: ekd-toolbar-swap var(--dur-fast) var(--ease-soft); }
+}
+@keyframes ekd-toolbar-swap {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ekd-toolbar-group[data-swap][data-open],
+  .ekd-toolbar-category-slot[data-swap] > *,
+  .ekd-toolbar-single[data-swap] > * { animation: none; }
 }
 /* The toggle: a square of 32px, which clears the 24px a target owes (WCAG
    2.5.8), holding one icon or a short word. Its ink is --fg-1 on every
@@ -3357,13 +3413,17 @@ dialog .ekd-field-numbers,
   }
 }
 .ekd-toggle:hover { background: var(--bg-surface-2); }
-.ekd-toggle[aria-pressed="true"] { background: var(--accent-soft); }
+/* `data-on` is a category button's: something in the category is on. It takes
+   the pressed toggle's wash and bar, and not `aria-pressed`, as it is no toggle. */
+.ekd-toggle[aria-pressed="true"],
+.ekd-toggle[data-on] { background: var(--accent-soft); }
 /* The bar's ends are 6px from the box's edge, which grows with the interface
    scale, and its foot 2px, which does not. The absolute box starts inside the
    1px border, so the foot is 1px here and the ends take a margin of -1px to
    stand 6px from the outside edge (a length of `calc(6px * var(--scale) - 1px)`
    is not in the scaled form that check:scale holds the sources to). */
-.ekd-toggle[aria-pressed="true"]::after {
+.ekd-toggle[aria-pressed="true"]::after,
+.ekd-toggle[data-on]::after {
   content: "";
   position: absolute;
   inset-inline: calc(6px * var(--scale));
@@ -3391,8 +3451,10 @@ dialog .ekd-field-numbers,
      gone, and a bar coloured by the author would be forced to the ground, so
      the bar is taken out of the forced colours and given the button's text
      colour, which is the system's own pair for this ground. */
-  .ekd-toggle[aria-pressed="true"]:not(:disabled, [aria-disabled="true"]) { border-width: 2px; }
-  .ekd-toggle[aria-pressed="true"]::after {
+  .ekd-toggle[aria-pressed="true"]:not(:disabled, [aria-disabled="true"]),
+  .ekd-toggle[data-on]:not(:disabled, [aria-disabled="true"]) { border-width: 2px; }
+  .ekd-toggle[aria-pressed="true"]::after,
+  .ekd-toggle[data-on]::after {
     forced-color-adjust: none;
     background: ButtonText;
   }

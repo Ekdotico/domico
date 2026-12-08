@@ -2850,6 +2850,23 @@ await it('Tooltip opens after 350ms of a mouse and at once on keyboard focus, an
     await pointerOn(wrapper, 'pointerover');
     await clock.tick(350);
     assert.ok(isOpen(), 'a dismissed tooltip never came back');
+    // Back inside the 120ms, before the closing wait has run out: still an arrival, and it waits as one.
+    await escape();
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(50);
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(349);
+    assert.ok(!isOpen(), 'a dismissed tooltip came back without the wait');
+    await clock.tick(1);
+    assert.ok(isOpen(), 'a dismissed tooltip did not come back to a pointer that returned within 120ms');
+    // Escape during the closing wait, with the pointer already gone: its next arrival shows it.
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(50);
+    await escape();
+    await clock.tick(500);
+    await pointerOn(wrapper, 'pointerover');
+    await clock.tick(350);
+    assert.ok(isOpen(), 'Escape during the closing wait left the tooltip not shown on the next arrival');
     // A press on the control puts it away at once; a scroll does too.
     await act(async () => history.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })));
     assert.ok(isOpen(), 'a press on another control closed this tooltip');
@@ -2893,6 +2910,15 @@ await it('Tooltip opens after 350ms of a mouse and at once on keyboard focus, an
     await clock.tick(120);
     assert.ok(document.activeElement === history, 'the case lost the focus it is about');
     assert.ok(!isOpen(wrapped), 'the tooltip stayed up on the focus a mouse press left');
+
+    // An arriving pointer, pressed twice inside the opening wait: put away, and it stays away.
+    await pointerOn(wrapper, 'pointerover');
+    await act(async () => trigger.click());
+    await act(async () => trigger.click());
+    await clock.tick(400);
+    assert.ok(!isOpen(), 'the opening wait brought back a tip that two presses had put away');
+    await pointerOn(wrapper, 'pointerout');
+    await clock.tick(120);
 
     // The package's own trigger, pressed with no hover and no keyboard: a touch.
     // The press pins it, the next unpins it, and a press elsewhere releases it.
@@ -8328,16 +8354,23 @@ await it('The editor holds its heading look, its spacing, its link notice, its d
     }
   }
 
-  // The notice after a link that opens a new tab: present, drawn as .sr-only is
-  // and so not seen, only on a link under the editor, and not twice.
+  // The notice after a link that opens a new tab: the alternative text of a word
+  // joiner, so it is read and no glyph is drawn, only on a link under the
+  // editor, and not twice. The joiner is not decoration: after an empty string
+  // WebKit starts lines with the punctuation that follows a link. An element has
+  // one ::after, and in a document that is not edited the reset's arrow is in
+  // it, so the rules set `content`, and `overflow` so the joiner is not that
+  // box's baseline, and nothing else: a box or a position here takes the arrow's
+  // drawing away, as 0.52.0's .sr-only drawing did.
+  const declarations = (rule) => rule?.body.split(';').map((d) => d.trim()).filter(Boolean);
+  const JOINER = '"\\2060"';
   const notice = ruleFor('.ekd-editor :where(a)[target="_blank"]::after');
   assert.ok(notice, 'a link that opens a new tab has no notice');
-  assert.match(declared(notice, 'content'), /^"[^"]*opens in a new tab[^"]*"$/, 'the notice does not say the link opens a new tab');
-  for (const [property, value] of [['position', 'absolute'], ['width', '1px'], ['height', '1px'], ['overflow', 'hidden'], ['clip', 'rect(0, 0, 0, 0)'], ['white-space', 'nowrap']]) {
-    assert.equal(declared(notice, property), value, `the notice is not hidden as .sr-only is hidden (${property})`);
-  }
+  assert.equal(declarations(notice)[0], `content: ${JOINER} / " (opens in a new tab)"`, 'the notice is not the alternative text of a word joiner: WebKit breaks before the punctuation after a link');
+  assert.ok(declarations(notice).includes('overflow: hidden'), 'without overflow: hidden the joiner is the arrow box\'s baseline, and a read-only line with an arrow grows');
+  assert.equal(declarations(notice).length, 2, 'the notice sets more than its words: a drawing here takes the place of the arrow');
   const cancel = ruleFor('.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after');
-  assert.equal(declared(cancel, 'content'), 'none', 'a link with its own notice is told twice');
+  assert.deepEqual(declarations(cancel), [`content: ${JOINER} / ""`], 'a link with its own notice is told twice, or has the joiner in its name, or loses it before punctuation');
   assert.ok(!selectors(notice.prelude).some((s) => s.includes(':has(')), 'the notice has :has() in its own selector, and a browser without it would draw no notice');
   for (const b of top) {
     for (const s of selectors(b.prelude)) {
@@ -8384,8 +8417,7 @@ await it('The editor holds its heading look, its spacing, its link notice, its d
   const GREEK_NOTICE = ' (ανοίγει σε νέα καρτέλα)';
   const greekNotice = ruleFor('.ekd-editor :where(a)[target="_blank"]:lang(el)::after');
   assert.ok(greekNotice, 'a link in a passage marked Greek has no Greek notice');
-  assert.equal(declared(greekNotice, 'content'), `"${GREEK_NOTICE}"`, 'the Greek notice does not say what the owner approved');
-  assert.equal(greekNotice.body.split(';').map((d) => d.trim()).filter(Boolean).length, 1, 'the Greek notice sets more than its words: the drawing is the English rule\'s');
+  assert.deepEqual(declarations(greekNotice), [`content: ${JOINER} / "${GREEK_NOTICE}"`], 'the Greek notice does not say what the owner approved, has no joiner, or sets more than its words');
   assert.ok(at('.ekd-editor :where(a)[target="_blank"]::after') < at('.ekd-editor :where(a)[target="_blank"]:lang(el)::after'), 'the Greek notice is before the English rule and loses to it');
   assert.ok(at('.ekd-editor :where(a)[target="_blank"]:lang(el)::after') < at('.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::after'), 'the Greek notice is after the cancelling rule, and a link with its own notice is told twice in Greek');
 
@@ -10840,6 +10872,73 @@ await it('A writer\'s text colour and highlight are drawn by the names the edito
     }
     for (const fg of used('fg-mark')) {
       for (const bg of ['bg-surface', 'bg-surface-2', 'accent-soft', 'ok-soft', 'warn-soft']) assert.ok(held(fg, bg), `--${fg} on --${bg} is not a pair check:contrast holds`);
+    }
+  }
+});
+
+// --- The editor's spaces hang ------------------------------------------------
+// Tiptap appends `.ProseMirror { white-space: break-spaces }` to the head, after the application's sheets, and with
+// `hyphens: auto` Chromium then begins wrapped lines with the space. The package's rule has to outweigh that one
+// wherever it lands, so the cascade is computed with Tiptap's rule after the package's.
+await it('The editor keeps pre-wrap against Tiptap\'s own rule, editable and read-only, and leaves a static surface alone', async () => {
+  const { readFileSync } = await import('node:fs');
+  const TIPTAP = '.ProseMirror { white-space: pre-wrap; white-space: break-spaces; }';
+  for (const file of ['editor.css', 'components.css']) {
+    const css = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const win = new JSDOM(`<style>${css}</style><style>${TIPTAP}</style>
+      <div class="ekd-editor ProseMirror" contenteditable="true" id="editable"></div>
+      <div class="ekd-editor ProseMirror" contenteditable="false" id="readonly"></div>
+      <div class="ekd-editor" id="static"></div>`).window;
+    const whiteSpace = (id) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue('white-space');
+    for (const id of ['editable', 'readonly']) assert.equal(whiteSpace(id), 'pre-wrap', `${file}: the ${id} editor takes Tiptap's break-spaces`);
+    assert.notEqual(whiteSpace('static'), 'pre-wrap', `${file}: a surface no editor mounts would show its markup's own line breaks`);
+  }
+});
+
+// --- A quiet button's pending pair -------------------------------------------
+// The two labels share a cell as wide as the longer. A bordered button centres the shorter in it, inside a box the
+// reader sees. A quiet button has no box, so a centred word reads as moved off its column.
+await it('A quiet button\'s pending pair stands on the button\'s edge, and a bordered button\'s stays centred', async () => {
+  const { readFileSync } = await import('node:fs');
+  const button = (id, attributes) => `<button class="ekd-button" ${attributes}><span class="ekd-button-labels" id="${id}"></span></button>`;
+  for (const file of ['button.css', 'components.css']) {
+    const css = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const win = new JSDOM(`<style>${css}</style>${[
+      button('plain', 'data-variant="quiet"'),
+      button('start', 'data-variant="quiet" data-edge="start"'),
+      button('end', 'data-variant="quiet" data-edge="end"'),
+      button('square', 'data-variant="quiet" data-icon-only=""'),
+      button('secondary', 'data-variant="secondary"'),
+      button('primary', 'data-variant="primary"'),
+    ].join('')}`).window;
+    const items = (id) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue('justify-items');
+    assert.equal(items('plain'), 'start', `${file}: a quiet button centres its word in the longer label's width`);
+    assert.equal(items('start'), 'start', `${file}: a quiet button at the start edge does not stand on it`);
+    assert.equal(items('end'), 'end', `${file}: a quiet button at the end edge does not stand on it`);
+    for (const id of ['square', 'secondary', 'primary']) assert.equal(items(id), 'center', `${file}: the ${id} button's labels are no longer centred`);
+  }
+});
+
+// --- An empty live region in a dialog -----------------------------------------
+// A live region stands in the page before it speaks. The dialog's body is a grid with a gap, and an empty region took
+// a row and its gap: out of flow it takes neither, and is still rendered, which `display: none` would not be.
+await it('An empty live region in a dialog\'s body takes no gap, and takes its place when it speaks', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const file of ['dialog.css', 'components.css']) {
+    const css = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const win = new JSDOM(`<style>${css}</style><div class="ekd-dialog-body">
+      <div role="status" id="status"></div><div role="alert" id="alert"></div>
+      <div role="status" id="speaking">Sent.</div><div id="plain"></div>
+      <div><div role="status" id="deeper"></div></div></div>`).window;
+    const of = (id, property) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(property);
+    for (const id of ['status', 'alert']) {
+      assert.equal(of(id, 'position'), 'absolute', `${file}: an empty ${id} region takes a row of the body, and its gap`);
+      assert.notEqual(of(id, 'display'), 'none', `${file}: the empty ${id} region is not rendered, and may not be announced`);
+      assert.equal(of(id, 'clip-path'), 'inset(50%)', `${file}: a box an application gives the empty ${id} region is painted`);
+    }
+    for (const id of ['speaking', 'plain', 'deeper']) {
+      assert.notEqual(of(id, 'position'), 'absolute', `${file}: ${id} was taken out of the body's flow`);
+      assert.notEqual(of(id, 'clip-path'), 'inset(50%)', `${file}: ${id} is clipped away`);
     }
   }
 });

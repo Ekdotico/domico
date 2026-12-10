@@ -100,8 +100,11 @@ a:where(:not([class])):focus-visible {
 /* A diagonal arrow in a small box at the link's top-right corner, so a link
    reads as one before the pointer reaches it.
 
-   Only a link in reading text has one: a link inside a paragraph or a
-   quotation. The bare `a` of a navigation bar, a list of titles, a table of
+   Only a link in reading text has one: a link inside a paragraph, a
+   quotation or a footnote entry (`.ekd-footnote`, whose text has no paragraph
+   of its own). An entry's way back to its marker is not a link in the text:
+   written with a class, or with `role="doc-backlink"`, it has none, and the
+   marker is classed. The bare `a` of a navigation bar, a list of titles, a table of
    contents or a table cell has no paragraph around it, so it has no arrow, and
    a link in a `nav`, in `.ekd-toc` or in an editable surface
    (`contenteditable="true"` and everything inside it) is left out even where a
@@ -140,7 +143,7 @@ a:where(:not([class])):focus-visible {
    In forced colours a background image is dropped and the colours are
    repainted, so the arrow takes LinkText and opts out of the adjustment, drawing
    the same layers in the system colour. */
-:where(p, blockquote) a:where(:not([class], nav *, .ekd-toc *, [contenteditable="true"] *))::after {
+:where(p, blockquote, .ekd-footnote) a:where(:not([class], [role="doc-backlink"], nav *, .ekd-toc *, [contenteditable="true"] *))::after {
   content: "";
   display: inline-block;
   inline-size: 0.6417em;

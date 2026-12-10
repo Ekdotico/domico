@@ -6212,8 +6212,10 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   // File order: the rule, the small one, and then the same two on touch, which come last so they win.
   const sizes = (a, b) => [a, b, `${a} @ ${COARSE}`, `${b} @ ${COARSE}`];
   only(BUTTON, 'min-block-size', sizes('.ekd-button', SMALL), 'the button\'s target');
-  for (const property of ['block-size', 'height', 'max-block-size', 'max-height']) only(BUTTON, property, property === 'block-size' ? sizes(ICON, SMALL_ICON) : [], `a button's ${property}`);
-  only(BUTTON, 'inline-size', sizes(ICON, SMALL_ICON), 'the icon-only square\'s width');
+  // `holdWidth={false}` gives no size to the button: it takes the room from the label not shown (case below).
+  const FITTED = '.ekd-button[data-hold-width="false"] .ekd-button-label[data-hidden]';
+  for (const property of ['block-size', 'height', 'max-block-size', 'max-height']) only(BUTTON, property, property === 'block-size' ? [FITTED, ...sizes(ICON, SMALL_ICON)] : [], `a button's ${property}`);
+  only(BUTTON, 'inline-size', [FITTED, ...sizes(ICON, SMALL_ICON)], 'the icon-only square\'s width');
   none(BUTTON, ['width', 'min-inline-size', 'min-width', 'max-inline-size', 'max-width', 'white-space', 'text-wrap'], 'the button');
   only(BUTTON, 'padding', ['.ekd-button', ICON], 'the button\'s padding');
   none(BUTTON, ['padding-block', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right', 'padding-block-start', 'padding-block-end', 'padding-inline-end'], 'the button');
@@ -11782,6 +11784,198 @@ await it('Toolbar in categories: what is opened in a category not shown stays th
     assert.ok(!expanded(t), 'a crossing was missed after a width the toolbar did not see');
   } finally {
     await t.done();
+  }
+});
+
+// --- The notice where alternative text is not known (D13) ---------------------
+// Firefox 120 to 127 and Safari 17.0 to 17.3 drop `content: … / …`, so they get the notice on ::before, inside the one
+// condition that is true there and false everywhere else. jsdom runs neither, so what is held is the rules.
+const OLD_ENGINES = '@supports not (content: "" / "x")';
+
+/** A built sheet, cut in two: what stands inside the old engines' block, and everything else. */
+async function rulesWithin(file) {
+  const { readFileSync } = await import('node:fs');
+  const css = unscaleCss(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(css.includes(OLD_ENGINES), `${file}: no block for the engines that drop alternative text`);
+  const block = css.slice(css.indexOf(OLD_ENGINES));
+  let depth = 0;
+  let end = block.indexOf('{');
+  for (; end < block.length; end++) {
+    if (block[end] === '{') depth++;
+    if (block[end] === '}' && --depth === 0) break;
+  }
+  return { css, old: block.slice(block.indexOf('{') + 1, end), rest: css.replace(block.slice(0, end + 1), '') };
+}
+
+await it('Firefox 120 to 127 and Safari 17.0 to 17.3 read the new-tab notice before the link, in English or Greek, and once', async () => {
+  for (const file of ['editor.css', 'components.css']) {
+    const { old } = await rulesWithin(file);
+    const rules = [...old.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2].split(';').map((d) => d.trim()).filter(Boolean)]);
+    assert.deepEqual(
+      rules.map(([selector]) => selector),
+      [
+        '.ekd-editor :where(a)[target="_blank"]::before',
+        '.ekd-editor :where(a)[target="_blank"]:lang(el)::before',
+        '.ekd-editor :where(a)[target="_blank"]:has(.sr-only)::before',
+      ],
+      `${file}: the fallback is not the English notice, then the Greek, then the exemption, which must come last to win`,
+    );
+    const [notice, greek, own] = rules.map(([, declarations]) => declarations);
+    assert.equal(notice[0], 'content: "(opens in a new tab) "', `${file}: the words, with their space after and none before: Firefox runs a leading space into the link`);
+    // Drawn as .sr-only draws: out of flow so no line breaks differently, clipped so nothing is seen.
+    for (const declaration of ['position: absolute', 'width: 1px', 'height: 1px', 'margin: -1px', 'overflow: hidden', 'clip: rect(0, 0, 0, 0)', 'white-space: pre']) {
+      assert.ok(notice.includes(declaration), `${file}: the fallback notice has no ${declaration}, and is drawn, or moves the line, or loses its space`);
+    }
+    assert.deepEqual(greek, ['content: "(ανοίγει σε νέα καρτέλα) "'], `${file}: a Greek passage is told in English, or the Greek rule draws`);
+    assert.deepEqual(own, ['content: none'], `${file}: a link with its own notice is told twice`);
+  }
+});
+
+await it('Current engines are given nothing new: the fallback is the only ::before on a link, and the names stay on ::after', async () => {
+  for (const file of ['editor.css', 'components.css']) {
+    const { rest, css } = await rulesWithin(file);
+    assert.ok(!/\[target="_blank"\][^{},]*::before/.test(rest), `${file}: a ::before on a new-tab link outside the fallback is read by every engine`);
+    assert.equal(css.split(OLD_ENGINES).length, 2, `${file}: the fallback is written twice`);
+    // The three alternative texts, unchanged since 0.53.0, are the whole of a current engine's notice.
+    assert.deepEqual(
+      [...rest.matchAll(/\[target="_blank"\][^{}]*::after\s*\{\s*content:\s*([^;}]+)/g)].map((m) => m[1].trim()),
+      ['"\\2060" / " (opens in a new tab)"', '"\\2060" / " (ανοίγει σε νέα καρτέλα)"', '"\\2060" / ""'],
+      `${file}: what a current engine reads after a link has changed`,
+    );
+  }
+});
+
+// --- The arrow in a footnote entry (D13) ---------------------------------------
+// An entry's text sits in the `li`, with no paragraph, so the arrow's scope names the entry itself.
+async function arrowedIn(markup) {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../dist/styles/reset-only.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  // The rule that makes the box: the one with `content: ""`, as the case above finds it.
+  const selector = [...css.matchAll(/([^{}]+)::after\s*\{([^}]*)\}/g)].find((m) => /content:\s*"";/.test(m[2]))[1].trim();
+  const host = document.createElement('div');
+  host.innerHTML = markup;
+  return Object.fromEntries([...host.querySelectorAll('a[id]')].map((a) => [a.id, a.matches(selector)]));
+}
+const entry = (inner) => `<section class="ekd-footnotes"><ol><li class="ekd-footnote">${inner}</li></ol></section>`;
+
+await it('A link in a footnote entry of a document that is not edited draws the arrow', async () => {
+  assert.deepEqual(
+    await arrowedIn(`<div class="ekd-editor ProseMirror" contenteditable="false">${entry(
+      'Source <a id="out" href="https://example.org/x" target="_blank">the register</a>, <a id="page" href="/guide">a page</a>, <a id="here" href="#plates">the plates</a> and <em><a id="marked" href="https://example.org/y">a marked one</a></em>.',
+    )}</div>${entry('<a id="static" href="https://example.org/z">a static surface</a>')}`),
+    { out: true, page: true, here: true, marked: true, static: true },
+  );
+});
+
+await it("A footnote's marker draws no arrow", async () => {
+  assert.deepEqual(
+    await arrowedIn(`<p>Cut in 1790<sup><a id="marker" class="ekd-footnote-ref" href="#fn-1">1</a></sup>.</p>${entry(
+      'See note<sup><a id="in-entry" class="ekd-footnote-ref" href="#fn-2">2</a></sup>.',
+    )}`),
+    { marker: false, 'in-entry': false },
+  );
+});
+
+await it("A footnote entry's way back to its marker draws no arrow, by its class or by role=doc-backlink", async () => {
+  assert.deepEqual(
+    await arrowedIn(entry('Dated. <a id="role" role="doc-backlink" href="#fnref-1">Back</a> <a id="classed" class="back" href="#fnref-1">Back</a>')),
+    { role: false, classed: false },
+  );
+});
+
+await it('A link in a footnote entry inside an editable editor draws no arrow', async () => {
+  assert.deepEqual(
+    await arrowedIn(`<div class="ekd-editor ProseMirror" contenteditable="true">${entry('Source <a id="writing" href="https://example.org/x" target="_blank">the register</a>')}</div>`),
+    { writing: false },
+  );
+});
+
+// --- A quiet button as wide as the label shown (D13) ---------------------------
+// jsdom lays nothing out, so what is held is the markup, the name and the declarations; the widths were measured in
+// three engines.
+async function hiddenLabelStyle(file, button) {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const win = new JSDOM(`<style>${css}</style>${button.outerHTML}`).window;
+  const of = (selector) => {
+    const style = win.getComputedStyle(win.document.querySelector(selector));
+    return Object.fromEntries(['position', 'inline-size', 'block-size', 'overflow', 'visibility', 'display'].map((p) => [p, style.getPropertyValue(p)]));
+  };
+  return { hidden: of('.ekd-button-label[data-hidden]'), shown: of('.ekd-button-label:not([data-hidden])') };
+}
+
+await it('Button holds the longer label\'s width unless a quiet one says holdWidth={false}', async () => {
+  for (const props of [
+    { variant: 'quiet' },
+    { variant: 'quiet', holdWidth: true },
+    { variant: 'secondary' },
+    // The types refuse it; a caller without them is given the default, not a box that changes size.
+    { variant: 'primary', holdWidth: false },
+    { holdWidth: false },
+  ]) {
+    for (const pending of [false, true]) {
+      const view = await mount(h(Button, { ...props, pending, pendingLabel: 'Signing out…' }, 'Sign out'));
+      const button = view.container.querySelector('button');
+      assert.ok(!button.hasAttribute('data-hold-width'), `${JSON.stringify(props)} gives up the held width`);
+      for (const file of ['button.css', 'components.css']) {
+        const { hidden } = await hiddenLabelStyle(file, button);
+        assert.notEqual(hidden.position, 'absolute', `${file}: ${JSON.stringify(props)}: the label not shown has left the cell, and the button moves`);
+        assert.notEqual(hidden['inline-size'], '0px', `${file}: ${JSON.stringify(props)}: the label not shown takes no width`);
+      }
+      await view.unmount();
+    }
+  }
+});
+
+await it('With holdWidth={false} the label not shown takes no room, at rest and while waiting', async () => {
+  for (const pending of [false, true]) {
+    const view = await mount(h(Button, { variant: 'quiet', holdWidth: false, pending, pendingLabel: 'Signing out…' }, 'Sign out'));
+    const button = view.container.querySelector('button');
+    assert.equal(button.getAttribute('data-hold-width'), 'false');
+    assert.ok(!button.hasAttribute('holdwidth'), 'the prop reached the DOM');
+    for (const file of ['button.css', 'components.css']) {
+      const { hidden, shown } = await hiddenLabelStyle(file, button);
+      assert.equal(hidden.position, 'absolute', `${file}: the label not shown is in the cell, and sets its width`);
+      assert.equal(hidden['inline-size'], '0px', `${file}: the label not shown, out of flow, can still widen the page`);
+      assert.equal(hidden['block-size'], '0px', `${file}: at no width its words stack, and can lengthen the page`);
+      assert.equal(hidden.overflow, 'hidden', `${file}: its words spill from a box of no size`);
+      assert.equal(hidden.visibility, 'hidden', `${file}: the label not shown is read`);
+      assert.notEqual(hidden.display, 'none', `${file}: the label is taken out of the page, which a screen reader may announce differently`);
+      assert.notEqual(shown.position, 'absolute', `${file}: the label shown takes no room either`);
+    }
+    await view.unmount();
+  }
+});
+
+await it('With holdWidth={false} the pressed button is named as before: the waiting label alone', async () => {
+  const markup = async (extra, pending) => {
+    const view = await mount(h(Button, { variant: 'quiet', pending, pendingLabel: 'Signing out…', ...extra }, 'Sign out'));
+    const button = view.container.querySelector('button');
+    const read = [...button.querySelectorAll('.ekd-button-label:not([aria-hidden])')].map((node) => node.textContent);
+    button.removeAttribute('data-hold-width');
+    const html = button.outerHTML;
+    await view.unmount();
+    return { read, html };
+  };
+  for (const [pending, name] of [[false, 'Sign out'], [true, 'Signing out…']]) {
+    const fitted = await markup({ holdWidth: false }, pending);
+    assert.deepEqual(fitted.read, [name]);
+    assert.equal(fitted.html, (await markup({}, pending)).html, 'the option changes more than the attribute the width is drawn from');
+  }
+});
+
+// --- A dialog body's children and their margins (D13) --------------------------
+// The body is a grid with a gap, and a grid does not collapse a child's margin into it: the browser's own 1em round a
+// paragraph stood on top of the padding and the gap.
+await it("A dialog body's direct children keep no block margin, so its gap is their whole spacing", async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const file of ['dialog.css', 'components.css']) {
+    const css = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const win = new JSDOM(`<style>p, ul, figure { margin-block: 1em; }</style><style>${css}</style><div class="ekd-dialog-body">
+      <p id="notice">Notice.</p><ul id="list"></ul><figure id="figure"></figure><div><p id="deeper">Nested.</p></div></div>`).window;
+    const margin = (id) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue('margin-block');
+    for (const id of ['notice', 'list', 'figure']) assert.match(margin(id), /^0(px)?$/, `${file}: ${id} keeps its own margin on top of the body's gap`);
+    assert.equal(margin('deeper'), '1em', `${file}: the rule reaches past the body's direct children`);
   }
 });
 

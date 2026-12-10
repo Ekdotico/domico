@@ -28,6 +28,12 @@ import { Tooltip } from './Tooltip.js';
  * unchanged and reach that far outside the column, so the container must not
  * clip them. Not for an icon-only button.
  *
+ * With a `pendingLabel` a button is as wide as the longer of its two labels, so
+ * nothing moves when the operation starts. `holdWidth={false}` (quiet only)
+ * gives that up: the button is as wide as the label shown, so its hover wash
+ * ends with the word, and it grows when the pending label shows. For a quiet
+ * button that ends its row, where what moves is what stands before it.
+ *
  * The pending state is the one `GateSubmitButton` has always had, moved here
  * so that button is this one with the gate's class and defaults.
  *
@@ -85,6 +91,15 @@ export type ButtonEdge = 'start' | 'end';
 type ButtonShape =
   | { variant: 'quiet'; edge?: ButtonEdge }
   | { variant?: Exclude<ButtonVariant, 'quiet'>; edge?: never };
+
+/** `holdWidth` is for the quiet variant alone: another draws its box at rest, and the box would be seen to change. */
+type ButtonWidth =
+  | {
+      variant: 'quiet';
+      /** `false`: as wide as the label shown, not as the longer of the label and the `pendingLabel`. Default `true`. */
+      holdWidth?: boolean;
+    }
+  | { variant?: Exclude<ButtonVariant, 'quiet'>; holdWidth?: never };
 
 type PendingButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-disabled' | 'aria-busy'> & {
   /** The label while the operation is in flight: the operation, named. */
@@ -220,12 +235,13 @@ export function Button({
   variant = 'secondary',
   size = 'medium',
   edge,
+  holdWidth,
   className,
   icon,
   label,
   children,
   ...button
-}: Omit<PendingButtonProps, 'children'> & ButtonShape & ButtonContent & { size?: ButtonSize }) {
+}: Omit<PendingButtonProps, 'children'> & ButtonShape & ButtonWidth & ButtonContent & { size?: ButtonSize }) {
   const iconOnly = icon != null && children == null;
   return named(
     iconOnly,
@@ -237,6 +253,7 @@ export function Button({
       data-variant={variant}
       data-size={size === 'small' ? 'small' : undefined}
       data-edge={variant === 'quiet' ? edge : undefined}
+      data-hold-width={variant === 'quiet' && holdWidth === false ? 'false' : undefined}
       data-icon-only={iconOnly ? '' : undefined}
       // A quiet button whose icon and pending label stand in one held cell has the same padding on both sides.
       data-leading-icon={icon != null && !iconOnly && !(variant === 'quiet' && button.pendingLabel != null) ? '' : undefined}

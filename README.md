@@ -963,6 +963,24 @@ no box, sets it at the start of the cell, or at its end with `edge="end"`, so
 the word stands where the button's edge is and the spare width is on the other
 side.
 
+**`holdWidth={false}`, a quiet button that ends its row.** The button is then as
+wide as the label shown, so its hover wash ends with the word and no empty room
+stands beside it.
+
+```tsx
+<Button variant="quiet" holdWidth={false} pendingLabel="Signing out…">Sign out</Button>
+```
+
+What moves: when the operation starts the button grows to the pending label
+(and shrinks where that is the shorter), and what stands before it in a row
+that ends there moves by the difference; in a row that starts there, what
+stands after it moves. Use it where that move is brief and costs nothing, such
+as a "Sign out" that leaves the page. Elsewhere keep the default: a control
+that moves under a pointer can be pressed by mistake. It is for the quiet
+variant alone, since a bordered button would be seen to change size, and it
+does nothing without a `pendingLabel`. The two labels are in the button as
+before, so a screen reader meets them as before.
+
 **Quiet, an icon, pressed, open.** A quiet button has 12px of inline padding,
 where a bordered one has 16px, and an icon before the label sits 2px nearer the
 edge than the padding says (the glyph's own margin makes it look that much
@@ -1071,6 +1089,10 @@ have no `overlay` yet, so they close the dialog at once until they ship it. A
 dialog an application mounts only while it is open (`{open && <Dialog …/>}`) has
 no exit either, since React removes it at once. Where reduced motion is asked
 for, it appears and goes at once.
+
+The body spaces what it holds by its 16px gap alone: a direct child has no block
+margin, the browser's own on a paragraph or a list included. A margin set by a
+class of the application's, loaded after the package's sheet, still applies.
 
 A live region (`role="status"` or `role="alert"`) that is a direct child of the
 body is out of flow and clipped while it is empty, so it takes no row and no gap
@@ -3051,6 +3073,11 @@ note and giving the marker a way back are the application's: so is the accessibl
 name of the marker ("Footnote 1"), which the number alone does not give, and
 the `id` and `href` that join the two.
 
+**A link in a note** draws the arrow that a link in a paragraph draws, where
+the document is not edited (the reset, which has the arrow, must be loaded).
+The marker has none. Nor has an entry's way back to its marker, where the
+application writes one: give it a class, or `role="doc-backlink"`.
+
 ### The document surface
 
 `ekd-editor` goes on the editable root. Under it, the blocks and the marks are
@@ -3155,8 +3182,13 @@ them.
   own `.sr-only` notice, as the package's components write one, is given none.
   Safari before 17.4 and Firefox before 128 do not know the form, and that
   includes versions the suite supports (NFR-IC-05), Firefox 120 to 127 and
-  Safari 17.0 to 17.3. No notice is read there: a document that is not edited
-  draws the arrow, and one that is edited draws none.
+  Safari 17.0 to 17.3. There, and nowhere else (`@supports not`), the notice is
+  on the link's `::before`, hidden as `.sr-only` hides, so it is read before the
+  link's words: "(opens in a new tab) the source". The arrow stays as it is.
+  Firefox 120 also lacks `:has()`, and reads the notice twice on a link that
+  holds its own. In Firefox a link being edited takes one more arrow-key press
+  at its start, which is the cost of any `::before` there (seen with the old
+  engines imitated in a current one).
 - Five attributes lay out one block, on a paragraph or a heading, in the form
   the editor writes: `data-align` (`center`, `right`, `justify`),
   `data-spacing` (`single`, `oneHalf`, `double`), `data-after` (`none`,

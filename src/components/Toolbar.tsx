@@ -94,11 +94,13 @@ import { useBeforePaint } from './viewport.js';
  * on its own buttons, as the application does on its tools.A category whose tools hold a pressed `ToggleButton` (or that is
  * given `on`) carries the pressed toggle's wash and bar, and says so to a
  * screen reader. Going back presses any button in the category that says
- * `aria-expanded="true"`, and opening a category presses any single action that
- * does, so no panel or menu stays open out of sight. A held Enter or Space
- * presses once. A window that crosses 760px keeps focus in the row if it was
- * there: on the category that holds the tool that went, or on that category's
- * first tool.
+ * `aria-expanded="true"`, opening a category presses any single action that
+ * does, and narrowing the window presses those in the categories it does not
+ * show, so no panel or menu stays open out of sight. A held Enter or Space
+ * presses a button once. A window that crosses 760px keeps focus in the row if
+ * it was there: on the category that holds the tool that went, or on that
+ * category's first tool, or on the row's first control where none of those can
+ * take it.
  *
  * The buttons the component draws are named by tooltips, so import
  * `styles/tooltip.css` beside this component's sheet.
@@ -333,14 +335,20 @@ export function Toolbar({
       // Focus that was in the row, whether the browser still has it there or has just let it go.
       const was = root.contains(now) ? (now as HTMLElement) : now === document.body ? held.current : null;
       rove();
-      if (!was?.isConnected || drawn(was)) return;
-      const group = was.closest<HTMLElement>('.ekd-toolbar-group') ?? was.closest('.ekd-toolbar-category-slot')?.nextElementSibling;
-      const next = wide
-        ? group && controls(group as HTMLElement, true)[0]
-        : group?.previousElementSibling?.querySelector<HTMLElement>('[data-ekd-category]');
-      if (!next) return;
-      rove(next);
-      next.focus();
+      if (was?.isConnected && !drawn(was)) {
+        const group = was.closest<HTMLElement>('.ekd-toolbar-group') ?? was.closest('.ekd-toolbar-category-slot')?.nextElementSibling;
+        const next = wide
+          ? // A category with every tool disabled has nothing to take it, so the row's first control does.
+            ((group && controls(group as HTMLElement, true)[0]) ?? controls(root, true)[0])
+          : group?.previousElementSibling?.querySelector<HTMLElement>('[data-ekd-category]');
+        if (next) {
+          rove(next);
+          next.focus();
+        }
+      }
+      // A panel or menu opened in the wide row is now out of sight, and would take the next Escape. Last, so that
+      // focus has left it before it goes.
+      if (!wide) shut('.ekd-toolbar-group:not([data-open])');
     };
     window.addEventListener('resize', turned);
     return () => window.removeEventListener('resize', turned);

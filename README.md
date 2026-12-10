@@ -1900,12 +1900,14 @@ at every width.
   Escape return to the categories, with focus on the category that was open. A
   tooltip showing anywhere in the row, under the pointer or on the focused
   control, takes the first Escape, and the next one returns. At the categories,
-  Escape is the application's, as before. A held Enter or Space presses once, so
-  that opening a category does not go on to press its first tool.
+  Escape is the application's, as before. A held Enter or Space presses a button
+  once, so that opening a category does not go on to press its first tool. A
+  `Listbox` handles those keys itself, and repeats.
 - **A window that crosses 760px,** as a phone turned on its side may, keeps
   focus in the row if it was there. Narrowing, a tool that goes hands focus to
   its category's button. Widening, a category button or Back hands it to that
-  category's first tool, and a tool that stays keeps it. A widened row closes
+  category's first tool, or to the row's first control where every tool of the
+  category is disabled, and a tool that stays keeps it. A widened row closes
   its open category.
 - **Over a selection** a touch or a mouse press leaves focus in the text: focus
   moves only when it was already in the row, or when no pointer made the click.
@@ -1916,9 +1918,10 @@ at every width.
   it is on"). A pressed toggle inside a panel does not count. Where the state is
   not a pressed toggle, such as a chosen text colour, pass `on` on the category.
 - **Panels** open from inside a category as they do from the row. Back presses
-  any control in the category that says `aria-expanded="true"`, and opening a
-  category presses any single action that does, so that no panel or menu stays
-  open out of sight. Any control in a toolbar with categories that carries
+  any control in the category that says `aria-expanded="true"`, opening a
+  category presses any single action that does, and a window narrowed past 760px
+  presses those in the categories it does not show, so that no panel or menu
+  stays open out of sight. Any control in a toolbar with categories that carries
   `aria-expanded` must therefore close what it opened when pressed again.
 - **Names.** `backLabel` renames Back and `onDescription` is what a screen
   reader hears of a category with something on. Both default to English, so an

@@ -11681,4 +11681,62 @@ await it('Toolbar in categories, the seam: categories to 759px and every tool fr
   }
 });
 
+await it('Toolbar in categories, turned wide from a category with every tool disabled: focus goes to the row\'s first control on screen', async () => {
+  // As an editor does in a code block, where no mark applies.
+  const t = await turnable('narrow', categorised({ textTools: h(ToggleButton, { label: 'Font and size', pressed: false, disabled: true }, h('svg')) }));
+  const { s } = t;
+  try {
+    await s.enter(s.byName('Text'));
+    assert.equal(s.focused(), 'Back', 'the case has a tool to focus, and proves nothing');
+    await t.turn('wide');
+    assert.equal(s.focused(), 'Bold', 'focus was lost with Back where the category has no tool to take it');
+    // The disabled tool keeps the tabIndex a button is born with, and takes no Tab.
+    assert.deepEqual(s.stops().filter((name) => name !== 'Font and size'), ['Bold']);
+    await t.turn('narrow');
+    await t.focus(s.byName('Text'));
+    await t.turn('wide');
+    assert.equal(s.focused(), 'Bold', 'focus was lost with the button of a category that has no tool to take it');
+  } finally {
+    await t.done();
+  }
+});
+
+await it('Toolbar in categories, turned narrow: a panel left open in a category that is not shown is closed, with focus kept in the row', async () => {
+  const { flushSync } = await import('react-dom');
+  let presses = 0;
+  function Panelled() {
+    const [open, setOpen] = React.useState(false);
+    // Drawn at once, as an application may: the panel is gone before the press returns.
+    return h(React.Fragment, null,
+      h('button', { type: 'button', 'aria-label': 'Font and size', 'aria-expanded': open, onClick: () => { presses += 1; flushSync(() => setOpen(!open)); } }, 'Aa'),
+      open ? h('div', { 'data-toolbar-panel': '' }, h('button', { type: 'button', id: 'serif' }, 'Serif')) : null);
+  }
+  const t = await turnable('wide', categorised({ textTools: h(Panelled) }));
+  const { s } = t;
+  const panel = () => t.view.container.querySelector('[data-toolbar-panel]');
+  try {
+    await s.enter(s.byName('Font and size'));
+    await t.resize();
+    assert.ok(panel(), 'a resize that stayed wide closed the panel');
+    await t.turn('narrow');
+    assert.ok(!panel(), 'a panel stayed open with its button out of sight');
+    assert.equal(presses, 2, 'its button was not pressed once');
+    assert.equal(s.focused(), 'Text');
+    // Focus inside the panel when the window narrows.
+    await t.turn('wide');
+    await s.enter(s.byName('Font and size'));
+    await t.focus(document.getElementById('serif'));
+    await t.turn('narrow');
+    assert.ok(!panel(), 'a panel holding focus stayed open out of sight');
+    assert.equal(s.focused(), 'Text', 'focus was lost with the panel that was closed');
+    // The open category's panel is on screen, and a resize that stays narrow (a phone's keyboard) leaves it.
+    await s.enter(s.byName('Text'));
+    await act(async () => document.activeElement.click());
+    await t.resize();
+    assert.ok(panel(), 'a resize closed the panel of the open category');
+  } finally {
+    await t.done();
+  }
+});
+
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

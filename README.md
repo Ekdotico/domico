@@ -1700,7 +1700,7 @@ depends on none.
 
 | Component | What it is | Stylesheet |
 |---|---|---|
-| `Toolbar` | A row of controls with one Tab stop, inline or floating | `styles/toolbar.css` |
+| `Toolbar` | A row of controls with one Tab stop, inline or floating; by category in a narrow window when asked | `styles/toolbar.css`, and `styles/tooltip.css` with `categories` |
 | `ToggleButton` | A button with a pressed state, for a mark | `styles/toolbar.css` |
 | `ToolbarSeparator` | A hairline between two groups in a toolbar | `styles/toolbar.css` |
 | `MenuButton` | A button that opens a list of actions | `styles/menu.css` and `styles/button.css` |
@@ -1793,7 +1793,8 @@ holds a word, shortens its row; a plain toolbar, which the prototype has no
 twin for, wraps where it must and takes no cap. These are the prototype's
 values, by the owner's decision of 3 December 2026, and they move every toolbar
 on every site that takes the package: the gap was 4px and the padding 4px, and
-the radius 6px.
+the radius 6px. A toolbar given `categories` takes no cap and does not wrap
+into rows: under 760px it shows its categories instead (below).
 
 **A panel inside the row.** A control in a toolbar can open a panel of controls
 of its own, such as the settings of a text's font and size. The package does not
@@ -1878,6 +1879,98 @@ The icons for the nine marks are `BoldIcon`, `ItalicIcon`, `UnderlineIcon`,
 `StrikethroughIcon`, `CodeIcon`, `SuperscriptIcon`, `SubscriptIcon`, `LinkIcon`,
 and `HighlighterIcon`. An icon has no visible name, so wrap each toggle in a
 `Tooltip`, which also has room for the shortcut.
+
+**Categories in a narrow window.** Give the controls as `categories` in place
+of children, and a window under 760px shows them a category at a time: a phone,
+and a small tablet held upright. The design is the owner's, of 8 December 2026,
+and the width too, of 10 December. The grouping below is an example. The
+component takes any grouping and reads nothing from the names.
+
+```tsx
+import { Toolbar } from '@ekdotico/domico/components';
+import { BallpenIcon, CaseSensitiveIcon, PilcrowIcon } from '@ekdotico/domico/icons';
+import '@ekdotico/domico/styles/toolbar.css';
+import '@ekdotico/domico/styles/tooltip.css';
+
+<Toolbar
+  label="Formatting"
+  floating
+  categories={[
+    { label: 'Emphasis', icon: <BallpenIcon />, tools: <>{bold}{italic}{underline}{strikethrough}{code}</> },
+    { label: 'Text', icon: <CaseSensitiveIcon />, tools: <>{fontAndSize}{highlight}{textColour}</> },
+    { label: 'Paragraph', icon: <PilcrowIcon />, tools: <>{alignment}{spacingAndIndent}</> },
+    { tool: link },
+    { tool: comment },
+  ]}
+/>
+```
+
+Each tool is written as it would be written as a child, tooltip and panel
+included. A `tool` entry is one action that opens nothing and stays in the row
+at every width.
+
+- **From 760px up** the row is every tool in order with a hairline between one
+  entry and the next, drawn as a row of children with `ToolbarSeparator`s is.
+  Each category's tools are a `role="group"` with the category's name.
+- **Under 760px** it is one button per category, and the single actions as
+  themselves. A category button is named by its `label`, has a tooltip, draws
+  the icon with a small chevron, and says `aria-expanded`. A press puts Back and
+  that category's tools in the row. The row stays the same height, fades over
+  `--dur-fast`, and does not fade for a reader who asks for reduced motion.
+- **It is still one toolbar** with one Tab stop. The arrow keys, Home and End
+  move among what is on screen.
+- **Focus** goes to the first tool after Back, and Left reaches Back. Back and
+  Escape return to the categories, with focus on the category that was open. A
+  tooltip showing anywhere in the row, under the pointer or on the focused
+  control, takes the first Escape, and the next one returns. At the categories,
+  Escape is the application's, as before. A held Enter or Space presses a button
+  once, so that opening a category does not go on to press its first tool. A
+  `Listbox` handles those keys itself, and repeats.
+- **A window that crosses 760px,** as a phone turned on its side may, keeps
+  focus in the row if it was there. Narrowing, a tool that goes hands focus to
+  its category's button. Widening, a category button or Back hands it to that
+  category's first tool, or to the row's first control where every tool of the
+  category is disabled, and a tool that stays keeps it. A widened row closes
+  its open category.
+- **Over a selection** a touch or a mouse press leaves focus in the text: focus
+  moves only when it was already in the row, or when no pointer made the click.
+  A floating toolbar cancels `mousedown` on its own buttons; cancel it on your
+  tools, as before.
+- **On.** A category that holds a pressed `ToggleButton` has the pressed
+  toggle's wash and bar, and a screen reader hears `onDescription` ("A tool in
+  it is on"). A pressed toggle inside a panel does not count. Where the state is
+  not a pressed toggle, such as a chosen text colour, pass `on` on the category.
+- **Panels** open from inside a category as they do from the row. Back presses
+  any control in the category that says `aria-expanded="true"`, opening a
+  category presses any single action that does, and a window narrowed past 760px
+  presses those in the categories it does not show, so that no panel or menu
+  stays open out of sight. Any control in a toolbar with categories that carries
+  `aria-expanded` must therefore close what it opened when pressed again. Keep it
+  for what opens from the row: a toggle for a pane elsewhere on the page should
+  not carry it inside these categories, or Back, the narrowing window or, for a
+  single action, opening a category will close that pane.
+- **Names.** `backLabel` renames Back and `onDescription` is what a screen
+  reader hears of a category with something on. Both default to English, so an
+  interface in another language passes both, beside its category labels; an
+  English Back in a Greek row is read by a Greek voice. `tooltipPlacement` sets
+  the side of the tooltips on the category buttons and on Back.
+
+The application owes one thing more over a selection. The row's width changes
+when a category opens, so place it again when its width changes, with a
+`ResizeObserver` on the toolbar for instance, **and** give the box you place
+`inline-size: max-content` and `max-inline-size: 100%`. An observer alone is not
+enough: an absolutely placed row measured while it is squeezed wraps, measures
+its own wrapped width, and stays in two rows.
+
+Limits. The categories are decided by the window's width and not by the room the
+toolbar has. 760px is also where the toggles stop being 44px for a mouse, so
+under it every tool of the grouping above would take 606.5px with the surface:
+from a 639px window with 16px of page padding that would fit, and the categories
+show all the same. From 760px up the full row wraps wherever its room is
+narrower than the row, 606.5px with a coarse pointer and 518.5px with a mouse. A
+surface narrower than the widest category wraps that category: Emphasis is 277px
+with its surface. A tool of your own whose whole face is one letter is as wide
+as `Button` makes it, 36px; give such a face a chevron or an icon.
 
 ### The menu button
 

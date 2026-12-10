@@ -965,7 +965,8 @@ side.
 
 **`holdWidth={false}`, a quiet button that ends its row.** The button is then as
 wide as the label shown, so its hover wash ends with the word and no empty room
-stands beside it.
+stands beside it. A button holds its width unless told `false`, whereas an
+`OptionList` holds its height only when asked (`holdHeight`).
 
 ```tsx
 <Button variant="quiet" holdWidth={false} pendingLabel="Signing out…">Sign out</Button>
@@ -3186,9 +3187,12 @@ them.
   on the link's `::before`, hidden as `.sr-only` hides, so it is read before the
   link's words: "(opens in a new tab) the source". The arrow stays as it is.
   Firefox 120 also lacks `:has()`, and reads the notice twice on a link that
-  holds its own. In Firefox a link being edited takes one more arrow-key press
-  at its start, which is the cost of any `::before` there (seen with the old
-  engines imitated in a current one).
+  holds its own.
+- In Firefox, and not in Chromium or WebKit, the notice's pseudo-element costs
+  one more arrow-key press in a link being edited. Today's Firefox has taken it at
+  the link's end since 0.53.0, from the `::after`. Firefox 120 to 127 takes it
+  at the link's start instead, from the `::before` (seen with those versions
+  imitated in a current one). A link that opens in the same tab costs none.
 - Five attributes lay out one block, on a paragraph or a heading, in the form
   the editor writes: `data-align` (`center`, `right`, `justify`),
   `data-spacing` (`single`, `oneHalf`, `double`), `data-after` (`none`,

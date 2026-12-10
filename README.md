@@ -1922,7 +1922,10 @@ at every width.
   category presses any single action that does, and a window narrowed past 760px
   presses those in the categories it does not show, so that no panel or menu
   stays open out of sight. Any control in a toolbar with categories that carries
-  `aria-expanded` must therefore close what it opened when pressed again.
+  `aria-expanded` must therefore close what it opened when pressed again. Keep it
+  for what opens from the row: a toggle for a pane elsewhere on the page should
+  not carry it inside these categories, or Back, the narrowing window or, for a
+  single action, opening a category will close that pane.
 - **Names.** `backLabel` renames Back and `onDescription` is what a screen
   reader hears of a category with something on. Both default to English, so an
   interface in another language passes both, beside its category labels; an

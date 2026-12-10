@@ -323,12 +323,21 @@ export function Toolbar({
   // turned on its side does. No width is named here: the stylesheet decides, and this reads what it drew.
   useEffect(() => {
     if (!inCategories) return;
+    // Only the narrow row draws a category button or Back. A toolbar that is not drawn at all says nothing of the width.
+    const readWide = () => {
+      const root = ref.current;
+      if (!root || !drawn(root)) return null;
+      return ![...root.querySelectorAll('[data-ekd-category], [data-ekd-back]')].some(drawn);
+    };
+    // How the row was when last seen.
+    let last = readWide();
     const turned = () => {
       const root = ref.current;
-      // A toolbar that is not drawn at all says nothing about the width.
-      if (!root || !drawn(root)) return;
-      // Only the narrow row draws a category button or Back.
-      const wide = ![...root.querySelectorAll('[data-ekd-category], [data-ekd-back]')].some(drawn);
+      const wide = readWide();
+      // Unknown counts as wide: pressing once too often is better than a panel left open out of sight.
+      const narrowed = wide === false && last !== false;
+      last = wide;
+      if (!root || wide === null) return;
       // Narrowed again, the row shows the categories, and the one that held focus has a button to give it to.
       if (wide) setChosen(null);
       const now = document.activeElement;
@@ -348,7 +357,8 @@ export function Toolbar({
       }
       // A panel or menu opened in the wide row is now out of sight, and would take the next Escape. Last, so that
       // focus has left it before it goes.
-      if (!wide) shut('.ekd-toolbar-group:not([data-open])');
+      // Only as the row turns narrow: a phone resizes often, and what is opened while narrow stays.
+      if (narrowed) shut('.ekd-toolbar-group:not([data-open])');
     };
     window.addEventListener('resize', turned);
     return () => window.removeEventListener('resize', turned);

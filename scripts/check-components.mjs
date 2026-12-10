@@ -11739,4 +11739,50 @@ await it('Toolbar in categories, turned narrow: a panel left open in a category 
   }
 });
 
+await it('Toolbar in categories: what is opened in a category not shown stays through narrow resizes, and is shut when the row turns narrow', async () => {
+  let presses = 0;
+  function Outline() {
+    const [open, setOpen] = React.useState(false);
+    return h('button', { type: 'button', 'aria-label': 'Outline', 'aria-expanded': open, onClick: () => { presses += 1; setOpen(!open); } }, 'O');
+  }
+  const element = () => categorised({ textTools: h(Outline) });
+  const button = (t) => t.view.container.querySelector('[aria-label="Outline"]');
+  const expanded = (t) => button(t).getAttribute('aria-expanded') === 'true';
+  // As an application's shortcut does, with the category it is in not open.
+  const open = (t) => act(async () => button(t).click());
+
+  let t = await turnable('narrow', element());
+  try {
+    await open(t);
+    await t.resize();
+    assert.ok(expanded(t), 'a resize of the height alone shut it');
+    await t.turn(700);
+    assert.ok(expanded(t), 'a resize that stayed narrow shut it');
+    assert.equal(presses, 1, 'it was pressed with no crossing');
+    await t.turn('wide');
+    await t.turn('narrow');
+    assert.ok(!expanded(t), 'the crossing did not shut it');
+    assert.equal(presses, 2);
+  } finally {
+    await t.done();
+  }
+
+  // Drawn wide, and narrowed before any other resize.
+  t = await turnable('wide', element());
+  try {
+    await open(t);
+    await t.turn('narrow');
+    assert.ok(!expanded(t), 'the first crossing was missed');
+    // The window widens while the toolbar is not drawn, as a floating one with no selection is not.
+    t.s.bar.style.display = 'none';
+    await t.turn('wide');
+    t.s.bar.style.display = '';
+    await open(t);
+    await t.turn('narrow');
+    assert.ok(!expanded(t), 'a crossing was missed after a width the toolbar did not see');
+  } finally {
+    await t.done();
+  }
+});
+
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

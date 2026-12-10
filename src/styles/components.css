@@ -3340,16 +3340,16 @@ dialog .ekd-field-numbers,
    first item being a back button)"). Both states are in the page, and the query
    below chooses between them.
 
-   That query is the categories' own. It names the width of the wrap above
-   today, and need not: where the categories stop is under review, and the wrap
-   and its cap of five are a toolbar given children's, which stays as it is. The
-   TypeScript names no width.
+   That query is the categories' own: under 760px, by the owner's answer of
+   10 December 2026. It is not the width of the wrap above, which with its cap
+   of five is a toolbar given children's and stays at its own. The TypeScript
+   names no width.
 
-   From 460px up the component's own boxes are not there: no category button and
+   From 760px up the component's own boxes are not there: no category button and
    no Back, and a category's group and a single action are `display: contents`,
    so every tool is a flex item of the row, as if written as its child.
 
-   Under 460px the row is the category buttons and the single actions, with no
+   Under 760px the row is the category buttons and the single actions, with no
    hairlines; or, where a category is open, its group alone, which is a box of
    its own with Back first and the row's gap and alignment, so the row is as high
    in one state as in the other. The group wraps only where its tools are wider
@@ -3366,7 +3366,7 @@ dialog .ekd-field-numbers,
   justify-content: center;
   gap: 2px;
 }
-@media (max-width: 459px) {
+@media (max-width: 759px) {
   .ekd-toolbar-category-slot,
   .ekd-toolbar-back-slot { display: contents; }
   .ekd-toolbar-entry-rule,

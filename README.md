@@ -1771,7 +1771,7 @@ twin for, wraps where it must and takes no cap. These are the prototype's
 values, by the owner's decision of 3 December 2026, and they move every toolbar
 on every site that takes the package: the gap was 4px and the padding 4px, and
 the radius 6px. A toolbar given `categories` takes no cap and does not wrap
-into rows under 460px: it shows its categories instead (below).
+into rows: under 760px it shows its categories instead (below).
 
 **A panel inside the row.** A control in a toolbar can open a panel of controls
 of its own, such as the settings of a text's font and size. The package does not
@@ -1857,11 +1857,11 @@ The icons for the nine marks are `BoldIcon`, `ItalicIcon`, `UnderlineIcon`,
 and `HighlighterIcon`. An icon has no visible name, so wrap each toggle in a
 `Tooltip`, which also has room for the shortcut.
 
-**Categories on a phone.** Give the controls as `categories` in place of
-children, and a window under 460px shows them a category at a time. This is the
-owner's design of 8 December 2026, and the grouping below is the one the
-document editor starts with. The component takes any grouping and reads nothing
-from the names.
+**Categories in a narrow window.** Give the controls as `categories` in place
+of children, and a window under 760px shows them a category at a time: a phone,
+and a small tablet held upright. The design is the owner's, of 8 December 2026,
+and the width too, of 10 December. The grouping below is an example. The
+component takes any grouping and reads nothing from the names.
 
 ```tsx
 import { Toolbar } from '@ekdotico/domico/components';
@@ -1886,10 +1886,10 @@ Each tool is written as it would be written as a child, tooltip and panel
 included. A `tool` entry is one action that opens nothing and stays in the row
 at every width.
 
-- **From 460px up** the row is every tool in order with a hairline between one
+- **From 760px up** the row is every tool in order with a hairline between one
   entry and the next, drawn as a row of children with `ToolbarSeparator`s is.
   Each category's tools are a `role="group"` with the category's name.
-- **Under 460px** it is one button per category, and the single actions as
+- **Under 760px** it is one button per category, and the single actions as
   themselves. A category button is named by its `label`, has a tooltip, draws
   the icon with a small chevron, and says `aria-expanded`. A press puts Back and
   that category's tools in the row. The row stays the same height, fades over
@@ -1902,7 +1902,7 @@ at every width.
   control, takes the first Escape, and the next one returns. At the categories,
   Escape is the application's, as before. A held Enter or Space presses once, so
   that opening a category does not go on to press its first tool.
-- **A window that crosses 460px,** as a phone turned on its side may, keeps
+- **A window that crosses 760px,** as a phone turned on its side may, keeps
   focus in the row if it was there. Narrowing, a tool that goes hands focus to
   its category's button. Widening, a category button or Back hands it to that
   category's first tool, and a tool that stays keeps it. A widened row closes
@@ -1934,13 +1934,14 @@ enough: an absolutely placed row measured while it is squeezed wraps, measures
 its own wrapped width, and stays in two rows.
 
 Limits. The categories are decided by the window's width and not by the room the
-toolbar has. A surface narrower than the widest category wraps it: the default
-grouping's widest is Emphasis, 277px with its surface. Above the categories'
-width the full row wraps wherever it does not fit: the default grouping's is
-606.5px with its surface where targets are 44px, so with 16px of page padding it
-is two rows up to a 638px window. Where the categories stop is under review. A
-tool of your own whose whole face is one letter is as wide as `Button` makes it,
-36px; give such a face a chevron or an icon.
+toolbar has. 760px is also where the toggles stop being 44px for a mouse, so
+under it every tool of the grouping above would take 606.5px with the surface:
+from a 639px window with 16px of page padding that would fit, and the categories
+show all the same. From 760px up the full row wraps wherever its room is
+narrower than the row, 606.5px with a coarse pointer and 518.5px with a mouse. A
+surface narrower than the widest category wraps that category: Emphasis is 277px
+with its surface. A tool of your own whose whole face is one letter is as wide
+as `Button` makes it, 36px; give such a face a chevron or an icon.
 
 ### The menu button
 

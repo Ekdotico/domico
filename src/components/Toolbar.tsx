@@ -75,7 +75,7 @@ import { useBeforePaint } from './viewport.js';
  * is set when the component mounts.
  *
  * Categories. Give the controls as `categories` instead of children and a
- * narrow window shows them a category at a time:
+ * window under 760px shows them a category at a time:
  *
  *   <Toolbar label="Formatting" floating categories={[
  *     { label: 'Emphasis', icon: <BallpenIcon />, tools: <>{bold}{italic}</> },
@@ -83,9 +83,9 @@ import { useBeforePaint } from './viewport.js';
  *     { tool: link },
  *   ]} />
  *
- * From 460px up the row is every tool in order, with a hairline between one
+ * From 760px up the row is every tool in order, with a hairline between one
  * entry and the next, and a named group round each category's tools. Under
- * 460px it is one button per category, and each `tool` entry as itself. A
+ * 760px it is one button per category, and each `tool` entry as itself. A
  * press on a category puts Back and that category's tools in the row. Back and
  * Escape return, with focus on the category that was open; a tooltip showing in
  * the row takes the first Escape. Focus follows the row only where it was
@@ -96,7 +96,7 @@ import { useBeforePaint } from './viewport.js';
  * screen reader. Going back presses any button in the category that says
  * `aria-expanded="true"`, and opening a category presses any single action that
  * does, so no panel or menu stays open out of sight. A held Enter or Space
- * presses once. A window that crosses 460px keeps focus in the row if it was
+ * presses once. A window that crosses 760px keeps focus in the row if it was
  * there: on the category that holds the tool that went, or on that category's
  * first tool.
  *
@@ -279,7 +279,7 @@ export function Toolbar({
   label: string;
   /** Draws the row as a raised surface, for a toolbar placed over a selection. Show it once the selection is complete, not during a drag. */
   floating?: boolean;
-  /** The controls by category, in place of children: from 460px up one row, under it a category at a time. */
+  /** The controls by category, in place of children: from 760px up one row, under it a category at a time. */
   categories?: readonly ToolbarEntry[];
   /** The name of the button that returns to the categories. */
   backLabel?: string;

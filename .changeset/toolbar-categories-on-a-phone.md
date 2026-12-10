@@ -5,7 +5,7 @@
 feat(toolbar): categories on a phone
 
 Slice D12 of the document interface's adoption. `Toolbar` takes its controls as
-named categories. From 460px up the row is every tool, as before. Under 460px it
+named categories. From 760px up the row is every tool, as before. Under 760px it
 is one button per category; a press puts Back and that category's tools in the
 row.
 
@@ -25,6 +25,6 @@ Over a selection, place the toolbar again when its width changes, and give the
 placed box `inline-size: max-content` and `max-inline-size: 100%`. An interface
 not in English passes `backLabel` and `onDescription`.
 
-**Above 460px** the full row wraps where it does not fit. The default grouping's
-is 606.5px at 44px targets, so it is two rows up to a 638px window with 16px of
-page padding. Where the categories stop is under review.
+**The width is the window's,** by the owner's answer of 10 December 2026. Under
+760px the categories show even where every tool would fit, and a toolbar given
+children still wraps in its rows of five under 460px only.

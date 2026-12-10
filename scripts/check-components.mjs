@@ -10951,24 +10951,26 @@ await it('An empty live region in a dialog\'s body takes no gap, and takes its p
 // The owner, 8 December 2026: "I think on phone we should show categories, click should open specific tools of said
 // category (with the first item being a back button)".
 
-// Two widths that are the same today and need not stay so. D6's: under it a floating toolbar given children wraps at
-// five. The categories' own: under it a toolbar given `categories` shows them. Where the categories stop is with the
-// owner; if it moves, this constant and the query in components.css move, and D6's stays.
+// Two widths, and each is its own. D6's: under it a floating toolbar given children wraps at five. The categories':
+// under it a toolbar given `categories` shows them (the owner, 10 December 2026: "Under 760px").
 const D6_BLOCK = '@media (max-width: 459px)';
-const CATEGORIES_BLOCK = '@media (max-width: 459px)';
+const CATEGORIES_BLOCK = '@media (max-width: 759px)';
 
 /**
- * The page at a width, as far as jsdom can be taken: the shipped toolbar and tooltip stylesheets, with the rules of the
- * narrow query unwrapped or left out (jsdom answers no media query), and an element under `display: none` reporting no
- * box, which is what the toolbar reads to know which controls are on screen.
+ * The page at a width, as far as jsdom can be taken: the shipped toolbar and tooltip stylesheets, with each `max-width`
+ * block that a window of that width is within unwrapped and the rest left out (jsdom answers no media query), and an
+ * element under `display: none` reporting no box, which is what the toolbar reads to know which controls are on screen.
+ * `narrow` is a phone and `wide` a desktop; a number is a window of that many CSS pixels.
  */
 async function atWidth(width) {
   const { readFileSync } = await import('node:fs');
+  const px = { narrow: 375, wide: 1280 }[width] ?? width;
+  const within = (prelude) => px <= Number(prelude.match(/^@media \(max-width: (\d+)px\)$/)?.[1] ?? 0);
   const sheet = (name) => readFileSync(new URL(`../dist/styles/${name}.css`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const { everything } = cssRules(`${sheet('tooltip')}\n${sheet('toolbar')}`);
   const style = document.createElement('style');
   style.textContent = everything
-    .flatMap((b) => (!b.inner ? [b] : width === 'narrow' && [D6_BLOCK, CATEGORIES_BLOCK].includes(b.prelude) ? b.inner : []))
+    .flatMap((b) => (!b.inner ? [b] : within(b.prelude) ? b.inner : []))
     .filter((b) => !b.prelude.startsWith('@') && !/::|:popover|:dir/.test(b.prelude))
     .map((b) => `${b.prelude} {${b.body}}`)
     .join('\n');
@@ -11660,6 +11662,22 @@ await it('Toolbar in categories: a tooltip showing anywhere in the row takes the
     window.Element.prototype.matches = matches;
     await t.done();
     clock.restore();
+  }
+});
+
+await it('Toolbar in categories, the seam: categories to 759px and every tool from 760px, while one given children wraps to 459px only', async () => {
+  const marks = h(Toolbar, { label: 'Marks', floating: true }, h(ToggleButton, { label: 'Mark', pressed: false }, h('svg')));
+  for (const [px, row, wraps] of [[459, TOP, true], [460, TOP, false], [759, TOP, false], [760, TOOLS, false]]) {
+    const restore = await atWidth(px);
+    const view = await mount(h('div', null, categorised(), marks));
+    try {
+      assert.deepEqual(onScreen(view).row(), row, `at ${px}px the row is not ${row === TOP ? 'the categories' : 'every tool'}`);
+      const given = view.container.querySelectorAll('[role="toolbar"]')[1];
+      assert.equal(window.getComputedStyle(given).justifyContent === 'center', wraps, `at ${px}px a toolbar given children ${wraps ? 'does not wrap' : 'wraps'} the phone's way`);
+    } finally {
+      await view.unmount();
+      restore();
+    }
   }
 });
 

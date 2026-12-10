@@ -1044,3 +1044,17 @@ export function LogOutIcon(props: IconProps) {
     </Icon>
   );
 }
+
+// --- The toolbar's categories -----------------------------------------------
+// A pen, for the category that holds the marks of emphasis: not one of the marks' own glyphs, which would read as that
+// mark, pressed when the category holds one that is on.
+
+export function BallpenIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14 6l7 7l-4 4" />
+      <path d="M5.828 18.172a2.828 2.828 0 0 0 4 0l10.586 -10.586a2 2 0 0 0 0 -2.829l-1.171 -1.171a2 2 0 0 0 -2.829 0l-10.586 10.586a2.828 2.828 0 0 0 0 4" />
+      <path d="M4 20l1.768 -1.768" />
+    </Icon>
+  );
+}

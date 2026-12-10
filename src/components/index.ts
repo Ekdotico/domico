@@ -107,7 +107,7 @@ export { QrCode } from './QrCode.js';
 // component: `styles/editor.css` and `styles/code.css` style the markup an
 // editor produces, by class and attribute, and this package imports no editor.
 export { Select, type SelectProps } from './Select.js';
-export { Toolbar, ToolbarSeparator, ToggleButton } from './Toolbar.js';
+export { Toolbar, ToolbarSeparator, ToggleButton, type ToolbarEntry } from './Toolbar.js';
 export { MenuButton, type MenuButtonItem } from './MenuButton.js';
 export { SyncStatus, type SyncState } from './SyncStatus.js';
 // The list an editor opens at the cursor, on "/" or "@", with focus left in

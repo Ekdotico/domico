@@ -1,5 +1,59 @@
 # @ekdotico/domico
 
+## 0.54.0
+
+### Minor Changes
+
+- aaf7514: `Button` takes `holdWidth={false}`, for the quiet variant: the button is as wide
+  as the label shown and not as the longer of its label and its `pendingLabel`, so
+  the hover wash ends with the word. It grows when the pending label shows, and
+  what stands before it moves. The default is unchanged, and the two labels are
+  read as before.
+- c55700f: feat(toolbar): categories on a phone
+
+  Slice D12 of the document interface's adoption. `Toolbar` takes its controls as
+  named categories. From 760px up the row is every tool, as before. Under 760px it
+  is one button per category; a press puts Back and that category's tools in the
+  row.
+
+  **New.**
+
+  - `Toolbar` props `categories`, `backLabel`, `onDescription` and
+    `tooltipPlacement`.
+  - The type `ToolbarEntry`, exported with the components.
+  - `BallpenIcon`.
+
+  **What a consumer will notice without passing anything.** Nothing: a toolbar
+  given children keeps its rows of five under 460px.
+
+  **To use it.** Pass `categories` in place of children, with a single action such
+  as Link as `{ tool }`. Import `styles/tooltip.css` beside `styles/toolbar.css`.
+  Over a selection, place the toolbar again when its width changes, and give the
+  placed box `inline-size: max-content` and `max-inline-size: 100%`. An interface
+  not in English passes `backLabel` and `onDescription`.
+
+  **The width is the window's,** by the owner's answer of 10 December 2026. Under
+  760px the categories show even where every tool would fit, and a toolbar given
+  children still wraps in its rows of five under 460px only.
+
+### Patch Changes
+
+- aaf7514: A link in a footnote entry (`.ekd-footnote`) draws the arrow where the document
+  is not edited, as a link in a paragraph does. It never has, since 0.41.0. The
+  marker draws none, nor does a way back written with a class or with
+  `role="doc-backlink"`, nor any link in an editable surface.
+- aaf7514: A direct child of a dialog's body keeps no block margin, so the body's gap and
+  padding are its whole spacing. A paragraph there stood 39px below the rule above
+  the body where 24px is meant, and 31px from its neighbour where 16px is.
+- aaf7514: Firefox 120 to 127 and Safari 17.0 to 17.3 are given the new-tab notice of a
+  link in a document again. They drop the alternative text of generated content,
+  and since 0.53.0 read no notice. In those versions only (`@supports not`), the
+  notice is on the link's `::before`, hidden as `.sr-only` hides it, and is read
+  before the link's words: "(opens in a new tab) the source". The arrow, the line
+  breaks and every current browser are unchanged. In Firefox of those versions an
+  edited link is likely to take one more arrow-key press at its start (seen with
+  them imitated in a current Firefox).
+
 ## 0.53.0
 
 ### Minor Changes

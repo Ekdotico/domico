@@ -1023,6 +1023,17 @@ export function SlidersHorizontalIcon(props: IconProps) {
   );
 }
 
+/** Three dots in a row: "More". For a button that opens the rest of what a bar holds. */
+export function EllipsisIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+    </Icon>
+  );
+}
+
 // --- The top bar ------------------------------------------------------------
 
 export function FilesIcon(props: IconProps) {

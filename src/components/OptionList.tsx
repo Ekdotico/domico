@@ -265,6 +265,12 @@ export interface OptionListProps {
    */
   prefer?: 'below' | 'above';
   /**
+   * The list may pass over the bar the page docks at its foot (a status line) while it is open, instead of stopping
+   * above it: the room is the window's foot, and the list's own `maxVisible` rows show in a window that is short.
+   * Off by default. The list is in the top layer, so it is drawn over the line; the bars docked at the top still limit it.
+   */
+  overFoot?: boolean;
+  /**
    * Keep the list as tall as the tallest it has been since it opened, while the options are filtered to fewer, so the
    * rows stay where the eye left them and do not jump as the list closes up under a letter typed (the prototype's
    * palette does this). Off by default: a list that shrinks to its rows is the plainer answer, and a list opened
@@ -324,6 +330,7 @@ export function OptionList({
   announceActive,
   detailInName = true,
   prefer = 'below',
+  overFoot = false,
   holdHeight = false,
   query,
   className,
@@ -331,8 +338,8 @@ export function OptionList({
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Read by listeners that outlive a render, so each sees the latest.
-  const latest = useRef({ anchor, onDismiss, closed, prefer, holdHeight });
-  latest.current = { anchor, onDismiss, closed, prefer, holdHeight };
+  const latest = useRef({ anchor, onDismiss, closed, prefer, overFoot, holdHeight });
+  latest.current = { anchor, onDismiss, closed, prefer, overFoot, holdHeight };
   // The tallest the box has been since it opened, for `holdHeight`. Dropped when it closes.
   const held = useRef<number | null>(null);
   useEffect(() => {
@@ -382,7 +389,7 @@ export function OptionList({
     const bars = [...box.ownerDocument.querySelectorAll(PAGE_BAR)]
       .map((bar) => bar.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.height > 0);
-    const band = bars.length > 0 ? optionListBand(bars, viewport) : null;
+    const band = bars.length > 0 ? optionListBand(bars, viewport, { overFoot: latest.current.overFoot }) : null;
     const placed = placeOptionList({
       anchor: rect,
       size: { width: size.width, height: size.height },

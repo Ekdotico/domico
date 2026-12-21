@@ -56,7 +56,12 @@ import { Tooltip } from './Tooltip.js';
  * or under React 18, where the hook does not exist.
  *
  * `disabled` still passes through, for an action that is unavailable rather
- * than in flight. Prefer saying why beside the button to disabling it.
+ * than in flight. Prefer saying why beside the button to disabling it. Where
+ * the button must stay a stop for the keyboard, as in a `Toolbar`, whose arrow
+ * keys skip a `disabled` control, give `unavailable` instead: the same
+ * `aria-disabled` and click guard as a pending button, with no `aria-busy`.
+ * Inside a `Toolbar` it is drawn as a disabled `ToggleButton` is, faded ink on
+ * no ground; elsewhere as `disabled` is.
  *
  * Navigation is `ButtonLink`, below; an action is `Button`.
  *
@@ -114,6 +119,8 @@ type HeldWidth = {
   lead?: ReactNode;
   /** Both labels share one cell, so the button is as wide as the longer and does not move when it changes. */
   holdWidth?: boolean;
+  /** Not available now, and still a focus stop: `aria-disabled` and a click guard, with none of a pending button's `aria-busy`. */
+  unavailable?: boolean;
 };
 
 /**
@@ -128,6 +135,7 @@ export function PendingButton({
   children,
   lead,
   holdWidth,
+  unavailable,
   ...button
 }: PendingButtonProps & HeldWidth) {
   const status = useFormStatus();
@@ -161,10 +169,10 @@ export function PendingButton({
       aria-live={pendingLabel != null ? 'polite' : undefined}
       {...button}
       type={type}
-      aria-disabled={pending || undefined}
+      aria-disabled={pending || unavailable || undefined}
       aria-busy={pending || undefined}
       onClick={(event) => {
-        if (pending) {
+        if (pending || unavailable) {
           event.preventDefault();
           return;
         }
@@ -226,9 +234,15 @@ export type ButtonContent =
       label: string;
     };
 
-/** Wraps an icon-only control in the tooltip that repeats its name. */
-function named(iconOnly: boolean, label: string | undefined, control: ReactElement): ReactElement {
-  return iconOnly && label ? <Tooltip content={label}>{control}</Tooltip> : control;
+/** Wraps an icon-only control in the tooltip that repeats its name, with the key hint the application gives. */
+function named(iconOnly: boolean, label: string | undefined, control: ReactElement, keyHint?: ReactNode): ReactElement {
+  return iconOnly && label ? (
+    <Tooltip content={label} keyHint={keyHint}>
+      {control}
+    </Tooltip>
+  ) : (
+    control
+  );
 }
 
 export function Button({
@@ -236,12 +250,33 @@ export function Button({
   size = 'medium',
   edge,
   holdWidth,
+  keyHint,
+  unavailable,
   className,
   icon,
   label,
   children,
   ...button
-}: Omit<PendingButtonProps, 'children'> & ButtonShape & ButtonWidth & ButtonContent & { size?: ButtonSize }) {
+}: Omit<PendingButtonProps, 'children'> &
+  ButtonShape &
+  ButtonWidth &
+  ButtonContent & {
+    size?: ButtonSize;
+    /**
+     * A key hint (`<Kbd shortcut="f" />`) after the name in the tooltip of an icon-only button, which draws that
+     * tooltip itself. Pair it with `aria-keyshortcuts` on the button: the hint is a picture and a screen reader
+     * hears the shortcut from the attribute. Nothing on a button with words, which the application wraps in a
+     * `Tooltip` of its own.
+     */
+    keyHint?: ReactNode;
+    /**
+     * The action is not available now, and the button stays a focus stop: `aria-disabled="true"` and a press that
+     * does nothing, where `disabled` takes the button out of the Tab order and out of a toolbar's arrow keys, and
+     * drops focus to the page if the button held it. Drawn as `disabled` is, and in a `Toolbar` as a disabled
+     * `ToggleButton` is: faded ink on no ground. Say why beside the button where the reason is not plain.
+     */
+    unavailable?: boolean;
+  }) {
   const iconOnly = icon != null && children == null;
   return named(
     iconOnly,
@@ -259,9 +294,11 @@ export function Button({
       data-leading-icon={icon != null && !iconOnly && !(variant === 'quiet' && button.pendingLabel != null) ? '' : undefined}
       lead={iconFor(icon, size)}
       holdWidth
+      unavailable={unavailable}
     >
       {children}
     </PendingButton>,
+    keyHint,
   );
 }
 

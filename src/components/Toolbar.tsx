@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Tooltip } from './Tooltip.js';
+import { TooltipPlacementContext } from './tooltipPlacement.js';
 import { ChevronDownIcon, ChevronLeftIcon } from './icons.js';
 import { useBeforePaint } from './viewport.js';
 
@@ -71,6 +72,16 @@ import { useBeforePaint } from './viewport.js';
  * toolbar covers the rest. And Escape, to return focus to the text. Without
  * `floating` the row has no surface and sits in a block's header.
  *
+ * A control that is not available now stays in the row when it says
+ * `aria-disabled` (a `Button` given `unavailable`, a `ToggleButton` given the
+ * attribute): the arrow keys reach it, so a screen reader finds that the action
+ * exists, and it is drawn faded. `disabled` takes a control out of the row, which
+ * is for one that is meant to be passed.
+ *
+ * `tooltipPlacement` is the side every tooltip in the row opens on, where it
+ * fits: the category buttons, Back, an icon-only `Button`, and a `Tooltip` the
+ * application puts round a tool without a `placement` of its own.
+ *
  * Before the page is interactive every control is a Tab stop; the single stop
  * is set when the component mounts.
  *
@@ -82,6 +93,10 @@ import { useBeforePaint } from './viewport.js';
  *     { label: 'Paragraph', icon: <PilcrowIcon />, tools: alignment },
  *     { tool: link },
  *   ]} />
+ *
+ * `narrow` asks for the under-760px form at any width, for an application
+ * that has measured the room itself: the bar then stands in a place that
+ * holds the row of categories and not the row of every tool.
  *
  * From 760px up the row is every tool in order, with a hairline between one
  * entry and the next, and a named group round each category's tools. Under
@@ -270,6 +285,7 @@ export function Toolbar({
   backLabel = 'Back',
   onDescription = 'A tool in it is on',
   tooltipPlacement,
+  narrow,
   className,
   children,
   onKeyDown,
@@ -287,8 +303,20 @@ export function Toolbar({
   backLabel?: string;
   /** What a screen reader hears of a category that holds something that is on. */
   onDescription?: string;
-  /** The side the tooltips of the category buttons and of Back open on, where it fits. */
+  /**
+   * The side the tooltips in the row open on, where it fits: the category buttons and Back, and every tool, whether
+   * it is an icon-only `Button` or a control the application wraps in a `Tooltip` of its own without a `placement`.
+   * A `Tooltip` that is given its own `placement` keeps it.
+   */
   tooltipPlacement?: 'top' | 'bottom';
+  /**
+   * With `categories`, asks for the narrow form (a category at a time) where the window is not narrow, and for
+   * nothing where it is: under 760px the row is narrow whatever this says. For an application that has measured the
+   * room itself, a bar that does not fit beside the control it stands next to, and would otherwise stand over the
+   * text. `undefined` and `false` leave the form to the window's width, as before. Without `categories` it does
+   * nothing.
+   */
+  narrow?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // The control Tab returns to. An element and not an index: the controls can
@@ -319,8 +347,14 @@ export function Toolbar({
   // application's children, and one may have arrived, gone, or been disabled.
   useEffect(() => rove());
 
+  // How the row was when last seen, kept across the effect's runs: `narrow` changing is a change of form like a
+  // window's, and the run it causes must still know what the row was before.
+  const wasWide = useRef<boolean | null | undefined>(undefined);
+  const narrowBefore = useRef(narrow);
+
   // A window that crosses the categories' width changes which controls are on screen with no render, as a phone
-  // turned on its side does. No width is named here: the stylesheet decides, and this reads what it drew.
+  // turned on its side does, and so does `narrow`. No width is named here: the stylesheet decides, and this reads what
+  // it drew.
   useEffect(() => {
     if (!inCategories) return;
     // Only the narrow row draws a category button or Back. A toolbar that is not drawn at all says nothing of the width.
@@ -330,13 +364,15 @@ export function Toolbar({
       return ![...root.querySelectorAll('[data-ekd-category], [data-ekd-back]')].some(drawn);
     };
     // How the row was when last seen.
-    let last = readWide();
+    let last = wasWide.current === undefined ? readWide() : wasWide.current;
+    wasWide.current = last;
     const turned = () => {
       const root = ref.current;
       const wide = readWide();
       // Unknown counts as wide: pressing once too often is better than a panel left open out of sight.
       const narrowed = wide === false && last !== false;
       last = wide;
+      wasWide.current = wide;
       if (!root || wide === null) return;
       // Narrowed again, the row shows the categories, and the one that held focus has a button to give it to.
       if (wide) setChosen(null);
@@ -361,8 +397,13 @@ export function Toolbar({
       if (narrowed) shut('.ekd-toolbar-group:not([data-open])');
     };
     window.addEventListener('resize', turned);
+    // The form was asked for or given back: the window did not change, so nothing else would read it.
+    if (narrowBefore.current !== narrow) {
+      narrowBefore.current = narrow;
+      turned();
+    }
     return () => window.removeEventListener('resize', turned);
-  }, [inCategories]);
+  }, [inCategories, narrow]);
 
   useBeforePaint(() => {
     const want = follow.current;
@@ -442,6 +483,7 @@ export function Toolbar({
   };
 
   return (
+    <TooltipPlacementContext.Provider value={tooltipPlacement}>
     <div
       {...toolbar}
       ref={ref}
@@ -450,6 +492,7 @@ export function Toolbar({
       className={['ekd-toolbar', className].filter(Boolean).join(' ')}
       data-floating={floating ? '' : undefined}
       data-categories={inCategories ? '' : undefined}
+      data-narrow={inCategories && narrow ? '' : undefined}
       onKeyDown={handleKeyDown}
       onFocus={(event) => {
         onFocus?.(event);
@@ -500,6 +543,7 @@ export function Toolbar({
           ))
         : children}
     </div>
+    </TooltipPlacementContext.Provider>
   );
 }
 
@@ -531,13 +575,21 @@ export function ToolbarSeparator() {
  * not rest on hue. An icon alone has no visible name: wrap the button in a `Tooltip`, as
  * above, which also has room for the shortcut.
  *
+ * `pressed={null}` leaves `aria-pressed` off: the button wears the toggle's
+ * skin and is not a toggle. For a button that opens something and says so
+ * with `aria-expanded` (more options, a panel), which a screen reader would
+ * otherwise call a toggle button that is pressed or not. It is drawn as an
+ * unpressed toggle, with no wash and no bar; the open state is
+ * `aria-expanded`'s to say. The prop stays required, so that leaving it out
+ * is still a mistake the types catch and `null` is a decision written down.
+ *
  * Styles ship in `@ekdotico/domico/styles/toolbar.css`.
  */
 export const ToggleButton = forwardRef<
   HTMLButtonElement,
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-pressed' | 'aria-label'> & {
-    /** Whether it is on. */
-    pressed: boolean;
+    /** Whether it is on, or `null` for a button that is not a toggle: no `aria-pressed`. */
+    pressed: boolean | null;
     /** The button's name, the same in both states. For a button whose only content is an icon. */
     label?: string;
   }
@@ -548,7 +600,7 @@ export const ToggleButton = forwardRef<
       ref={ref}
       type="button"
       className={['ekd-toggle', className].filter(Boolean).join(' ')}
-      aria-pressed={pressed}
+      aria-pressed={pressed ?? undefined}
       aria-label={label}
     />
   );

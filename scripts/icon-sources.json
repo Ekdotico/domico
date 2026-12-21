@@ -155,6 +155,7 @@
   "WholeWordIcon": { "drawn": "after lucide whole-word (lucide-react 1.70.0), geometry unchanged" },
   "ChevronUpIcon": { "tabler": "chevron-up" },
   "SlidersHorizontalIcon": { "tabler": "adjustments-horizontal" },
+  "EllipsisIcon": { "tabler": "dots" },
   "FilesIcon": { "tabler": "files" },
   "LogOutIcon": { "tabler": "logout" },
   "BallpenIcon": { "tabler": "ballpen" }

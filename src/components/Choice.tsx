@@ -231,16 +231,22 @@ export const Checkbox = forwardRef<
     Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'placeholder' | 'aria-invalid' | 'children'> & {
       /** Keeps the label for a screen reader and takes it off the page. */
       labelHidden?: boolean;
+      /**
+       * The checkbox is a row of a list of options: 44px tall where the pointer is coarse or the window is under 760px
+       * wide, as an option row of a menu or a list is, with the box centred in it. The whole row is the label, so the
+       * whole row toggles. A form's checkbox is as tall as its words, and is left as it was.
+       */
+      row?: boolean;
     }
 >(function Checkbox(
-  { label, hint, error, id, className, labelHidden, 'aria-describedby': describedby, ...input },
+  { label, hint, error, id, className, labelHidden, row, 'aria-describedby': describedby, ...input },
   ref,
 ) {
   const ownId = useId();
   const fieldId = id ?? ownId;
   return (
     <div className={['ekd-choice-field', className].filter(Boolean).join(' ')}>
-      <label className={labelHidden ? 'ekd-choice ekd-choice--bare' : 'ekd-choice'}>
+      <label className={labelHidden ? 'ekd-choice ekd-choice--bare' : 'ekd-choice'} data-row={row ? '' : undefined}>
         <input
           {...input}
           ref={ref}

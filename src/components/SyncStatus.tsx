@@ -41,6 +41,14 @@ import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, RefreshCwIcon } fro
  * `announceAfterMs` is 1500 unless the application says otherwise. Raise it
  * if a slow connection makes an ordinary save outlast it.
  *
+ * A short form. A line with no room for the sentence gives `short`, two words
+ * or so, and `compact`: the mark and the short words are drawn, and a screen
+ * reader hears them followed by the whole `label`. The announcement is still
+ * `label`'s. The application writes the short words and chooses when to
+ * use them; the package neither words a state nor measures the line.
+ *
+ *   <SyncStatus state="error" label="Not connected. Editing is paused." short="Offline" compact={short} onClick={explain} />
+ *
  * Syncing pulses the mark, by opacity; nothing moves. A reader who asks for
  * reduced motion gets the mark at rest.
  *
@@ -53,6 +61,8 @@ const MARK = { synced: CircleCheckIcon, syncing: RefreshCwIcon, waiting: CircleD
 export function SyncStatus({
   state,
   label,
+  short,
+  compact = false,
   mark,
   onClick,
   announceAfterMs = 1500,
@@ -62,6 +72,18 @@ export function SyncStatus({
   state: SyncState;
   /** The state in words. Shown beside the mark, and announced once it has settled. */
   label: string;
+  /**
+   * The state in two words or so, drawn in place of `label` while `compact` is set, for a line with no room for the
+   * sentence. The application writes the words, as it writes `label`. A screen reader still hears the whole of
+   * `label` after them, and the announcement is `label`'s, so nothing is lost to the short form. Put the sentence
+   * where a person who presses the indicator can read it. With no `compact` it is not drawn.
+   */
+  short?: string;
+  /**
+   * Draw `short` and not `label`. The application decides when: it knows the room it has, and the package, which does
+   * not size the line, does not. Without `short` it does nothing.
+   */
+  compact?: boolean;
   /** The application's own mark for the state, in place of the package's. Decoration: hidden from a screen reader. */
   mark?: ReactNode;
   /** Makes the indicator a button. */
@@ -89,7 +111,15 @@ export function SyncStatus({
       <span className="ekd-sync-mark" aria-hidden="true">
         {mark ?? <Mark />}
       </span>
-      <span className="ekd-sync-label">{label}</span>
+      {compact && short != null ? (
+        <>
+          <span className="ekd-sync-label">{short}</span>
+          {/* The sentence for a screen reader, after the words that are drawn, so the name still holds them (WCAG 2.5.3). */}
+          <span className="sr-only"> {label}</span>
+        </>
+      ) : (
+        <span className="ekd-sync-label">{label}</span>
+      )}
     </>
   );
 

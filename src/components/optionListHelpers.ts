@@ -393,10 +393,15 @@ export function placeOptionList({
  * its bottom edge is: a sticky row that has not reached the edge, standing in the page, is no limit. The bars are
  * rectangles in the viewport's coordinates. `top` and `bottom` are what is left, and a list placed in it with
  * `gutterBlock: 4` stands 4px from each bar.
+ *
+ * With `overFoot` the bars docked at the foot are no limit: the band reaches the viewport's foot, for a list drawn
+ * in the top layer, which passes over a status line and does not hide its words for long (the list is open while
+ * a person chooses, and closes with the choice).
  */
 export function optionListBand(
   bars: readonly { top: number; bottom: number }[],
   view: { y?: number; height: number },
+  { overFoot = false }: { overFoot?: boolean } = {},
 ): { top: number; bottom: number } {
   const start = view.y ?? 0;
   let top = start;
@@ -404,7 +409,7 @@ export function optionListBand(
   for (const bar of [...bars].sort((a, b) => a.top - b.top)) {
     if (bar.top <= top + 1 && bar.bottom > top) top = bar.bottom;
   }
-  for (const bar of [...bars].sort((a, b) => b.bottom - a.bottom)) {
+  for (const bar of overFoot ? [] : [...bars].sort((a, b) => b.bottom - a.bottom)) {
     if (bar.bottom >= bottom - 1 && bar.top < bottom) bottom = bar.top;
   }
   // Bars that leave nothing between them leave the viewport whole: a list with no room is worse than one over a bar.

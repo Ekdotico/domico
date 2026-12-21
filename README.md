@@ -462,6 +462,7 @@ the platform's, and every attribute the native element takes passes through.
 | `TextArea` | A multi-line field, with a count against a maximum | `styles/form.css` |
 | `RadioGroup` | A fieldset of native radios, named by its legend; `look="segmented"` draws them as one bar | `styles/form.css`, and `styles/tooltip.css` for a segment that is a drawing alone |
 | `Checkbox` | One native checkbox, inside its label | `styles/form.css` |
+| `Switch` | One setting that is on or off and applies as it is changed: a native checkbox with `role="switch"`, drawn as a track and a thumb | `styles/form.css` |
 | `Select` | The native select, for one choice from a list | `styles/form.css` |
 | `Listbox` | A button showing the chosen value, and a list of the package's own, for a toolbar or a panel | `styles/listbox.css`, with `styles/form.css` for the field and its label |
 | `FormFault` | The statement of a fault, at the head of a form or anywhere else on a page | `styles/form.css` |
@@ -551,6 +552,14 @@ remaining number, the invalid state and the announcement all follow it:
 `count={(text) => [...text.trim()].length}` counts code points after the white
 space at both ends. It is called on every change, with the value as the browser
 holds it, and is read only together with `maximum`.
+
+`TextArea` also takes the browser's own `maxLength`, as `TextField` does, and
+hands it to the textarea unchanged. It stops typing and a paste at the limit
+without a word, and the package writes no sentence for it, so no counter is
+spoken and nothing is added to the field's description. Say the limit in the
+`hint` where a reader needs it, or use `maximum` with `remainingLabel`, which
+counts aloud and shows the excess. The two can be used together, with the
+counter's `count` measuring as the browser does.
 
 `TextField`, `PasswordField`, `OneTimeCodeField`, `TextArea`, and `Checkbox`
 each hand their native element to a `ref`. `Checkbox` takes `labelHidden`, for a
@@ -1375,6 +1384,23 @@ name. `PasswordField` and `OneTimeCodeField` take none of the three.
 "Match case": the row is 44px high on a coarse pointer or under 760px wide, and
 the box sits in its middle. The form's checkbox is as it was.
 
+`Switch` is the checkbox for a setting that applies at once and is read back as
+a state of the page, such as a reading setting: `<Switch label="Focus on the
+line" checked={focus} onChange={…} />`. It is the same native input with
+`role="switch"`, so a screen reader says "switch, on" from the checked state and
+there is no `aria-checked` to keep in step, Space toggles it, and the form value
+is the platform's. Name the setting and not the action ("Focus on the line", not
+"Turn on focus on the line"). The label is visible and required, and there is no
+`labelHidden`, no `error` and no `role`. It is a track 2.25em by 1.25em with its
+boundary at control contrast on and off, and a thumb that steps across it in
+`--dur-fast` (not at all under reduced motion, and on the logical side, so a
+right-to-left page steps it the other way). The whole label is the target, 44px
+by touch or under 760px wide. In forced colours the track and thumb take system
+colours, the track in `Highlight` when on, since the platform's own checkbox
+would draw a switch as a box. It is a plain form: a different shape for the
+thumb, or words on the track ("On", "Off"), are choices for the owner and are
+not made here. Use `Checkbox` for an answer that is sent with a form.
+
 `Checkbox` takes `labelHidden` for a box whose row header already says what it
 is about. The label is kept for a screen reader and is not drawn, as `Select`
 keeps its own, and it stays required: it is the box's name. The hidden words
@@ -2038,7 +2064,11 @@ letter.
 `EllipsisIcon` (three dots in a row, from `@ekdotico/domico/icons`) is the glyph
 for a "More" button that opens a menu, as `SlidersHorizontalIcon` is for one
 that opens settings. Like every icon it carries no name: the button's label
-does.
+does. `LineSpacingIcon` (arrows beside three lines), `FootnotesIcon` (two lines
+of text, a note's mark after the first, and the note under them) and
+`LetterAIcon` (a capital A, for the size of the text) are the glyphs for the
+reading settings of a document: line spacing, notes in the margin, and text
+size.
 
 A menu holds actions, and closes on every one. A value chosen from a long list
 is a `Select`, and a setting a reader compares against the page is a

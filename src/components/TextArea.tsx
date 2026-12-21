@@ -54,6 +54,15 @@ import { FieldShell, describedBy, errorId, hintId, type FieldProps } from './Fie
  * function from the value to its number, to measure as the server does:
  * `count={(text) => [...text.trim()].length}`. The remaining number, the
  * invalid state and the announcement all follow it.
+ *
+ * `maxLength` is the browser's own, as `TextField`'s and `EditableTitle`'s are,
+ * and it passes through to the textarea unchanged. It stops typing and a paste at
+ * the limit **without a word**: nothing here says that it did, and the package
+ * writes no sentence for it. Where a reader needs to know the limit, say it in
+ * the `hint`, or use `maximum` with a `remainingLabel`, which counts aloud and
+ * lets the excess be seen and fixed. `maxLength` counts UTF-16 units, as the
+ * default count does; with a `count` that measures otherwise the two can
+ * disagree, and then `maximum` is the one the reader is told.
  */
 type CountProps =
   | {
@@ -89,7 +98,7 @@ export const TextArea = forwardRef<
   FieldProps &
     CountProps &
     LineProps &
-    Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'placeholder' | 'aria-invalid' | 'children' | 'maxLength'>
+    Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'placeholder' | 'aria-invalid' | 'children'>
 >(function TextArea(
   {
     label,

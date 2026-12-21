@@ -156,6 +156,9 @@
   "ChevronUpIcon": { "tabler": "chevron-up" },
   "SlidersHorizontalIcon": { "tabler": "adjustments-horizontal" },
   "EllipsisIcon": { "tabler": "dots" },
+  "LineSpacingIcon": { "tabler": "line-height" },
+  "LetterAIcon": { "tabler": "letter-a" },
+  "FootnotesIcon": { "drawn": "drawn for this set: two lines of text, a note's mark after the first, a short note under them" },
   "FilesIcon": { "tabler": "files" },
   "LogOutIcon": { "tabler": "logout" },
   "BallpenIcon": { "tabler": "ballpen" }

@@ -63,7 +63,7 @@ const { inertOutside, useModalSurface, isShortcut, shortcutLabel, shortcutAria, 
 const {
   Callout, Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, Tabs, Tab, SkipLink, StickyTableHead,
   AccessGate, GateSubmitButton, NavDrawer, OnThisPage, InPageLinkDirection, OpeningSequence, DocMeta,
-  Button, ButtonLink, TextField, OneTimeCodeField, PasswordField, TextArea, RadioGroup, Checkbox, Switch, FormFault, Dialog, Tooltip, Kbd,
+  Button, ButtonLink, TextField, OneTimeCodeField, PasswordField, TextArea, RadioGroup, Checkbox, FormFault, Dialog, Tooltip, Kbd,
   PageHeading, EditableTitle, Select, Toolbar, ToolbarSeparator, ToggleButton, MenuButton, SyncStatus, QrCode,
   Avatar, AvatarStack, avatarInitials, MarginNote, RequirementTable,
   OptionList, optionListAttributes, optionListKey, optionListNavigating, optionListOptionId, placeOptionList,
@@ -12288,58 +12288,6 @@ await it('SyncStatus draws the short words in the compact form, and a screen rea
     assert.equal(view.container.querySelector('.ekd-sync-control').textContent, sentence);
   }
   await view.unmount();
-});
-
-await it('Switch is a native checkbox with role=switch and a visible label: no aria-checked, Space toggles it, a ref reaches it', async () => {
-  const ref = React.createRef();
-  let seen = null;
-  const view = await mount(h('div', null,
-    h(Switch, { id: 'focus', ref, label: 'Focus on the line', hint: 'Dims the lines you are not on.', defaultChecked: false, onChange: (event) => { seen = event.target.checked; } })));
-  const input = document.getElementById('focus');
-  assert.equal(ref.current, input, 'ref did not reach the input');
-  assert.equal(input.tagName, 'INPUT');
-  assert.equal(input.type, 'checkbox');
-  assert.equal(input.getAttribute('role'), 'switch');
-  assert.ok(!input.hasAttribute('aria-checked'), 'the state is written twice and can disagree');
-  assert.ok(!input.hasAttribute('aria-invalid'), 'a switch takes no error');
-  const label = input.closest('label');
-  assert.equal(label.textContent, 'Focus on the line', 'the label is the name, and the target');
-  assert.ok(label.hasAttribute('data-row'), 'a switch is not 44px by touch');
-  assert.ok(!label.querySelector('.sr-only'), 'the label is hidden');
-  assert.match(input.getAttribute('aria-describedby') ?? '', /focus-hint/);
-  await act(async () => { input.click(); });
-  assert.equal(seen, true);
-  assert.equal(input.checked, true);
-  await view.unmount();
-});
-
-await it('Switch is drawn as a track and a thumb: boundary at control contrast, a logical step, no motion for a reader who asks, system colours under forced colours', async () => {
-  const css = await builtSheet('form.css');
-  const { everything, selectors, ruleFor, declared } = cssRules(css);
-  const plain = everything.filter((b) => !b.inner);
-  const rule = (selector, list = plain) => ruleFor(selector, list);
-  assert.equal(declared(rule('.ekd-choice-input[role="switch"]'), 'border-radius'), 'var(--radius-pill)');
-  assert.equal(declared(rule('.ekd-choice-input[role="switch"]'), 'inline-size'), '2.25em');
-  // The boundary and the ground are the checkbox's own, so the off track keeps --rule-control and --bg-inset.
-  assert.ok(!declared(rule('.ekd-choice-input[role="switch"]'), 'border-color'), 'the switch sets a boundary of its own outside forced colours');
-  assert.equal(declared(rule('.ekd-choice-input[role="switch"]::before'), 'margin-inline-start'), '0.1875em');
-  assert.match(declared(rule('.ekd-choice-input[role="switch"]:checked::before'), 'margin-inline-start'), /^calc\(1\.1875em - 2px\)$/);
-  assert.equal(declared(rule('.ekd-choice-input[role="switch"]::before'), 'background'), 'var(--fg-2)');
-  assert.equal(declared(rule('.ekd-choice-input[role="switch"]:checked::before'), 'background'), 'var(--accent-ink)');
-  // The step is a margin on the logical side: no `left`, no physical translate, so a right-to-left page steps the other way.
-  const own = plain.filter((b) => selectors(b.prelude).some((s) => s.includes('[role="switch"]')));
-  for (const b of own) {
-    assert.ok(!/\b(left|right|margin-left|margin-right|translate|transform)\s*:/.test(b.body), `a switch rule is physical: ${b.prelude}`);
-  }
-  const reduced = everything.find((b) => b.inner && /prefers-reduced-motion:\s*reduce/.test(b.prelude) && b.inner.some((r) => selectors(r.prelude).some((s) => s.includes('[role="switch"]'))));
-  assert.ok(reduced, 'the thumb has no reduced-motion rule');
-  assert.equal(declared(ruleFor('.ekd-choice-input[role="switch"]::before', reduced.inner), 'transition'), 'none');
-  const forced = everything.find((b) => b.inner && /forced-colors:\s*active/.test(b.prelude) && b.inner.some((r) => selectors(r.prelude).some((s) => s.includes('[role="switch"]'))));
-  assert.ok(forced, 'a switch has no forced-colours rule: the checkbox\'s own would draw it as a checkbox');
-  assert.equal(declared(ruleFor('.ekd-choice-input[role="switch"]', forced.inner), 'appearance'), 'none');
-  assert.equal(declared(ruleFor('.ekd-choice-input[role="switch"]:checked', forced.inner), 'background'), 'Highlight');
-  assert.equal(declared(ruleFor('.ekd-choice-input[role="switch"]:checked::before', forced.inner), 'background'), 'HighlightText');
-  assert.equal(declared(ruleFor('.ekd-choice-input[role="switch"]::before', forced.inner), 'display'), 'block', 'the thumb is not drawn in forced colours');
 });
 
 await it('TextArea passes maxLength to the textarea as TextField does to its input, and says nothing of it', async () => {

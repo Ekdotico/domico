@@ -5,7 +5,7 @@ import { TrashIcon } from '../../src/components/icons.js';
 import { TextField } from '../../src/components/TextField.js';
 import { PasswordField } from '../../src/components/PasswordField.js';
 import { Toolbar, ToggleButton } from '../../src/components/Toolbar.js';
-import { Checkbox, Switch } from '../../src/components/Choice.js';
+import { Checkbox } from '../../src/components/Choice.js';
 import { TextArea } from '../../src/components/TextArea.js';
 import { SyncStatus } from '../../src/components/SyncStatus.js';
 
@@ -30,13 +30,5 @@ h(ToggleButton, { label: 'Bold', onClick: () => {}, children: null });
 h(Checkbox, { name: 'x', label: 'Whole word', row: true });
 
 h(SyncStatus, { state: 'synced', label: 'Saved', short: 'Saved', compact: true });
-
-h(Switch, { label: 'Focus on the line', checked: true, onChange: () => {} });
-// @ts-expect-error a switch is found by its name, and its name is seen
-h(Switch, { label: 'Focus on the line', labelHidden: true });
-// @ts-expect-error a switch is always a valid answer
-h(Switch, { label: 'Focus on the line', error: 'No' });
-// @ts-expect-error the role is the switch's own
-h(Switch, { label: 'Focus on the line', role: 'checkbox' });
 
 h(TextArea, { label: 'Alt text', maxLength: 125 });

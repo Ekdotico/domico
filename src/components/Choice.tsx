@@ -1,7 +1,6 @@
 import {
   forwardRef,
   useId,
-  type ComponentPropsWithoutRef,
   type FieldsetHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -275,38 +274,4 @@ export const Checkbox = forwardRef<
       ) : null}
     </div>
   );
-});
-
-/**
- * A switch: one setting that is on or off and takes effect as it is changed.
- *
- *   <Switch label="Focus on the line" checked={focus} onChange={(event) => setFocus(event.target.checked)} />
- *
- * A native `<input type="checkbox" role="switch">` in its label, so the words
- * are part of the target, Space toggles it, the form value is the platform's,
- * and a screen reader says "switch, on" or "off" from the checked state with no
- * `aria-checked` to keep in step. Its attributes pass through, as `Checkbox`'s
- * do, and `ref` reaches the input.
- *
- * Use a switch for a setting that applies at once and is read back as a state
- * of the page, such as a reading setting. Use `Checkbox` for an answer that is
- * sent with a form, or one of several chosen and then confirmed. The label is
- * visible and required, and it names the setting and not the action: "Focus on
- * the line", and not "Turn on focus on the line", since the state is what the
- * switch says. There is no `labelHidden`, no `error` (a switch is always a valid
- * answer) and no `role`: a switch whose name is not seen is not found.
- *
- * It is drawn as a track and a thumb, sized in `em` as the checkbox is, with
- * the track's boundary at control contrast whether on or off and the thumb
- * stepping across the track in `--dur-fast`, and not at all for a reader who
- * asks for reduced motion. The target is the whole label, 44px high by touch or
- * under 760px wide, as `Checkbox`'s `row` is. In forced colours the track takes
- * the system's own colours: the boundary and thumb in the text colour, and the
- * track in the highlight when on, so on and off differ by more than a hue.
- */
-export const Switch = forwardRef<
-  HTMLInputElement,
-  Omit<ComponentPropsWithoutRef<typeof Checkbox>, 'labelHidden' | 'row' | 'error' | 'role' | 'type'>
->(function Switch(props, ref) {
-  return <Checkbox {...props} ref={ref} role="switch" row />;
 });

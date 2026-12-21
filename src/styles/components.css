@@ -2586,64 +2586,11 @@ dialog .ekd-field-numbers,
   color: var(--fg-3);
   cursor: not-allowed;
 }
-/* A switch (`Switch`): the checkbox's input, drawn as a track and a thumb in the
-   same `em`, so it follows the label's size. The track is 2.25em by 1.25em, the
-   height of the box, with its boundary at control contrast on or off; the thumb is
-   a pill 0.875em across, --fg-2 on the track at rest (4.5:1 on --bg-inset) and
-   --accent-ink on --accent when on, as the tick is. Present at both ends and moved
-   by its start margin, which is logical, so a right-to-left page steps it the
-   other way. The target is the label, 44px by touch by `data-row`. */
-.ekd-choice-input[role="switch"] {
-  display: flex;
-  align-items: center;
-  inline-size: 2.25em;
-  border-radius: var(--radius-pill);
-}
-.ekd-choice-input[role="switch"]::before {
-  inline-size: 0.875em;
-  block-size: 0.875em;
-  margin-inline-start: 0.1875em;
-  border-radius: var(--radius-pill);
-  clip-path: none;
-  background: var(--fg-2);
-  visibility: visible;
-  transition:
-    margin-inline-start var(--dur-fast) var(--ease-soft),
-    background-color var(--dur-fast) var(--ease-soft);
-}
-.ekd-choice-input[role="switch"]:checked::before {
-  margin-inline-start: calc(1.1875em - 2px);
-  background: var(--accent-ink);
-}
-/* Unavailable, on or off, the thumb is --fg-3 on --bg-surface-2, as the tick is. */
-.ekd-choice-input[role="switch"]:disabled::before { background: var(--fg-3); }
-@media (prefers-reduced-motion: reduce) {
-  .ekd-choice-input[role="switch"]::before { transition: none; }
-}
 @media (forced-colors: active) {
   /* The drawn box is background colours, which this mode removes. The
      platform's own control is the one it knows how to paint. */
   .ekd-choice-input { appearance: auto; }
   .ekd-choice-input::before { display: none; }
-  /* A switch is not that control: the platform draws a checkbox, which a
-     switch is not. It is drawn from system colours, which this mode keeps, with
-     the thumb at the other end for on, and the track in the highlight. */
-  .ekd-choice-input[role="switch"] {
-    appearance: none;
-    background: Canvas;
-    border-color: ButtonText;
-  }
-  .ekd-choice-input[role="switch"]::before {
-    display: block;
-    background: ButtonText;
-  }
-  .ekd-choice-input[role="switch"]:checked {
-    background: Highlight;
-    border-color: Highlight;
-  }
-  .ekd-choice-input[role="switch"]:checked::before { background: HighlightText; }
-  .ekd-choice-input[role="switch"]:disabled { border-color: GrayText; }
-  .ekd-choice-input[role="switch"]:disabled::before { background: GrayText; }
 }
 
 /* The segmented look (RadioGroup `look="segmented"`): the same radios as one

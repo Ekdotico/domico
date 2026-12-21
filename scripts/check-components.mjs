@@ -12070,14 +12070,24 @@ await it('An unavailable Button in a toolbar is drawn as a disabled toggle is, a
       <button id="busy" class="ekd-button" data-variant="quiet" aria-disabled="true" aria-busy="true"></button>
       <button id="native" class="ekd-button" data-variant="quiet" disabled></button>
       <button id="on" class="ekd-button" data-variant="quiet"></button></div>
-    <button id="out" class="ekd-button" data-variant="quiet" aria-disabled="true"></button>`).window;
+    <button id="out" class="ekd-button" data-variant="quiet" aria-disabled="true"></button>
+    <button id="outbusy" class="ekd-button" data-variant="quiet" aria-disabled="true" aria-busy="true"></button>
+    <button id="outsecondary" class="ekd-button" data-variant="secondary" aria-disabled="true"></button>`).window;
   const style = (id, p) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(p);
   // The disabled toggle's own look, read from the same sheet: jsdom writes a transparent border as rgba(0, 0, 0, 0).
   const toggled = new JSDOM(`<style>${await builtSheet('components.css')}</style><button id="t" class="ekd-toggle" aria-disabled="true"></button>`).window;
   const faded = ['background', 'color', 'border-color'].map((p) => toggled.getComputedStyle(toggled.document.getElementById('t')).getPropertyValue(p));
   assert.equal(faded[1], 'var(--fg-3)');
   assert.deepEqual(['background', 'color', 'border-color'].map((p) => style('in', p)), faded, 'in a toolbar it is not drawn as a disabled toggle');
-  assert.equal(style('out', 'background'), 'var(--bg-surface-2)', 'outside a toolbar it is not the sunken ground');
+  // A quiet one outside a toolbar has the same look: no ground, no border, the words in --fg-3, and the cursor of a thing
+  // that cannot be used. The gate's sunken ground stays for a button that is waiting and for the filled variants.
+  assert.deepEqual(['background', 'color', 'border-color'].map((p) => style('out', p)), faded, 'a quiet unavailable button outside a toolbar takes the gate look');
+  assert.equal(style('out', 'cursor'), 'not-allowed');
+  assert.equal(style('outbusy', 'background'), 'var(--bg-surface-2)', 'a quiet button that is waiting lost the gate look');
+  assert.equal(style('outsecondary', 'background'), 'var(--bg-surface-2)', 'a bordered unavailable button lost the gate look');
+  const own = await builtSheet('button.css');
+  assert.match(own, /\.ekd-button\[data-variant="quiet"\]\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\) \{[^}]*background: transparent[^}]*cursor: not-allowed/);
+  assert.match(own, /@media \(forced-colors: active\) \{[^@]*\.ekd-button\[data-variant="quiet"\]\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\) \{ color: GrayText; \}/);
   assert.equal(style('busy', 'background'), 'var(--bg-surface-2)', 'a button that is waiting changed in a toolbar');
   assert.equal(style('native', 'background'), 'var(--bg-surface-2)', 'a disabled button changed in a toolbar');
   assert.notEqual(style('on', 'color'), 'var(--fg-3)', 'a button that is available is faded in a toolbar');
@@ -12085,6 +12095,31 @@ await it('An unavailable Button in a toolbar is drawn as a disabled toggle is, a
   const sheet = await builtSheet('toolbar.css');
   assert.match(sheet, /\.ekd-toolbar \[data-variant\]\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\) \{[^}]*background: transparent/);
   assert.match(sheet, /@media \(forced-colors: active\) \{\s*\.ekd-toolbar \[data-variant\]\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\) \{ color: GrayText; \}/);
+});
+
+await it('Toolbar: asking for `narrow` in a wide window, with no resize, hands focus to the category button and shuts what the form hides', async () => {
+  const restore = await atWidth('wide');
+  const view = await mount(categorised({ narrow: false }));
+  try {
+    const s = onScreen(view);
+    // Wide: the tools are in the row, and focus is on one in the Emphasis group.
+    assert.ok(s.row().includes('Bold'), 'the wide row does not show Bold');
+    await act(async () => s.byName('Bold').focus());
+    assert.equal(s.focused(), 'Bold');
+    // The application asks for the narrow form. The window did not change, so no resize event comes: the toolbar
+    // must read the change of form itself, or focus is left on a control that is no longer drawn.
+    await view.rerender(categorised({ narrow: true }));
+    assert.ok(!s.row().includes('Bold'), 'the narrow form did not hide the tools');
+    assert.equal(s.focused(), 'Emphasis', 'focus stayed on a control that is not drawn, and was not handed to its category button');
+    // And the other way: given the row back, focus goes to a tool that is drawn.
+    await act(async () => s.byName('Emphasis').focus());
+    await view.rerender(categorised({ narrow: false }));
+    assert.ok(s.row().includes('Bold'), 'the wide row did not return');
+    assert.notEqual(s.focused(), 'Emphasis', 'focus stayed on a category button the wide row does not draw');
+  } finally {
+    await view.unmount();
+    restore();
+  }
 });
 
 await it('A toolbar\'s tooltipPlacement reaches every tool: an icon-only Button, and a Tooltip with no placement of its own', async () => {
@@ -12191,12 +12226,32 @@ await it('A compact field with its label hidden shows a placeholder, and the lab
   assert.equal(label.getAttribute('for'), 'f');
   assert.ok(label.classList.contains('sr-only'), 'the label is drawn');
   assert.equal(label.textContent, 'Find');
+  assert.equal(input.labels[0], label, 'the label is not the input\'s name');
   assert.equal(view.container.querySelector('.ekd-field').getAttribute('data-size'), 'small');
   await view.rerender(h(TextField, { id: 'f', label: 'Find' }));
   assert.ok(!view.container.querySelector('label').classList.contains('sr-only'), 'a field that did not hide its label has it hidden');
   assert.ok(!view.container.querySelector('.ekd-field').hasAttribute('data-size'));
   assert.ok(!input.hasAttribute('placeholder'));
   await view.unmount();
+  // A hidden label is seen by nobody, so an empty one would leave the field nameless without anyone noticing: the types
+  // refuse a missing one and an element, and the empty string, which no type refuses, throws at render.
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    for (const empty of ['', '   ', null, undefined]) {
+      await assert.rejects(
+        async () => (await mount(h(TextField, { id: 'n', compact: true, labelHidden: true, label: empty, placeholder: 'Find' }))).unmount(),
+        /TextField: a field with labelHidden needs a label/,
+        `a hidden label of ${JSON.stringify(empty)} was drawn`,
+      );
+    }
+  } finally {
+    console.error = logged;
+  }
+  // A visible label is as it was, empty or not: it is the application's to read.
+  const plain = await mount(h(TextField, { id: 'v', label: 'Find' }));
+  assert.equal(plain.container.querySelector('label').textContent, 'Find');
+  await plain.unmount();
   // The look: 32px at the least, 44px by touch (the unscaled sheet), and a placeholder in --fg-2.
   const css = await builtSheet('form.css');
   const { everything, selectors, ruleFor, declared } = cssRules(css);
@@ -12257,6 +12312,19 @@ await it('A menu opened from a bar docked at the top hangs from its button, over
   assert.ok(tall.y + (tall.maxHeight ?? 900) <= 764 + 0.01, 'a list from the top bar went under the status line');
   // A button that is not in a bar, with the same bars: unchanged from before.
   assert.equal(placeMenu({ ...menu, trigger: { x: 600, y: 120, width: 40, height: 40 }, bars: [top, row] }).y, 166);
+  // The bars ABOVE the button's own bar still limit the list: a menu from a bar low in the window that opens upward
+  // does not climb under a bar that stands over that one, as the text's list does not.
+  {
+    const above = { top: 0, bottom: 60 };
+    const home = { top: 700, bottom: 760 };
+    const low = { x: 600, y: 706, width: 40, height: 40 };
+    const tallMenu = { ...menu, size: { width: 200, height: 700 } };
+    const placed = placeMenu({ ...tallMenu, trigger: low, bars: [above, home] });
+    assert.ok(placed.y >= above.bottom, `a list from a bar that opens upward went under the bar above it, at ${placed.y}`);
+    // The bar the button is in is no limit to it, and the one above it is: the same list without the home bar is the same.
+    assert.equal(placed.y, placeMenu({ ...tallMenu, trigger: low, bars: [above] }).y);
+    assert.ok(placeMenu({ ...tallMenu, trigger: low, bars: [] }).y < above.bottom, 'the case does not reach the bar above: nothing limits the list without it');
+  }
   // A window that has scrolled the text under the bar: the button is still in the bar.
   assert.equal(placeMenu({ ...menu, trigger: account, bars: [top, row], viewport: { y: 0, width: 1280, height: 800 } }).y, 52);
 });
@@ -12271,6 +12339,32 @@ await it('optionListBand with overFoot reaches the window\'s foot, and the top b
   assert.deepEqual(optionListBand([foot], { y: 100, height: 700 }, { overFoot: true }), { top: 100, bottom: 800 });
 });
 
+await it('data-caption-room keeps the empty caption\'s line under a table with no cursor, hidden, and drawn where the cursor is; printed it takes none; without it nothing changes', async () => {
+  const sheet = await builtSheet('editor.css');
+  const win = (editor, figure, empty) => new JSDOM(`<style>${sheet}</style><div class="ekd-editor"${editor}><figure class="ekd-table"${figure}><figcaption id="cap" class="ekd-table-caption"${empty ? ' data-caption-empty=""' : ''}>${empty ? '' : 'Table 1. Rates'}</figcaption></figure></div>`).window;
+  const look = (editor, figure, empty) => {
+    const window = win(editor, figure, empty);
+    const style = window.getComputedStyle(window.document.getElementById('cap'));
+    return `${style.getPropertyValue('display')} ${style.getPropertyValue('visibility')}`;
+  };
+  // The line is the caption's box (display block) which does not draw (visibility hidden): the line below stays put.
+  assert.equal(look(' data-caption-room=""', '', true), 'block hidden', 'the empty caption does not keep its line under a table with no cursor');
+  assert.equal(look(' data-caption-room=""', ' data-table-current=""', true), 'block visible', 'the empty caption is not drawn where its table has the cursor');
+  // Without the option the caption takes no room until the cursor is in, and that moves the line below it, as it did.
+  assert.equal(look('', '', true), 'none visible', 'the default changed: an empty caption keeps its room without the option');
+  assert.equal(look('', ' data-table-current=""', true), 'block visible');
+  // A caption that has text is drawn whatever the option says.
+  assert.equal(look(' data-caption-room=""', '', false), 'block visible');
+  // Printed, a caption that is empty takes no room, with the option or without it: the rules are in the print query.
+  const { everything, selectors, declared } = cssRules(sheet);
+  const print = everything.filter((b) => b.inner && /^@media print$/.test(b.prelude));
+  const room = '.ekd-editor[data-caption-room] .ekd-table-caption[data-caption-empty]';
+  const shown = '.ekd-editor[data-caption-room] :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty]';
+  const printed = (selector) => print.flatMap((b) => b.inner).filter((r) => selectors(r.prelude).includes(selector)).map((r) => declared(r, 'display'));
+  assert.deepEqual(printed(room), ['none'], 'a printed empty caption keeps its room when the option is on');
+  assert.deepEqual(printed(shown), ['none'], 'a printed empty caption is drawn where its table has the cursor, with the option on');
+});
+
 await it('SyncStatus draws the short words in the compact form, and a screen reader hears them and then the sentence', async () => {
   const sentence = 'Not connected. Editing is paused.';
   const status = (extra) => h(SyncStatus, { state: 'error', label: sentence, announceAfterMs: 100, onClick: () => {}, ...extra });
@@ -12280,6 +12374,18 @@ await it('SyncStatus draws the short words in the compact form, and a screen rea
   assert.equal(control.textContent, `Offline ${sentence}`, 'the name does not start with the words that are drawn');
   assert.ok(control.querySelector('.sr-only'), 'the sentence is drawn');
   assert.equal(view.container.querySelector('[role="status"]').textContent, '', 'it was announced at once');
+  // The words that are drawn are said once: the same as the sentence adds nothing, and a sentence that begins with them
+  // adds what follows, so the name is the sentence. A sentence that merely runs on into a longer word does not count.
+  for (const [short, label, name] of [
+    ['In sync', 'In sync', 'In sync'],
+    ['Offline', 'Offline. Not connected. Editing is paused.', 'Offline. Not connected. Editing is paused.'],
+    ['Sync', 'Synchronising', 'Sync Synchronising'],
+  ]) {
+    await view.rerender(status({ short, label, compact: true }));
+    assert.equal(view.container.querySelector('.ekd-sync-control').textContent, name, `${short} beside ${label} is not said once`);
+    assert.equal(view.container.querySelector('.ekd-sync-label').textContent, short);
+  }
+  await view.rerender(status({ short: 'Offline', compact: true }));
   // As it was: no `short`, or not compact, draws the sentence and nothing else.
   for (const extra of [{}, { short: 'Offline' }, { compact: true }, { short: 'Offline', compact: false }]) {
     await view.rerender(status(extra));

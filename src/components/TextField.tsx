@@ -72,9 +72,11 @@ export type TextFieldProps = FieldProps &
     | {
         /**
          * Keeps the label for a screen reader and takes it off the page, for a field whose purpose the bar or the row
-         * round it makes plain. The label is still required: it is the field's name.
+         * round it makes plain. The label is still required: it is the field's name. It is words, so that nothing and
+         * an element with no text are refused; the empty string, which no type refuses, throws a `TypeError` at render.
          */
         labelHidden: true;
+        label: string;
         /**
          * What the empty field shows, which is gone at the first keystroke, in `--fg-2` (4.5:1 on the field's ground
          * in every palette). It does not name the field, and it is only allowed where the label is hidden: say what
@@ -92,6 +94,10 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
 ) {
   const ownId = useId();
   const fieldId = id ?? ownId;
+  // The label of a hidden label is seen by nobody, so an empty one would go unnoticed and leave the field nameless.
+  if (labelHidden && (label == null || (typeof label === 'string' && label.trim() === ''))) {
+    throw new TypeError('TextField: a field with labelHidden needs a label, since the label is its name');
+  }
   return (
     <FieldShell
       id={fieldId}

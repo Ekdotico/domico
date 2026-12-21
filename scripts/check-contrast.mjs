@@ -83,6 +83,10 @@ const PAIRS = [
   // --accent and --danger there as boundaries and marks, which owe 3:1. The
   // pairs are listed so that choice stays measured rather than remembered.
   ['fg-1', 'bg-raised', 4.5],
+  // The words of a quiet `Button` that is unavailable, on the three grounds it is drawn on: no ground of its own,
+  // so the page's, a card's, or the floating toolbar's. Inactive controls owe no contrast (WCAG 1.4.3); the floor is
+  // held at 4.4:1, which the lowest of the eight palettes measures, so a palette change cannot quietly fade it.
+  ['fg-3', 'bg-raised', 4.4],
   ['fg-2', 'bg-raised', 4.5],
   ['accent', 'bg-raised', 3],
   ['danger', 'bg-raised', 3],

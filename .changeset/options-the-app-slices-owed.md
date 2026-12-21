@@ -6,8 +6,9 @@ Ten options the editor's app slices worked round. Each is new and off by
 default, so nothing an existing page shows changes.
 
 - `Button` takes `unavailable`: `aria-disabled` and no press, and the button
-  stays a stop in the tab order. In a `Toolbar` it is drawn as an unavailable
-  toggle is.
+  stays a stop in the tab order. A quiet one is drawn as an unavailable toggle
+  is, anywhere: no ground, no border, the words in `--fg-3`, a not-allowed
+  cursor. In a `Toolbar` every variant is.
 - `Button` takes `keyHint`: the key after the name in the tooltip of an icon-only
   button. The tooltip is still not tied to the button.
 - `Toolbar`'s `tooltipPlacement` reaches every tool's tooltip that gives no
@@ -18,7 +19,8 @@ default, so nothing an existing page shows changes.
   `aria-pressed`, for an action that has no state. `pressed` stays required.
 - `TextField` takes `compact`, a 32px field (44px on a coarse pointer), and
   `labelHidden` with a `placeholder`. The label stays required as the name, and
-  a placeholder is a type error beside a visible label.
+  is a string there: an empty one throws at render. A placeholder is a type
+  error beside a visible label.
 - `Checkbox` takes `row`: the row is 44px high on a coarse pointer or under
   760px wide.
 - `OptionList` takes `overFoot`, for a list that may pass over the bars docked

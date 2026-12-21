@@ -2056,6 +2056,19 @@
 }
 .ekd-button[data-variant][aria-busy="true"] { cursor: progress; }
 .ekd-button[data-variant]:disabled { cursor: not-allowed; }
+/* A quiet button that is unavailable (`unavailable`, which is `aria-disabled` and no
+   wait) has no ground and no border anywhere, as it has none in a toolbar: only its
+   words in --fg-3 and the not-allowed cursor. The sunken ground and the hairline above
+   are the gate's look and make a quiet action read as the chosen one among its
+   neighbours. A waiting button says `aria-busy` as well and keeps the look above; the
+   filled variants keep it too. One more class than the rule above, so it holds over
+   the variant's hover. */
+.ekd-button[data-variant="quiet"][aria-disabled="true"]:not([aria-busy="true"]) {
+  background: transparent;
+  color: var(--fg-3);
+  border-color: transparent;
+  cursor: not-allowed;
+}
 /* ButtonLink: the same skin on an `<a>`, which a consumer's prose-link rules
    also reach. Typical ones are `.content-inner a` (0,1,1) and
    `.content-inner a:hover` (0,2,1), which set colour, a bottom border and an
@@ -2112,6 +2125,7 @@ a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active) {
     color: GrayText;
     border-color: GrayText;
   }
+  .ekd-button[data-variant="quiet"][aria-disabled="true"]:not([aria-busy="true"]) { color: GrayText; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ekd-button { transition: none; }
@@ -3539,8 +3553,9 @@ dialog .ekd-field-numbers,
 .ekd-toggle:disabled::after,
 .ekd-toggle[aria-disabled="true"]::after { display: none; }
 /* A `Button` given `unavailable`, in a toolbar: drawn as the toggle above is, faded
-   ink on no ground, so a row of tools reads as one. Outside a toolbar it keeps the
-   button's own unavailable look (the sunken ground and the hairline). A button that
+   ink on no ground, so a row of tools reads as one. Every variant, here; outside a
+   toolbar only the quiet one has it (see the button's section), and the others keep
+   the sunken ground and the hairline. A button that
    is waiting says `aria-busy` as well, and is left as the button draws it. Native
    `disabled` is left alone too: it takes the button out of the row's arrow keys, and
    is for a control that is meant to be passed. */

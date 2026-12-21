@@ -995,10 +995,14 @@ before, so a screen reader meets them as before.
 a keyboard reader who is told only that the row has seven tools. `unavailable`
 writes `aria-disabled="true"` instead and keeps the button a stop: a press does
 nothing and no `onClick` is called. Inside a `Toolbar` it is drawn as an
-unavailable `ToggleButton` is, dimmed to `--fg-3` with no wash, and in forced
-colours in `GrayText`; anywhere else it is drawn as before, so a page that
-uses it outside a toolbar says the look itself. A button that is waiting is not
-drawn dimmed. A table toolbar uses it for Merge when nothing is selected.
+unavailable `ToggleButton` is, dimmed to `--fg-3` with no wash and no border,
+with the cursor of a thing that cannot be used, and in forced colours in
+`GrayText`. A quiet button that is unavailable has that look anywhere, in a
+panel beside quiet actions as much as in a toolbar, so it does not read as the
+chosen one: the gate's sunken ground and hairline would. A bordered or filled
+button that is unavailable keeps the gate's look, and so does one that is
+waiting (`aria-busy`), which is never dimmed this way. A table toolbar uses it
+for Merge when nothing is selected.
 
 **`keyHint`, the key beside the name.** An icon-only `Button` shows its name in
 a tooltip, and `keyHint` puts the key after it (`<Kbd>`, or a string) in the same
@@ -1377,7 +1381,13 @@ wide), with the label kept as its name and not drawn. Only with `labelHidden`
 does it take a `placeholder`, since a visible label already says what to type
 and a second line of words beside it is the hint's job. The placeholder is
 `--fg-2`, 4.5:1 on the field's ground in every palette, and it never replaces the
-name. `PasswordField` and `OneTimeCodeField` take none of the three.
+name. With `labelHidden` the `label` is a string, since a name that nobody sees
+must be words: `null` and an element are type errors, and the empty string,
+which no type refuses, throws a `TypeError` at render. A field that draws its
+label keeps the label as it was. `PasswordField` and `OneTimeCodeField` take
+none of the three. At 200% text a field whose width the page fixes cuts a long
+placeholder at its edge, as any input does; the name is whole, and the cut is
+only in the hint, so give the field room or a shorter placeholder.
 
 `Checkbox` takes `row` for a box in a list of options, such as a find bar's
 "Match case": the row is 44px high on a coarse pointer or under 760px wide, and
@@ -2151,7 +2161,9 @@ reduced motion gets the mark at rest.
 `short` draws the mark and two words (`short="Offline"`) in place of the
 sentence. The sentence is still the indicator's name: a screen reader hears the
 short words and then the whole `label`, so the visible name is contained in the
-spoken one (WCAG 2.5.3), and the announcement is the `label`'s whatever the
+spoken one (WCAG 2.5.3), the short words said once where the `label` is them or
+begins with them (`short="Offline"` beside "Offline. Not connected." is read as
+that sentence), and the announcement is the `label`'s whatever the
 form. A press, with `onClick`, opens the whole message as it does now. The
 application writes the short words and chooses when to use the form, since it
 knows what else stands in the line; `compact` is false by default and a status

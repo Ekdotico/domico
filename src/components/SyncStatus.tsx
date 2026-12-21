@@ -106,6 +106,11 @@ export function SyncStatus({
   }, [label, announceAfterMs]);
 
   const Mark = MARK[state];
+  // What a screen reader hears after the short words: the sentence, less the words it begins with, if it does (and
+  // does not run on into a longer word), so that "In sync" beside "In sync" is said once and "Offline" beside
+  // "Offline. Not connected." is not said twice. Nothing is added where the two are the same.
+  const rest = short != null ? label.slice(short.length) : '';
+  const spoken = short != null && label.startsWith(short) && !/^[\p{L}\p{N}]/u.test(rest) ? rest : ` ${label}`;
   const content = (
     <>
       <span className="ekd-sync-mark" aria-hidden="true">
@@ -114,8 +119,9 @@ export function SyncStatus({
       {compact && short != null ? (
         <>
           <span className="ekd-sync-label">{short}</span>
-          {/* The sentence for a screen reader, after the words that are drawn, so the name still holds them (WCAG 2.5.3). */}
-          <span className="sr-only"> {label}</span>
+          {/* The sentence for a screen reader, after the words that are drawn, so the name still holds them (WCAG 2.5.3).
+              Where the sentence begins with them, or is them, only what follows is added, so they are said once. */}
+          {spoken ? <span className="sr-only">{spoken}</span> : null}
         </>
       ) : (
         <span className="ekd-sync-label">{label}</span>

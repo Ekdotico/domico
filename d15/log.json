@@ -1,0 +1,843 @@
+{
+  "computed": {
+    "spans": [
+      {
+        "inside": "p#values",
+        "attr": "sans",
+        "text": "A sans run",
+        "family": "Commissioner",
+        "px": "20.05px",
+        "parentPx": "20.05px",
+        "lh": "31.0775px",
+        "ratio": 1
+      },
+      {
+        "inside": "p#values",
+        "attr": "mono",
+        "text": "a mono run, 0x1f 1",
+        "family": "\"Fira Code\"",
+        "px": "18.045px",
+        "parentPx": "20.05px",
+        "lh": "27.9698px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "p#values",
+        "attr": "small",
+        "text": "a small run",
+        "family": "\"Crimson Pro\"",
+        "px": "17.0425px",
+        "parentPx": "20.05px",
+        "lh": "26.4159px",
+        "ratio": 0.85
+      },
+      {
+        "inside": "p#values",
+        "attr": "large",
+        "text": "a large run",
+        "family": "\"Crimson Pro\"",
+        "px": "24.06px",
+        "parentPx": "20.05px",
+        "lh": "37.293px",
+        "ratio": 1.2
+      },
+      {
+        "inside": "p#values",
+        "attr": "larger",
+        "text": "a larger run",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "h2#h2",
+        "attr": "larger",
+        "text": "a larger run",
+        "family": "\"Crimson Pro\"",
+        "px": "42.05px",
+        "parentPx": "29px",
+        "lh": "52.5625px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "h2#h2",
+        "attr": "small",
+        "text": "a small one",
+        "family": "\"Crimson Pro\"",
+        "px": "24.65px",
+        "parentPx": "29px",
+        "lh": "29.58px",
+        "ratio": 0.85
+      },
+      {
+        "inside": "h2#h2",
+        "attr": "mono",
+        "text": "a mono one",
+        "family": "\"Fira Code\"",
+        "px": "26.1px",
+        "parentPx": "29px",
+        "lh": "31.32px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "h3#h3",
+        "attr": "sans",
+        "text": "sans",
+        "family": "Commissioner",
+        "px": "22.055px",
+        "parentPx": "22.055px",
+        "lh": "28.6715px",
+        "ratio": 1
+      },
+      {
+        "inside": "h3#h3",
+        "attr": "large",
+        "text": "large",
+        "family": "\"Crimson Pro\"",
+        "px": "26.466px",
+        "parentPx": "22.055px",
+        "lh": "34.4058px",
+        "ratio": 1.2
+      },
+      {
+        "inside": "p",
+        "attr": "large",
+        "text": "large",
+        "family": "Commissioner",
+        "px": "13.2px",
+        "parentPx": "11px",
+        "lh": "19.8px",
+        "ratio": 1.2
+      },
+      {
+        "inside": "p",
+        "attr": "mono",
+        "text": "mono",
+        "family": "\"Fira Code\"",
+        "px": "9.9px",
+        "parentPx": "11px",
+        "lh": "14.85px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "p",
+        "attr": "larger",
+        "text": "larger",
+        "family": "\"Crimson Pro\"",
+        "px": "26.7467px",
+        "parentPx": "18.446px",
+        "lh": "33.4334px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "p",
+        "attr": "small",
+        "text": "small",
+        "family": "\"Crimson Pro\"",
+        "px": "15.6791px",
+        "parentPx": "18.446px",
+        "lh": "22.7347px",
+        "ratio": 0.85
+      },
+      {
+        "inside": "p",
+        "attr": "sans",
+        "text": "sans",
+        "family": "Commissioner",
+        "px": "18.446px",
+        "parentPx": "18.446px",
+        "lh": "26.7467px",
+        "ratio": 1
+      },
+      {
+        "inside": "p",
+        "attr": "mono",
+        "text": "mono",
+        "family": "\"Fira Code\"",
+        "px": "16.6014px",
+        "parentPx": "18.446px",
+        "lh": "24.072px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "figcaption",
+        "attr": "larger",
+        "text": "a larger run",
+        "family": "\"Crimson Pro\"",
+        "px": "24.65px",
+        "parentPx": "17px",
+        "lh": "30.8125px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "figcaption",
+        "attr": "sans",
+        "text": "sans",
+        "family": "Commissioner",
+        "px": "17px",
+        "parentPx": "17px",
+        "lh": "23.8px",
+        "ratio": 1
+      },
+      {
+        "inside": "figcaption",
+        "attr": "mono",
+        "text": "mono",
+        "family": "\"Fira Code\"",
+        "px": "15.3px",
+        "parentPx": "17px",
+        "lh": "21.42px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "p#foot",
+        "attr": "larger",
+        "text": " in a larger run",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "p#foot",
+        "attr": "sans",
+        "text": "a sans one",
+        "family": "Commissioner",
+        "px": "20.05px",
+        "parentPx": "20.05px",
+        "lh": "31.0775px",
+        "ratio": 1
+      },
+      {
+        "inside": "a",
+        "attr": "large",
+        "text": "large",
+        "family": "\"Crimson Pro\"",
+        "px": "24.06px",
+        "parentPx": "20.05px",
+        "lh": "37.293px",
+        "ratio": 1.2
+      },
+      {
+        "inside": "a",
+        "attr": "sans",
+        "text": "sans",
+        "family": "Commissioner",
+        "px": "20.05px",
+        "parentPx": "20.05px",
+        "lh": "31.0775px",
+        "ratio": 1
+      },
+      {
+        "inside": "a",
+        "attr": "mono",
+        "text": "mono",
+        "family": "\"Fira Code\"",
+        "px": "18.045px",
+        "parentPx": "20.05px",
+        "lh": "27.9698px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "p#link",
+        "attr": "larger",
+        "text": "a larger link",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "p#code",
+        "attr": "mono",
+        "text": "const a = 0",
+        "family": "\"Fira Code\"",
+        "px": "18.045px",
+        "parentPx": "20.05px",
+        "lh": "27.9698px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "code#mono-in-code",
+        "attr": "mono",
+        "text": "const a = 0",
+        "family": "\"Fira Code\"",
+        "px": "15.1578px",
+        "parentPx": "16.842px",
+        "lh": "23.4946px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "p#code",
+        "attr": "mono",
+        "text": "const a = 0",
+        "family": "\"Fira Code\"",
+        "px": "18.045px",
+        "parentPx": "20.05px",
+        "lh": "27.9698px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "p#code",
+        "attr": "sans",
+        "text": "const a = 0",
+        "family": "Commissioner",
+        "px": "20.05px",
+        "parentPx": "20.05px",
+        "lh": "31.0775px",
+        "ratio": 1
+      },
+      {
+        "inside": "span",
+        "attr": "larger",
+        "text": "toned on a wash",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "mark",
+        "attr": "mono",
+        "text": "mono and large on ",
+        "family": "\"Fira Code\"",
+        "px": "18.045px",
+        "parentPx": "20.05px",
+        "lh": "27.9698px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "span",
+        "attr": "large",
+        "text": "mono and large on ",
+        "family": "\"Fira Code\"",
+        "px": "21.654px",
+        "parentPx": "18.045px",
+        "lh": "33.5637px",
+        "ratio": 1.2
+      },
+      {
+        "inside": "span",
+        "attr": "sans",
+        "text": "a blue sans run",
+        "family": "Commissioner",
+        "px": "20.05px",
+        "parentPx": "20.05px",
+        "lh": "31.0775px",
+        "ratio": 1
+      },
+      {
+        "inside": "p#single",
+        "attr": "larger",
+        "text": "a larger run",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "p#single",
+        "attr": "larger",
+        "text": "another larger run",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "p#double",
+        "attr": "larger",
+        "text": "a larger run",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "p#double",
+        "attr": "small",
+        "text": "a small run",
+        "family": "\"Crimson Pro\"",
+        "px": "17.0425px",
+        "parentPx": "20.05px",
+        "lh": "40.902px",
+        "ratio": 0.85
+      },
+      {
+        "inside": "p#nested",
+        "attr": "larger",
+        "text": "larger then small ",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "span",
+        "attr": "small",
+        "text": "then small inside ",
+        "family": "\"Crimson Pro\"",
+        "px": "24.7116px",
+        "parentPx": "29.0725px",
+        "lh": "30.8895px",
+        "ratio": 0.85
+      },
+      {
+        "inside": "p#nested",
+        "attr": "mono",
+        "text": "mono then large in",
+        "family": "\"Fira Code\"",
+        "px": "18.045px",
+        "parentPx": "20.05px",
+        "lh": "27.9698px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "span",
+        "attr": "large",
+        "text": "then large inside",
+        "family": "\"Fira Code\"",
+        "px": "21.654px",
+        "parentPx": "18.045px",
+        "lh": "33.5637px",
+        "ratio": 1.2
+      },
+      {
+        "inside": "p#empty-lang",
+        "attr": "sans",
+        "text": "sans",
+        "family": "Commissioner",
+        "px": "20.05px",
+        "parentPx": "20.05px",
+        "lh": "31.0775px",
+        "ratio": 1
+      },
+      {
+        "inside": "p#empty-lang",
+        "attr": "mono",
+        "text": "mono",
+        "family": "\"Fira Code\"",
+        "px": "18.045px",
+        "parentPx": "20.05px",
+        "lh": "27.9698px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "p#empty-lang",
+        "attr": "larger",
+        "text": "μεγαλύτερο",
+        "family": "\"Crimson Pro\"",
+        "px": "29.0725px",
+        "parentPx": "20.05px",
+        "lh": "36.3406px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "li#fn-1",
+        "attr": "larger",
+        "text": "a larger run",
+        "family": "\"Crimson Pro\"",
+        "px": "24.65px",
+        "parentPx": "17px",
+        "lh": "30.8125px",
+        "ratio": 1.45
+      },
+      {
+        "inside": "li#fn-2",
+        "attr": "mono",
+        "text": "mono",
+        "family": "\"Fira Code\"",
+        "px": "15.3px",
+        "parentPx": "17px",
+        "lh": "22.95px",
+        "ratio": 0.9
+      },
+      {
+        "inside": "li#fn-2",
+        "attr": "small",
+        "text": "small",
+        "family": "\"Crimson Pro\"",
+        "px": "14.45px",
+        "parentPx": "17px",
+        "lh": "21.675px",
+        "ratio": 0.85
+      }
+    ],
+    "code": [
+      {
+        "id": "code-plain",
+        "family": "\"Fira Code\"",
+        "px": "16.842px",
+        "features": "\"calt\" 0, \"cv11\", \"ss01\"",
+        "hyphens": "none"
+      },
+      {
+        "id": "code-in-mono",
+        "family": "\"Fira Code\"",
+        "px": "15.1578px",
+        "features": "\"calt\" 0, \"cv11\", \"ss01\"",
+        "hyphens": "none"
+      },
+      {
+        "id": "mono-in-code",
+        "family": "\"Fira Code\"",
+        "px": "16.842px",
+        "features": "\"calt\" 0, \"cv11\", \"ss01\"",
+        "hyphens": "none"
+      },
+      {
+        "id": "mono-alone",
+        "family": "\"Fira Code\"",
+        "px": "18.045px",
+        "features": "\"calt\" 0, \"cv11\", \"ss01\"",
+        "hyphens": "none"
+      },
+      {
+        "id": "code-in-sans",
+        "family": "\"Fira Code\"",
+        "px": "16.842px",
+        "features": "\"calt\" 0, \"cv11\", \"ss01\"",
+        "hyphens": "none"
+      }
+    ]
+  },
+  "pitch": {
+    "320": {
+      "lines": {
+        "lineHeight": "29.45px",
+        "lines": [
+          {
+            "top": 17,
+            "bottom": 48,
+            "maxFs": 27.55
+          },
+          {
+            "top": 25,
+            "bottom": 46,
+            "maxFs": 19
+          },
+          {
+            "top": 51.4,
+            "bottom": 82.4,
+            "maxFs": 27.55
+          },
+          {
+            "top": 59.4,
+            "bottom": 80.4,
+            "maxFs": 19
+          },
+          {
+            "top": 85.9,
+            "bottom": 116.9,
+            "maxFs": 27.55
+          },
+          {
+            "top": 125.2,
+            "bottom": 146.2,
+            "maxFs": 19
+          },
+          {
+            "top": 151.6,
+            "bottom": 182.6,
+            "maxFs": 27.55
+          }
+        ],
+        "height": 169.1,
+        "gaps": [
+          -23,
+          5.4,
+          -23,
+          5.4,
+          8.3,
+          5.4
+        ]
+      },
+      "lines-single": {
+        "lineHeight": "22.8px",
+        "lines": [
+          {
+            "top": 199.4,
+            "bottom": 230.4,
+            "maxFs": 27.55
+          },
+          {
+            "top": 233.8,
+            "bottom": 264.8,
+            "maxFs": 27.55
+          },
+          {
+            "top": 268.2,
+            "bottom": 299.2,
+            "maxFs": 27.55
+          },
+          {
+            "top": 276.2,
+            "bottom": 297.2,
+            "maxFs": 19
+          },
+          {
+            "top": 302.6,
+            "bottom": 333.6,
+            "maxFs": 27.55
+          },
+          {
+            "top": 310.6,
+            "bottom": 331.6,
+            "maxFs": 19
+          },
+          {
+            "top": 337.1,
+            "bottom": 368.1,
+            "maxFs": 27.55
+          }
+        ],
+        "height": 172.1,
+        "gaps": [
+          3.4,
+          3.4,
+          -23,
+          5.4,
+          -23,
+          5.4
+        ]
+      },
+      "lines-plain": {
+        "lineHeight": "29.45px",
+        "lines": [
+          {
+            "top": 387.8,
+            "bottom": 408.8,
+            "maxFs": 19
+          },
+          {
+            "top": 417.2,
+            "bottom": 438.2,
+            "maxFs": 19
+          },
+          {
+            "top": 446.7,
+            "bottom": 467.7,
+            "maxFs": 19
+          },
+          {
+            "top": 476.1,
+            "bottom": 497.1,
+            "maxFs": 19
+          }
+        ],
+        "height": 117.8,
+        "gaps": [
+          8.4,
+          8.4,
+          8.4
+        ]
+      }
+    },
+    "900": {
+      "lines": {
+        "lineHeight": "31.0775px",
+        "lines": [
+          {
+            "top": 18,
+            "bottom": 50,
+            "maxFs": 29.0725
+          },
+          {
+            "top": 56.3,
+            "bottom": 88.3,
+            "maxFs": 29.0725
+          },
+          {
+            "top": 64.3,
+            "bottom": 86.3,
+            "maxFs": 20.05
+          }
+        ],
+        "height": 75.4,
+        "gaps": [
+          6.3,
+          -24
+        ]
+      },
+      "lines-single": {
+        "lineHeight": "24.06px",
+        "lines": [
+          {
+            "top": 107.4,
+            "bottom": 139.4,
+            "maxFs": 29.0725
+          },
+          {
+            "top": 143.7,
+            "bottom": 175.7,
+            "maxFs": 29.0725
+          }
+        ],
+        "height": 72.7,
+        "gaps": [
+          4.3
+        ]
+      },
+      "lines-plain": {
+        "lineHeight": "31.0775px",
+        "lines": [
+          {
+            "top": 196.1,
+            "bottom": 218.1,
+            "maxFs": 20.05
+          },
+          {
+            "top": 227.2,
+            "bottom": 249.2,
+            "maxFs": 20.05
+          }
+        ],
+        "height": 62.1,
+        "gaps": [
+          9.1
+        ]
+      }
+    },
+    "320-dark": {
+      "lines": {
+        "lineHeight": "29.45px",
+        "lines": [
+          {
+            "top": 17,
+            "bottom": 48,
+            "maxFs": 27.55
+          },
+          {
+            "top": 25,
+            "bottom": 46,
+            "maxFs": 19
+          },
+          {
+            "top": 51.4,
+            "bottom": 82.4,
+            "maxFs": 27.55
+          },
+          {
+            "top": 59.4,
+            "bottom": 80.4,
+            "maxFs": 19
+          },
+          {
+            "top": 85.9,
+            "bottom": 116.9,
+            "maxFs": 27.55
+          },
+          {
+            "top": 125.2,
+            "bottom": 146.2,
+            "maxFs": 19
+          },
+          {
+            "top": 151.6,
+            "bottom": 182.6,
+            "maxFs": 27.55
+          }
+        ],
+        "height": 169.1,
+        "gaps": [
+          -23,
+          5.4,
+          -23,
+          5.4,
+          8.3,
+          5.4
+        ]
+      },
+      "lines-single": {
+        "lineHeight": "22.8px",
+        "lines": [
+          {
+            "top": 199.4,
+            "bottom": 230.4,
+            "maxFs": 27.55
+          },
+          {
+            "top": 233.8,
+            "bottom": 264.8,
+            "maxFs": 27.55
+          },
+          {
+            "top": 268.2,
+            "bottom": 299.2,
+            "maxFs": 27.55
+          },
+          {
+            "top": 276.2,
+            "bottom": 297.2,
+            "maxFs": 19
+          },
+          {
+            "top": 302.6,
+            "bottom": 333.6,
+            "maxFs": 27.55
+          },
+          {
+            "top": 310.6,
+            "bottom": 331.6,
+            "maxFs": 19
+          },
+          {
+            "top": 337.1,
+            "bottom": 368.1,
+            "maxFs": 27.55
+          }
+        ],
+        "height": 172.1,
+        "gaps": [
+          3.4,
+          3.4,
+          -23,
+          5.4,
+          -23,
+          5.4
+        ]
+      },
+      "lines-plain": {
+        "lineHeight": "29.45px",
+        "lines": [
+          {
+            "top": 387.8,
+            "bottom": 408.8,
+            "maxFs": 19
+          },
+          {
+            "top": 417.2,
+            "bottom": 438.2,
+            "maxFs": 19
+          },
+          {
+            "top": 446.7,
+            "bottom": 467.7,
+            "maxFs": 19
+          },
+          {
+            "top": 476.1,
+            "bottom": 497.1,
+            "maxFs": 19
+          }
+        ],
+        "height": 117.8,
+        "gaps": [
+          8.4,
+          8.4,
+          8.4
+        ]
+      }
+    }
+  },
+  "editableRoot": "\"Fira Code\""
+}

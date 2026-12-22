@@ -2229,6 +2229,30 @@ a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active) {
   background: transparent;
   border-style: dashed;
 }
+/* The value of a `ReadOnlyField`: the box of a read-only field with no control in
+   it. The type, the padding and the dashed boundary are the read-only input's, and
+   the least height is the list box's (40px, 44px by touch), so it stands in a
+   column with the boxes beside it as one of them. It has no chevron, a default
+   cursor and no hover, and it takes no focus, so nothing about it looks pressable.
+   The words wrap and may break anywhere to fit: a value is read in full, and the
+   list box's single line with an ellipsis would hide the end of one. */
+.ekd-field-value {
+  display: flex;
+  align-items: center;
+  min-block-size: calc(40px * var(--scale));
+  padding: var(--sp-2) var(--sp-3);
+  background: transparent;
+  border: 1px dashed var(--rule-control);
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: var(--lh-normal);
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-field-value { min-block-size: calc(44px * var(--scale)); }
+}
 /* Unavailable is the sunken surface step. --bg-inset means editable and empty. */
 .ekd-field-input:disabled {
   background: var(--bg-surface-2);
@@ -3540,6 +3564,43 @@ dialog .ekd-field-numbers,
   background: var(--accent);
   pointer-events: none;
 }
+/* Mixed (`aria-pressed="mixed"`): the selection is part on and part off, so the
+   toggle is drawn as neither. No wash, which is the pressed toggle's; and a dash
+   10px long, centred under the glyph on the bar's line, where the pressed
+   toggle's bar runs from 6px in at one end to 6px in at the other. The dash is
+   the shape that tells it from both, and it is in --fg-2, the ink that holds
+   4.5:1 on every ground a toolbar sits on, so it does not rest on the accent.
+   Not drawn when the toggle is unavailable (the rule below). */
+.ekd-toggle[aria-pressed="mixed"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  margin-inline: auto;
+  inset-block-end: 1px;
+  inline-size: calc(10px * var(--scale));
+  block-size: 2px;
+  background: var(--fg-2);
+  pointer-events: none;
+}
+/* A toggle that opens a panel, drawn open: the pressed toggle's wash and no bar,
+   as a button's is while its list is open (the button's section). The wash alone
+   is 1.33:1 against the surface, so it is not the only mark: the panel is beside
+   it and `aria-expanded` says it to a screen reader. The category button of a
+   toolbar says `aria-expanded` of its group and is not drawn while that is open,
+   so it is left as it was. Over the hover rule, so a pointer on an open toggle
+   does not take the wash away. */
+.ekd-toggle[aria-expanded="true"]:not(.ekd-toolbar-category, :disabled, [aria-disabled="true"]) {
+  background: var(--accent-soft);
+}
+/* A chevron after the face (`chevron`): the box holds the two side by side, as the
+   toolbar's category button does. The padding is the toggle's own, so a face
+   18px square and a 12px arrow with a 2px gap make a box 42px wide, which clears
+   the least. */
+.ekd-toggle[data-chevron] {
+  grid-auto-flow: column;
+  justify-content: center;
+  gap: 2px;
+}
 /* Unavailable, as the button: after the pressed rule, so it holds over it. A
    toggle that is unavailable and pressed shows no bar: there is nothing to
    report that the reader can act on, and the grey ink says it. */
@@ -3575,10 +3636,19 @@ dialog .ekd-field-numbers,
   .ekd-toggle[aria-pressed="true"]:not(:disabled, [aria-disabled="true"]),
   .ekd-toggle[data-on]:not(:disabled, [aria-disabled="true"]) { border-width: 2px; }
   .ekd-toggle[aria-pressed="true"]::after,
-  .ekd-toggle[data-on]::after {
+  .ekd-toggle[data-on]::after,
+  .ekd-toggle[aria-pressed="mixed"]::after {
     forced-color-adjust: none;
     background: ButtonText;
   }
+  /* Mixed is a dashed 2px boundary and an open toggle a solid one, with no bar:
+     three drawings that need no colour, beside the plain toggle's 1px and the
+     pressed one's solid 2px and its bar. */
+  .ekd-toggle[aria-pressed="mixed"]:not(:disabled, [aria-disabled="true"]) {
+    border-width: 2px;
+    border-style: dashed;
+  }
+  .ekd-toggle[aria-expanded="true"]:not(.ekd-toolbar-category, :disabled, [aria-disabled="true"]) { border-width: 2px; }
   .ekd-toggle:disabled,
   .ekd-toggle[aria-disabled="true"] { color: GrayText; }
   .ekd-toolbar-separator { background: CanvasText; }

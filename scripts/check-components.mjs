@@ -64,7 +64,7 @@ const {
   Callout, Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, Tabs, Tab, SkipLink, StickyTableHead,
   AccessGate, GateSubmitButton, NavDrawer, OnThisPage, InPageLinkDirection, OpeningSequence, DocMeta,
   Button, ButtonLink, TextField, OneTimeCodeField, PasswordField, TextArea, RadioGroup, Checkbox, FormFault, Dialog, Tooltip, Kbd,
-  PageHeading, EditableTitle, Select, Toolbar, ToolbarSeparator, ToggleButton, MenuButton, SyncStatus, QrCode,
+  ReadOnlyField, PageHeading, EditableTitle, Select, Toolbar, ToolbarSeparator, ToggleButton, MenuButton, SyncStatus, QrCode,
   Avatar, AvatarStack, avatarInitials, MarginNote, RequirementTable,
   OptionList, optionListAttributes, optionListKey, optionListNavigating, optionListOptionId, placeOptionList,
 } = await import('../dist/src/components/index.js');
@@ -6358,6 +6358,10 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   // A toolbar's category button that holds something on (slice D12) is drawn by the same rules, beside the pressed one.
   const ON = '.ekd-toggle[data-on]';
   const ON_BAR = '.ekd-toggle[data-on]::after';
+  // Mixed (slice D16) has a dash and no wash; a toggle that opens a panel takes the wash while it is open.
+  const MIXED = '.ekd-toggle[aria-pressed="mixed"]';
+  const MIXED_BAR = '.ekd-toggle[aria-pressed="mixed"]::after';
+  const OPEN = '.ekd-toggle[aria-expanded="true"]:not(.ekd-toolbar-category, :disabled, [aria-disabled="true"])';
   assert.equal(val(ruleFor('.ekd-toggle'), 'position'), 'relative', 'the toggle does not hold its bar');
   assert.equal(val(ruleFor('.ekd-toggle'), 'min-inline-size'), 'var(--sp-7)', 'the toggle is not 32px');
   assert.equal(val(ruleFor('.ekd-toggle'), 'min-block-size'), 'var(--sp-7)', 'the toggle is not 32px');
@@ -6366,7 +6370,7 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   assert.equal(val(ruleFor(PRESSED), 'background'), 'var(--accent-soft)', 'the pressed toggle has no wash');
   // The bar is the only mark, so no later rule draws a boundary beside it, in colour or in the bar's size.
   only(TOGGLE, 'border-color', ['.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]'], 'the toggle\'s boundary');
-  only(TOGGLE, 'border-width', [PRESSED, ON].map((s) => `${s}:not(:disabled, [aria-disabled="true"]) @ ${FORCED}`), 'the toggle\'s boundary');
+  only(TOGGLE, 'border-width', [`${PRESSED}:not(:disabled, [aria-disabled="true"]) @ ${FORCED}`, `${ON}:not(:disabled, [aria-disabled="true"]) @ ${FORCED}`, `${MIXED}:not(:disabled, [aria-disabled="true"]) @ ${FORCED}`, `${OPEN} @ ${FORCED}`], 'the toggle\'s boundary');
   none(TOGGLE, ['border-top-color', 'border-bottom-color', 'border-left-color', 'border-right-color', 'border-block-color', 'border-inline-color', 'outline', 'box-shadow'], 'the toggle');
   only(TOGGLE, 'border', ['.ekd-toggle'], 'the toggle\'s border');
   assert.equal(val(ruleFor('.ekd-toggle'), 'border'), '1px solid transparent');
@@ -6377,12 +6381,13 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   }
   assert.match(raw('components.css'), /\.ekd-toggle\[aria-pressed="true"\]::after,\s*\.ekd-toggle\[data-on\]::after \{[^}]*inset-inline:\s*calc\(6px \* var\(--scale\)\);/, 'the bar\'s inset does not take the interface scale');
   assert.equal(val(bar, 'inset-inline'), '6px');
-  only(TOGGLE, 'block-size', [BAR, ON_BAR], 'the bar\'s height');
-  none(TOGGLE, ['height', 'max-block-size', 'width', 'inline-size', 'inset-block-start', 'top'], 'the toggle and its bar');
-  only(TOGGLE, 'content', [BAR, ON_BAR], 'the bar\'s content');
-  only(TOGGLE, 'inset-inline', [BAR, ON_BAR], 'the bar\'s inset');
-  only(TOGGLE, 'margin-inline', [BAR, ON_BAR], 'the bar\'s margin');
-  assert.deepEqual(setters(TOGGLE, 'background'), ['.ekd-toggle', '.ekd-toggle:hover', PRESSED, ON, BAR, ON_BAR, '.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]', `${BAR} @ ${FORCED}`, `${ON_BAR} @ ${FORCED}`], 'a rule other than the intended ones sets the toggle\'s ground, or the bar\'s');
+  only(TOGGLE, 'block-size', [BAR, ON_BAR, MIXED_BAR], 'the bar\'s height');
+  none(TOGGLE, ['height', 'max-block-size', 'width', 'inset-block-start', 'top'], 'the toggle and its bar');
+  only(TOGGLE, 'inline-size', [MIXED_BAR], 'the dash\'s length');
+  only(TOGGLE, 'content', [BAR, ON_BAR, MIXED_BAR], 'the bar\'s content');
+  only(TOGGLE, 'inset-inline', [BAR, ON_BAR, MIXED_BAR], 'the bar\'s inset');
+  only(TOGGLE, 'margin-inline', [BAR, ON_BAR, MIXED_BAR], 'the bar\'s margin');
+  assert.deepEqual(setters(TOGGLE, 'background'), ['.ekd-toggle', '.ekd-toggle:hover', PRESSED, ON, BAR, ON_BAR, MIXED_BAR, OPEN, '.ekd-toggle:disabled', '.ekd-toggle[aria-disabled="true"]', `${BAR} @ ${FORCED}`, `${ON_BAR} @ ${FORCED}`, `${MIXED_BAR} @ ${FORCED}`], 'a rule other than the intended ones sets the toggle\'s ground, or the bar\'s');
   // No motion on a surface already on screen: no transition, animation or transform on the bar.
   assert.deepEqual(rules.filter((r) => TOGGLE.test(r.selector) && /::after/.test(r.selector) && /(^|;)\s*(transition|animation|transform|translate|scale|rotate)\s*:/.test(r.body)).map((r) => r.selector), [], 'the bar draws in, and moves a surface already on screen');
   // Order: hover, then pressed (so hover does not hide the wash), then the bar, then unavailable (which holds over them).
@@ -6487,7 +6492,7 @@ await it('The button, the pressed toggle, the tooltip and the option list take t
   }
   // The pressed bar survives forced colours, and nothing takes it back: no other rule sets forced-color-adjust on the
   // toggle or its bar, and the bar's own rule is the forced block's.
-  assert.deepEqual(setters(TOGGLE, 'forced-color-adjust'), [`${BAR} @ ${FORCED}`, `${ON_BAR} @ ${FORCED}`], 'a rule other than the forced block\'s sets forced-color-adjust on a toggle or its bar');
+  assert.deepEqual(setters(TOGGLE, 'forced-color-adjust'), [`${BAR} @ ${FORCED}`, `${ON_BAR} @ ${FORCED}`, `${MIXED_BAR} @ ${FORCED}`],'a rule other than the forced block\'s sets forced-color-adjust on a toggle or its bar');
   assert.deepEqual(setters(TOGGLE, 'color').filter((s) => !/:disabled|aria-disabled/.test(s)), ['.ekd-toggle'], 'a rule other than the intended ones sets the toggle\'s ink');
   // An icon-only button is a 40px square that neither grows nor shrinks, whatever attribute it is selected by.
   const ICONONLY = /data-icon-only/;
@@ -12535,6 +12540,251 @@ await it('TextArea passes maxLength to the textarea as TextField does to its inp
   const counted = await mount(h(TextArea, { id: 'c', label: 'Message', maximum: 10, remainingLabel: (n) => `${n} left` }));
   assert.ok(!document.getElementById('c').hasAttribute('maxlength'));
   await counted.unmount();
+});
+
+// --- Slice D16: a mixed toggle, a read-only field, a toggle that opens a panel, and the three dots --------------------
+
+await it('A ToggleButton given pressed="mixed" says so, keeps its name, and the other states are as they were', async () => {
+  let pressed = 0;
+  const view = await mount(h('div', null,
+    h(ToggleButton, { id: 'mixed', label: 'First-line indent', pressed: 'mixed', onClick: () => pressed++ }, h('svg')),
+    h(ToggleButton, { id: 'on', label: 'On', pressed: true }, h('svg')),
+    h(ToggleButton, { id: 'off', label: 'Off', pressed: false }, h('svg')),
+    h(ToggleButton, { id: 'none', label: 'None', pressed: null }, h('svg'))));
+  const $ = (id) => document.getElementById(id);
+  assert.equal($('mixed').getAttribute('aria-pressed'), 'mixed');
+  assert.equal($('mixed').getAttribute('aria-label'), 'First-line indent', 'the name changed with the state');
+  assert.equal($('mixed').getAttribute('type'), 'button');
+  assert.ok(!$('mixed').hasAttribute('aria-checked'), 'a toggle button says aria-checked');
+  assert.ok(!$('mixed').disabled && !$('mixed').hasAttribute('aria-disabled'), 'a mixed toggle is unavailable');
+  assert.equal($('on').getAttribute('aria-pressed'), 'true');
+  assert.equal($('off').getAttribute('aria-pressed'), 'false');
+  assert.ok(!$('none').hasAttribute('aria-pressed'));
+  // A press calls `onClick` and changes nothing by itself: what a press does to a mixed selection is the application's.
+  await act(async () => $('mixed').click());
+  assert.equal(pressed, 1);
+  assert.equal($('mixed').getAttribute('aria-pressed'), 'mixed', 'a press changed the state by itself');
+  // The state goes back and forth with the prop.
+  await view.rerender(h(ToggleButton, { id: 'mixed', label: 'First-line indent', pressed: true }, h('svg')));
+  assert.equal(document.getElementById('mixed').getAttribute('aria-pressed'), 'true');
+  await view.rerender(h(ToggleButton, { id: 'mixed', label: 'First-line indent', pressed: 'mixed' }, h('svg')));
+  assert.equal(document.getElementById('mixed').getAttribute('aria-pressed'), 'mixed');
+  await view.unmount();
+});
+
+await it('A mixed toggle is drawn as neither on nor off, by a shape and not a hue, and its own in forced colours', async () => {
+  const { css, ruleFor, declared, at, placeOf, everything, selectors } = cssRules(await builtSheet('components.css'));
+  const raw = await builtSheet('components.css');
+  const FORCED = '@media (forced-colors: active)';
+  const MIXED = '.ekd-toggle[aria-pressed="mixed"]';
+  const DASH = `${MIXED}::after`;
+  const BAR = '.ekd-toggle[aria-pressed="true"]::after';
+  // No wash: nothing sets the toggle's own ground for the mixed state, so it is the unpressed toggle's.
+  assert.equal(ruleFor(MIXED), undefined, 'a rule draws the mixed toggle itself, outside forced colours');
+  const dash = ruleFor(DASH);
+  assert.equal(dash?.count, 1, 'the dash is drawn by more than one rule');
+  for (const [property, value] of Object.entries({ content: '""', position: 'absolute', 'inset-inline': '0', 'margin-inline': 'auto', 'inset-block-end': '1px', 'inline-size': '10px', 'block-size': '2px', background: 'var(--fg-2)', 'pointer-events': 'none' })) {
+    assert.equal(declared(dash, property), value, `the dash does not declare ${property}: ${value}`);
+  }
+  assert.match(raw, /\.ekd-toggle\[aria-pressed="mixed"\]::after \{[^}]*inline-size:\s*calc\(10px \* var\(--scale\)\);/, 'the dash\'s length does not take the interface scale');
+  // The shape is not the pressed bar's: a short dash, centred, and not the bar's 6px inset from each end.
+  assert.notEqual(declared(dash, 'inset-inline'), declared(ruleFor(BAR), 'inset-inline'));
+  assert.ok(!declared(ruleFor(BAR), 'inline-size'), 'the pressed bar has a length of its own, and is a dash');
+  assert.notEqual(declared(dash, 'background'), declared(ruleFor(BAR), 'background'), 'the dash is the pressed bar\'s ink');
+  // In the order that holds: after the bar and before the unavailable rule, which takes it out.
+  assert.ok(at(BAR) < at(DASH) && at(DASH) < at('.ekd-toggle:disabled::after'), 'the dash is out of order: bar, dash, unavailable');
+  assert.equal(declared(ruleFor('.ekd-toggle:disabled::after'), 'display'), 'none', 'an unavailable mixed toggle still shows its dash');
+  assert.equal(declared(ruleFor('.ekd-toggle[aria-disabled="true"]::after'), 'display'), 'none');
+  // Forced colours: the dash takes the button's text colour and the boundary is 2px and dashed, which the pressed toggle's
+  // (2px and solid, with a bar) and the plain toggle's (1px) are not; an unavailable one has neither.
+  const forced = everything.find((b) => b.inner && b.prelude === FORCED && b.inner.some((r) => selectors(r.prelude).includes(DASH)));
+  assert.ok(forced, 'the dash does not survive forced colours');
+  assert.equal(declared(ruleFor(DASH, forced.inner), 'forced-color-adjust'), 'none');
+  assert.equal(declared(ruleFor(DASH, forced.inner), 'background'), 'ButtonText');
+  const guarded = `${MIXED}:not(:disabled, [aria-disabled="true"])`;
+  assert.equal(declared(ruleFor(guarded, forced.inner), 'border-width'), '2px');
+  assert.equal(declared(ruleFor(guarded, forced.inner), 'border-style'), 'dashed');
+  assert.equal(declared(ruleFor(`${'.ekd-toggle[aria-pressed="true"]'}:not(:disabled, [aria-disabled="true"])`, forced.inner), 'border-style'), undefined, 'the pressed toggle\'s boundary is dashed too');
+  assert.ok(placeOf(FORCED, DASH) > at(DASH), 'the forced-colours rule for the dash loses to the dash');
+  // The ink is held by check:contrast against every ground a toolbar sits on.
+  const { readFileSync } = await import('node:fs');
+  const contrast = readFileSync(new URL('./check-contrast.mjs', import.meta.url), 'utf8');
+  for (const ground of ['bg-canvas', 'bg-surface', 'bg-surface-2', 'bg-raised']) {
+    assert.match(contrast, new RegExp(`\\['fg-2', '${ground}', 4\\.5\\]`), `--fg-2 on --${ground} is not a pair check:contrast holds`);
+  }
+  // jsdom: a mixed toggle takes none of the rules of a pressed one.
+  const win = new JSDOM(`<style>${css}</style><button id="m" class="ekd-toggle" aria-pressed="mixed"></button><button id="p" class="ekd-toggle" aria-pressed="true"></button><button id="o" class="ekd-toggle" aria-pressed="false"></button>`).window;
+  const bg = (id) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue('background');
+  assert.equal(bg('p'), 'var(--accent-soft)');
+  assert.equal(bg('m'), bg('o'), 'a mixed toggle has the pressed toggle\'s wash');
+});
+
+await it('A mixed tool does not turn its category on; a pressed one does', async () => {
+  const view = await mount(h(Toolbar, { label: 'Format', categories: [
+    { label: 'Mixed', icon: h('svg'), tools: h(ToggleButton, { label: 'Indent', pressed: 'mixed' }, h('svg')) },
+    { label: 'Pressed', icon: h('svg'), tools: h(ToggleButton, { label: 'Bold', pressed: true }, h('svg')) },
+  ] }));
+  const category = (name) => document.querySelector(`[data-ekd-category="${name}"]`);
+  assert.ok(category('Pressed').hasAttribute('data-on'), 'a pressed tool does not turn its category on');
+  assert.ok(!category('Mixed').hasAttribute('data-on'), 'a mixed tool turns its category on');
+  await view.unmount();
+});
+
+await it('A ToggleButton given aria-expanded is drawn open, the toolbar\'s category buttons and every other toggle are as they were', async () => {
+  const { css, ruleFor, declared, at } = cssRules(await builtSheet('components.css'));
+  const OPEN = '.ekd-toggle[aria-expanded="true"]:not(.ekd-toolbar-category, :disabled, [aria-disabled="true"])';
+  assert.equal(declared(ruleFor(OPEN), 'background'), 'var(--accent-soft)', 'an open toggle has not the wash a button has when open');
+  assert.equal(declared(ruleFor('.ekd-button[aria-expanded="true"]:not([data-variant="primary"], [data-variant="destructive-filled"], :disabled, [aria-disabled="true"])'), 'background'), 'var(--accent-soft)', 'the button\'s open wash is not the one the toggle is held to');
+  assert.ok(at('.ekd-toggle:hover') < at(OPEN) && at('.ekd-toggle[aria-pressed="true"]') < at(OPEN), 'the open wash comes before the hover rule or the pressed one, and a pointer on an open toggle takes it away');
+  assert.ok(at(OPEN) < at('.ekd-toggle:disabled'), 'the open wash holds over the unavailable rule');
+  // No bar: the open look is the wash, and the bar is pressed's.
+  assert.ok(!/aria-expanded[^{]*::after/.test(css), 'an open toggle draws a bar');
+  const win = new JSDOM(`<style>${css}</style>
+    <button id="open" class="ekd-toggle" aria-expanded="true"></button>
+    <button id="shut" class="ekd-toggle" aria-expanded="false"></button>
+    <button id="plain" class="ekd-toggle"></button>
+    <button id="category" class="ekd-toggle ekd-toolbar-category" aria-expanded="true"></button>
+    <button id="disabled" class="ekd-toggle" aria-expanded="true" disabled></button>
+    <button id="unavailable" class="ekd-toggle" aria-expanded="true" aria-disabled="true"></button>
+    <button id="pressed" class="ekd-toggle" aria-pressed="true" aria-expanded="true"></button>`).window;
+  const bg = (id) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue('background');
+  assert.equal(bg('open'), 'var(--accent-soft)');
+  const plain = bg('plain');
+  assert.notEqual(plain, 'var(--accent-soft)');
+  for (const id of ['shut', 'category']) assert.equal(bg(id), plain, `${id} took the open wash`);
+  for (const id of ['disabled', 'unavailable']) assert.equal(bg(id), 'transparent', `an unavailable toggle took the open wash: ${id}`);
+  assert.equal(bg('pressed'), 'var(--accent-soft)');
+  // Forced colours, where the wash is gone: a 2px boundary, and not for the category button or an unavailable one.
+  const forced = css.match(/@media \(forced-colors: active\) \{[\s\S]*$/)[0];
+  assert.match(forced, /\.ekd-toggle\[aria-expanded="true"\]:not\(\.ekd-toolbar-category, :disabled, \[aria-disabled="true"\]\) \{ border-width: 2px; \}/, 'an open toggle has no boundary of its own in forced colours');
+});
+
+await it('A ToggleButton given chevron draws the arrow after its face, hidden from a screen reader, and without it is as it was', async () => {
+  const view = await mount(h('div', null,
+    h(ToggleButton, { id: 'menu', label: 'Font and size', pressed: null, chevron: true, 'aria-haspopup': 'dialog', 'aria-expanded': false }, h('span', { id: 'face' }, 'A')),
+    h(ToggleButton, { id: 'plain', label: 'Bold', pressed: false }, h('span', { id: 'bold' }, 'B')),
+    h(ToggleButton, { id: 'off', label: 'Italic', pressed: false, chevron: false }, h('span', { id: 'italic' }, 'I'))));
+  const $ = (id) => document.getElementById(id);
+  const menu = $('menu');
+  assert.deepEqual([...menu.children].map((c) => c.tagName.toLowerCase()), ['span', 'svg'], 'the arrow is not after the face');
+  assert.equal(menu.children[0].id, 'face');
+  assert.equal(menu.lastElementChild.getAttribute('aria-hidden'), 'true', 'the arrow is heard');
+  assert.equal(menu.lastElementChild.getAttribute('width'), '12');
+  assert.equal(menu.lastElementChild.querySelector('path').getAttribute('d'), 'M6 9l6 6l6 -6', 'the arrow is not the package\'s chevron');
+  assert.ok(menu.hasAttribute('data-chevron'));
+  assert.equal(menu.getAttribute('aria-label'), 'Font and size');
+  assert.equal(menu.textContent, 'A', 'the arrow adds words');
+  assert.ok(!menu.hasAttribute('aria-pressed'));
+  assert.equal(menu.getAttribute('aria-haspopup'), 'dialog');
+  assert.equal(menu.getAttribute('aria-expanded'), 'false');
+  // Without `chevron` (left out or false): the children and nothing after them, and no marker.
+  for (const id of ['plain', 'off']) {
+    assert.equal($(id).children.length, 1, `${id} gained a child`);
+    assert.ok(!$(id).hasAttribute('data-chevron'), `${id} gained the marker`);
+    assert.deepEqual($(id).getAttributeNames().sort(), ['aria-label', 'aria-pressed', 'class', 'id', 'type'], `${id} gained or lost an attribute`);
+  }
+  // The box: the face and the arrow side by side in the toggle's, as the category button's.
+  const { ruleFor, declared } = cssRules(await builtSheet('components.css'));
+  const rule = ruleFor('.ekd-toggle[data-chevron]');
+  const category = ruleFor('.ekd-toolbar-category');
+  for (const property of ['grid-auto-flow', 'justify-content', 'gap']) {
+    assert.equal(declared(rule, property), declared(category, property), `the chevron box and the category button differ in ${property}`);
+  }
+  assert.equal(declared(rule, 'grid-auto-flow'), 'column');
+  assert.equal(declared(rule, 'gap'), '2px');
+  // It sets nothing of the size or the padding: the toggle's own least size and padding hold, so that it grows to its face.
+  for (const property of ['padding', 'padding-inline', 'min-inline-size', 'min-block-size', 'inline-size', 'width']) assert.equal(declared(rule, property), undefined, `the chevron box sets ${property}`);
+  // The panel rule: a toggle with an arrow and `aria-haspopup="dialog"` stays in an arrow-key row like any other.
+  await view.unmount();
+  const row = await mount(h(Toolbar, { label: 'Row' },
+    h(ToggleButton, { id: 'a', label: 'A', pressed: false }, h('svg')),
+    h(ToggleButton, { id: 'b', label: 'B', pressed: null, chevron: true, 'aria-expanded': false }, h('svg')),
+    h(ToggleButton, { id: 'c', label: 'C', pressed: false }, h('svg'))));
+  document.getElementById('a').focus();
+  await act(async () => key(document.activeElement, { key: 'ArrowRight' }));
+  assert.equal(document.activeElement.id, 'b', 'the arrow keys pass a toggle that has an arrow');
+  await act(async () => key(document.activeElement, { key: 'ArrowRight' }));
+  assert.equal(document.activeElement.id, 'c');
+  await row.unmount();
+});
+
+await it('ReadOnlyField is a label and a value drawn as a field\'s, with no control in it, named by its label', async () => {
+  const view = await mount(h('div', null,
+    h(ReadOnlyField, { id: 'lang', label: 'Document language', hint: 'Set where the document was made.' }, 'Greek'),
+    h(ReadOnlyField, { label: 'Region' }, h('b', { id: 'rich' }, 'Attica'))));
+  const field = document.getElementById('lang');
+  assert.equal(field.getAttribute('role'), 'group');
+  assert.equal(document.getElementById(field.getAttribute('aria-labelledby')).textContent, 'Document language', 'the group is not named by the label');
+  assert.equal(document.getElementById(field.getAttribute('aria-describedby')).textContent, 'Set where the document was made.');
+  assert.equal(field.querySelector('.ekd-field-value').textContent, 'Greek');
+  assert.ok(field.classList.contains('ekd-field'), 'it does not stand as a field does');
+  assert.ok(field.querySelector('.ekd-field-label') && !field.querySelector('label'), 'the label is a label of nothing');
+  // Reading in order: the label, the hint, then the value.
+  assert.deepEqual([...field.children].map((c) => c.textContent), ['Document language', 'Set where the document was made.', 'Greek']);
+  // No control, no stop, nothing to press: not a text box, a combo box, a button, a list or a link; not focusable.
+  for (const el of document.querySelectorAll('.ekd-field')) {
+    assert.deepEqual([...el.querySelectorAll('input, select, textarea, button, a[href], [tabindex], [contenteditable], [role]')], [], 'a control or a stop is inside it');
+    assert.ok(!el.hasAttribute('tabindex') && el.getAttribute('role') === 'group');
+    assert.ok(!el.hasAttribute('aria-readonly') && !el.hasAttribute('aria-disabled'));
+  }
+  // No hint: nothing describes it, and no empty paragraph stands in the hint's place.
+  const second = document.getElementById('rich').closest('.ekd-field');
+  assert.ok(!second.hasAttribute('aria-describedby') && !second.querySelector('.ekd-field-hint'));
+  assert.notEqual(second.id, field.id);
+  assert.equal(document.getElementById(second.getAttribute('aria-labelledby')).textContent, 'Region');
+  assert.equal(second.querySelector('.ekd-field-value').firstElementChild.id, 'rich', 'the value is not the children as given');
+  // A class lands on the wrapper.
+  await view.rerender(h(ReadOnlyField, { id: 'lang', label: 'Document language', className: 'placed' }, 'Greek'));
+  assert.ok(document.getElementById('lang').classList.contains('placed') && document.getElementById('lang').classList.contains('ekd-field'));
+  await view.unmount();
+  // Server-safe: it holds no state and writes its ids on the server.
+  const server = await import('react-dom/server');
+  const html = server.renderToString(h(ReadOnlyField, { id: 'srv', label: 'Document language' }, 'Greek'));
+  assert.match(html, /role="group"/);
+  assert.match(html, /aria-labelledby="srv-label"/);
+});
+
+await it('The value of a ReadOnlyField is the read-only field\'s box at the list box\'s height, and nothing about it looks pressable', async () => {
+  const { ruleFor, declared, everything, selectors, placeOf } = cssRules(await builtSheet('form.css'));
+  const VALUE = '.ekd-field-value';
+  const value = ruleFor(VALUE);
+  const input = ruleFor('.ekd-field-input');
+  const readonly = ruleFor('.ekd-field-input[readonly]:not(:disabled)');
+  // The same type, padding, corners and ink as the field's box, and the read-only field's ground and boundary.
+  for (const property of ['font-family', 'font-size', 'line-height', 'color', 'padding', 'border-radius']) {
+    assert.equal(declared(value, property), declared(input, property), `the value and the field's box differ in ${property}`);
+  }
+  assert.equal(declared(value, 'background'), declared(readonly, 'background'), 'the value has a ground the read-only field has not');
+  assert.equal(declared(value, 'background'), 'transparent');
+  assert.equal(declared(value, 'border'), `1px ${declared(readonly, 'border-style')} ${declared(input, 'border').split(' ').at(-1)}`, 'the boundary is not the read-only field\'s: 1px, dashed, at control contrast');
+  assert.equal(declared(readonly, 'border-style'), 'dashed');
+  assert.equal(declared(value, 'min-block-size'), declared(ruleFor('.ekd-listbox', cssRules(await builtSheet('listbox.css')).top), 'min-block-size'), 'the value is not as tall as a list box');
+  assert.equal(declared(value, 'min-block-size'), '40px');
+  const coarse = everything.find((b) => b.inner && b.prelude === '@media (pointer: coarse), (max-width: 759px)' && b.inner.some((r) => selectors(r.prelude).includes(VALUE)));
+  assert.equal(declared(ruleFor(VALUE, coarse?.inner), 'min-block-size'), '44px', 'the value is not 44px by touch');
+  assert.match(await builtSheet('form.css'), /\.ekd-field-value \{[^}]*min-block-size:\s*calc\(40px \* var\(--scale\)\)/, 'the value\'s height does not take the interface scale');
+  // Nothing that says "press": no cursor, no hover, no focus ring of its own, no transition, no chevron, no pointer events change.
+  const naming = everything.flatMap((b) => (b.inner ?? [b]).map((r) => ({ prelude: r.prelude, body: r.body }))).filter((r) => selectors(r.prelude).some((s) => s.includes('ekd-field-value')));
+  assert.ok(naming.length >= 2);
+  for (const rule of naming) {
+    assert.doesNotMatch(rule.prelude, /:hover|:focus|:active|::after|::before/, `a rule draws a state on the value: ${rule.prelude}`);
+    assert.doesNotMatch(rule.body, /cursor|transition|animation|pointer-events|user-select/, `the value sets how it is pressed: ${rule.prelude}`);
+  }
+  // Long words wrap and are not cut: the list box's one line and ellipsis would hide the end of a value.
+  assert.equal(declared(value, 'overflow-wrap'), 'anywhere');
+  assert.ok(!/white-space|text-overflow|overflow:\s*hidden/.test(value.body), 'the value is cut short');
+  // It is in the form sheet, and the component's own class is not drawn by the list box's rules.
+  assert.ok(placeOf('@media (pointer: coarse), (max-width: 759px)', VALUE) > everything.findLastIndex((b) => !b.inner && selectors(b.prelude).includes(VALUE)), 'the touch height comes before the value, and loses to it');
+});
+
+await it('EllipsisIcon is three dots in a row, hidden from a screen reader, from the icons entry', async () => {
+  const server = await import('react-dom/server');
+  const { EllipsisIcon } = await import('../dist/src/components/icons.js');
+  const html = server.renderToString(h(EllipsisIcon, { size: 20 }));
+  assert.match(html, /aria-hidden="true"/);
+  assert.equal((html.match(/<path /g) ?? []).length, 3, 'the dots are not three');
+  assert.equal(new Set([...html.matchAll(/ d="M(\d+) 12/g)].map((m) => m[1])).size, 3, 'the dots are not three places along one line');
+  assert.ok(!/<title/.test(html), 'a drawn dot has a name of its own');
 });
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

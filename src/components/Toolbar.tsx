@@ -575,25 +575,64 @@ export function ToolbarSeparator() {
  * not rest on hue. An icon alone has no visible name: wrap the button in a `Tooltip`, as
  * above, which also has room for the shortcut.
  *
+ * `pressed="mixed"` is for a button over a selection that is part one way and
+ * part the other: the first-line indent over paragraphs of which some have
+ * it. It writes `aria-pressed="mixed"`, which a screen reader says as
+ * "partially pressed", and it is drawn as neither on nor off: no wash, and a
+ * short dash under the glyph in `--fg-2`, where a pressed toggle has a wash
+ * and the long bar. The dash is a shape and not a hue, so it holds without
+ * colour; in forced colours the dash takes the button's text colour and the
+ * boundary is 2px and dashed, where a pressed toggle's is 2px and solid. A
+ * press on it calls `onClick` as ever, and what a press does to a mixed
+ * selection (set it all, clear it all) is the application's to decide. A
+ * mixed tool does not turn its category on: only `pressed={true}` does.
+ *
  * `pressed={null}` leaves `aria-pressed` off: the button wears the toggle's
  * skin and is not a toggle. For a button that opens something and says so
  * with `aria-expanded` (more options, a panel), which a screen reader would
  * otherwise call a toggle button that is pressed or not. It is drawn as an
- * unpressed toggle, with no wash and no bar; the open state is
- * `aria-expanded`'s to say. The prop stays required, so that leaving it out
- * is still a mistake the types catch and `null` is a decision written down.
+ * unpressed toggle, with no wash and no bar. The prop stays required, so that
+ * leaving it out is still a mistake the types catch and `null` is a decision
+ * written down.
+ *
+ * `aria-expanded="true"` draws the button open: the pressed toggle's wash and
+ * no bar, as a `Button` is drawn while its list is open, and a 2px boundary in
+ * forced colours, where the wash is gone. The wash is not the only mark: the
+ * panel is beside it, and `aria-expanded` says it to a screen reader. The
+ * category buttons of a `Toolbar` (which say `aria-expanded` of the group they
+ * open, and are not shown while it is open) are not drawn so.
+ *
+ * `chevron` is for a button that opens a panel and shows what it holds, a face
+ * and the small arrow after it:
+ *
+ *   <ToggleButton pressed={null} chevron label="Font and size" aria-haspopup="dialog" aria-expanded={open}
+ *     aria-controls={open ? panelId : undefined} onClick={toggle}>
+ *     <FontFace />
+ *   </ToggleButton>
+ *
+ * The children are the face; the arrow is the package's (`ChevronDownIcon` at
+ * 12px, hidden from a screen reader, which hears the button's name and
+ * `aria-expanded`), drawn after it with a 2px gap, in the same box as a
+ * toolbar's category button. It is no state and does not turn. The button
+ * grows to hold the two, and keeps the size of a toggle at its least. Without
+ * `chevron` the button is as it was.
  *
  * Styles ship in `@ekdotico/domico/styles/toolbar.css`.
  */
 export const ToggleButton = forwardRef<
   HTMLButtonElement,
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'aria-pressed' | 'aria-label'> & {
-    /** Whether it is on, or `null` for a button that is not a toggle: no `aria-pressed`. */
-    pressed: boolean | null;
+    /**
+     * Whether it is on; `'mixed'` where the selection is part on and part off; or `null` for a button that is not a
+     * toggle: no `aria-pressed`.
+     */
+    pressed: boolean | null | 'mixed';
     /** The button's name, the same in both states. For a button whose only content is an icon. */
     label?: string;
+    /** The small arrow after the children, for a button that opens a panel. */
+    chevron?: boolean;
   }
->(function ToggleButton({ pressed, label, className, ...button }, ref) {
+>(function ToggleButton({ pressed, label, chevron, className, children, ...button }, ref) {
   return (
     <button
       {...button}
@@ -602,6 +641,10 @@ export const ToggleButton = forwardRef<
       className={['ekd-toggle', className].filter(Boolean).join(' ')}
       aria-pressed={pressed ?? undefined}
       aria-label={label}
-    />
+      data-chevron={chevron ? '' : undefined}
+    >
+      {children}
+      {chevron ? <ChevronDownIcon size={12} /> : null}
+    </button>
   );
 });

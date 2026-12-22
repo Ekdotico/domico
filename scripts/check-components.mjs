@@ -12301,17 +12301,39 @@ await it('A menu opened from a bar docked at the top hangs from its button, over
   const foot = { top: 768, bottom: 800 };
   const account = { x: 1200, y: 6, width: 40, height: 40 };
   // The account button is in the top bar: the list is 6px under it, though a sticky row is docked beneath the bar.
-  assert.equal(placeMenu({ ...menu, trigger: account, bars: [top, row] }).y, 52, 'the list stands under the row that the top bar is over');
-  assert.equal(placeMenu({ ...menu, trigger: account, bars: [top] }).y, 52);
-  assert.equal(placeMenu({ ...menu, trigger: account, bars: [row, top] }).y, 52, 'the bars are taken in the order they were found');
+  assert.equal(placeMenu({ ...menu, trigger: account, home: top, bars: [top, row] }).y, 52, 'the list stands under the row that the top bar is over');
+  assert.equal(placeMenu({ ...menu, trigger: account, home: top, bars: [top] }).y, 52);
+  assert.equal(placeMenu({ ...menu, trigger: account, home: top, bars: [row, top] }).y, 52, 'the bars are taken in the order they were found');
   // The same bars, a button in the text: both bars limit the list, as before.
   assert.equal(placeMenu({ ...menu, trigger: { x: 600, y: 300, width: 40, height: 40 }, bars: [top, row] }).y, 346);
-  assert.equal(placeMenu({ ...menu, trigger: { x: 600, y: 60, width: 40, height: 30 }, bars: [top, row] }).y, 96, 'a button in the row opens under the button, and the top bar above it still limits the list');
+  assert.equal(placeMenu({ ...menu, trigger: { x: 600, y: 60, width: 40, height: 30 }, home: row, bars: [top, row] }).y, 96, 'a button in the row opens under the button, and the top bar above it still limits the list');
   // A bar at the foot is still kept clear of, from a button in the top bar and a button above it.
-  const tall = placeMenu({ ...menu, size: { width: 200, height: 900 }, trigger: account, bars: [top, row, foot] });
+  const tall = placeMenu({ ...menu, size: { width: 200, height: 900 }, trigger: account, home: top, bars: [top, row, foot] });
   assert.ok(tall.y + (tall.maxHeight ?? 900) <= 764 + 0.01, 'a list from the top bar went under the status line');
   // A button that is not in a bar, with the same bars: unchanged from before.
   assert.equal(placeMenu({ ...menu, trigger: { x: 600, y: 120, width: 40, height: 40 }, bars: [top, row] }).y, 166);
+  // A button in the text that has scrolled behind the docked top bar is drawn where the bar is, and is not in it: the
+  // caller says which bar holds the button, and with none the docked bars and the sticky row are still kept clear of.
+  {
+    const behind = { x: 600, y: 10, width: 40, height: 30 };
+    const placed = placeMenu({ ...menu, trigger: behind, bars: [top, row] });
+    assert.ok(placed.y >= row.bottom, `a list from a button behind the top bar went under the bars, at ${placed.y}`);
+    assert.ok(placeMenu({ ...menu, trigger: behind, home: top, bars: [top, row] }).y < row.bottom, 'the same button in the bar is not limited by it: the case does not tell the two apart');
+    // `holdingBar` is containment in the document, not geometry: a button inside a bar has its rectangle, one drawn
+    // over a bar without being inside it has none.
+    const { holdingBar } = await import('../dist/src/components/pageBar.js');
+    const bar = document.createElement('div');
+    bar.setAttribute('data-page-bar', '');
+    bar.getBoundingClientRect = () => ({ top: 0, bottom: 52, left: 0, right: 1280, width: 1280, height: 52 });
+    const inside = document.createElement('button');
+    const outside = document.createElement('button');
+    bar.append(inside);
+    document.body.append(bar, outside);
+    assert.deepEqual(holdingBar(inside), { top: 0, bottom: 52 });
+    assert.equal(holdingBar(outside), undefined, 'a button outside the bar was taken to be in it');
+    bar.remove();
+    outside.remove();
+  }
   // The bars ABOVE the button's own bar still limit the list: a menu from a bar low in the window that opens upward
   // does not climb under a bar that stands over that one, as the text's list does not.
   {
@@ -12319,14 +12341,14 @@ await it('A menu opened from a bar docked at the top hangs from its button, over
     const home = { top: 700, bottom: 760 };
     const low = { x: 600, y: 706, width: 40, height: 40 };
     const tallMenu = { ...menu, size: { width: 200, height: 700 } };
-    const placed = placeMenu({ ...tallMenu, trigger: low, bars: [above, home] });
+    const placed = placeMenu({ ...tallMenu, trigger: low, home, bars: [above, home] });
     assert.ok(placed.y >= above.bottom, `a list from a bar that opens upward went under the bar above it, at ${placed.y}`);
     // The bar the button is in is no limit to it, and the one above it is: the same list without the home bar is the same.
     assert.equal(placed.y, placeMenu({ ...tallMenu, trigger: low, bars: [above] }).y);
     assert.ok(placeMenu({ ...tallMenu, trigger: low, bars: [] }).y < above.bottom, 'the case does not reach the bar above: nothing limits the list without it');
   }
   // A window that has scrolled the text under the bar: the button is still in the bar.
-  assert.equal(placeMenu({ ...menu, trigger: account, bars: [top, row], viewport: { y: 0, width: 1280, height: 800 } }).y, 52);
+  assert.equal(placeMenu({ ...menu, trigger: account, home: top, bars: [top, row], viewport: { y: 0, width: 1280, height: 800 } }).y, 52);
 });
 
 await it('optionListBand with overFoot reaches the window\'s foot, and the top bars still limit it', async () => {

@@ -62,7 +62,11 @@ import { FieldShell, describedBy, errorId, hintId, type FieldProps } from './Fie
  * the `hint`, or use `maximum` with a `remainingLabel`, which counts aloud and
  * lets the excess be seen and fixed. `maxLength` counts UTF-16 units, as the
  * default count does; with a `count` that measures otherwise the two can
- * disagree, and then `maximum` is the one the reader is told.
+ * disagree, and then `maximum` is the one the reader is told. The counter
+ * describes the native limit only where `maxLength` and `maximum` are the same
+ * number in the same unit; leave `maxLength` out where a person must see what
+ * runs over, since the browser stops the text at the limit and nothing is left
+ * to run over.
  */
 type CountProps =
   | {

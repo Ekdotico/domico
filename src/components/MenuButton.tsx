@@ -13,7 +13,7 @@ import {
 import { Button, type ButtonIcon, type ButtonSize, type ButtonVariant } from './Button.js';
 import { CheckIcon, ChevronDownIcon } from './icons.js';
 import { placeMenu } from './menuPlacement.js';
-import { PAGE_BAR } from './pageBar.js';
+import { holdingBar, PAGE_BAR } from './pageBar.js';
 import { useBeforePaint } from './viewport.js';
 
 /**
@@ -223,6 +223,7 @@ export function MenuButton({
       size: { width: size.width, height: size.height },
       viewport,
       bars,
+      home: holdingBar(from),
       align,
       rtl,
       scale,

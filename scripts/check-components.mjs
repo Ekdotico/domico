@@ -2512,6 +2512,45 @@ await it('EditableTitle sets a title with a Greek letter in the sans while edite
   await typed.unmount();
 });
 
+await it('EditableTitle carries the title\'s language on the field, and on the heading when read-only; "" stays "", and none is none', async () => {
+  const onSave = () => {};
+  const lang = (view, selector) => view.container.querySelector(selector).getAttribute('lang');
+  const has = (view, selector) => view.container.querySelector(selector).hasAttribute('lang');
+
+  // The field is the element whose text is the title; the heading round it, the box and the mirror carry none.
+  const greek = await mount(h(EditableTitle, { label: 'Title', value: 'Σημειώσεις', onSave, lang: 'el' }));
+  assert.equal(lang(greek, 'textarea'), 'el');
+  assert.equal(has(greek, 'h1'), false, 'the heading does not repeat it');
+  assert.equal(has(greek, '.ekd-editable-title-box'), false);
+  // Edited, the Greek title still has its mirror: aria-hidden, and with no language of its own to be read.
+  assert.equal(greek.container.querySelector('.ekd-editable-title-view').hasAttribute('lang'), false);
+  await greek.rerender(h(EditableTitle, { label: 'Title', value: 'Σημειώσεις', onSave, lang: 'en-GB' }));
+  assert.equal(lang(greek, 'textarea'), 'en-GB', 'a new language replaces the old');
+  await greek.unmount();
+
+  // An empty string is the language unknown, and must not be dropped: it stops the page's English being read in.
+  const unknown = await mount(h(EditableTitle, { label: 'Title', value: 'Notes', onSave, lang: '' }));
+  assert.equal(lang(unknown, 'textarea'), '');
+  assert.match(unknown.container.innerHTML, /<textarea[^>]* lang=""/);
+  await unknown.unmount();
+
+  // Left out: no attribute at all, as before.
+  const none = await mount(h(EditableTitle, { label: 'Title', value: 'Notes', onSave }));
+  assert.equal(has(none, 'textarea'), false);
+  assert.doesNotMatch(none.container.innerHTML, /\blang=/);
+  await none.unmount();
+
+  // Read-only is a PageHeading, and the language goes on the heading, which is the element whose text the title is.
+  const closed = await mount(h(EditableTitle, { id: 'r', label: 'Title', value: 'Σημειώσεις', onSave, readOnly: true, lang: 'el' }));
+  assert.equal(closed.container.querySelector('textarea'), null);
+  assert.equal(lang(closed, 'h1'), 'el');
+  await closed.rerender(h(EditableTitle, { id: 'r', label: 'Title', value: 'Notes', onSave, readOnly: true, lang: '' }));
+  assert.equal(lang(closed, 'h1'), '');
+  await closed.rerender(h(EditableTitle, { id: 'r', label: 'Title', value: 'Notes', onSave, readOnly: true }));
+  assert.equal(has(closed, 'h1'), false);
+  await closed.unmount();
+});
+
 // --- Dialog ---------------------------------------------------------------------
 // jsdom has no showModal() and no close(). The two below are the least that
 // stands in for them, so what this case asserts is the component's own half:
@@ -10922,6 +10961,70 @@ await it('A writer\'s text colour and highlight are drawn by the names the edito
     for (const fg of used('fg-mark')) {
       for (const bg of ['bg-surface', 'bg-surface-2', 'accent-soft', 'ok-soft', 'warn-soft']) assert.ok(held(fg, bg), `--${fg} on --${bg} is not a pair check:contrast holds`);
     }
+  }
+});
+
+// A writer's face and size for a run (slice D15). The names are the ones the editor stores, written out here and not
+// read from the stylesheet. The sizes are in em of the text round the run, so they are asserted as written; the face
+// is always a token, never a family named in a rule.
+await it('A writer\'s font and size for a run are drawn by the names the editor stores, relative to the text round it, and nothing else draws', async () => {
+  const { readFileSync } = await import('node:fs');
+  const SIZES = { small: 0.85, large: 1.2, larger: 1.45 };
+  const run = (id, attrs, inner = 'x') => `<span ${attrs} id="${id}">${inner}</span>`;
+  const markup = [
+    run('font-sans', 'data-text-font data-font="sans"'),
+    run('font-mono', 'data-text-font data-font="mono"'),
+    run('font-serif', 'data-text-font data-font="serif"'),
+    run('font-other', 'data-text-font data-font="fantasy"'),
+    run('font-no-marker', 'data-font="mono"'),
+    '<em data-text-font data-font="mono" id="font-wrong-element">x</em>',
+    ...Object.keys(SIZES).map((n) => run(`size-${n}`, `data-text-size data-size="${n}"`)),
+    run('size-smaller', 'data-text-size data-size="smaller"'),
+    run('size-no-marker', 'data-size="large"'),
+    // data-size is also written by other components in the package (a Button's, a Spinner's), which are not runs of text.
+    '<button data-size="large" id="size-on-button">x</button>',
+    '<em data-text-size data-size="large" id="size-wrong-element">x</em>',
+    run('size-in-font', 'data-text-font data-font="mono"', run('size-in-font-inner', 'data-text-size data-size="larger"')),
+  ].join(' ');
+
+  for (const file of ['editor.css', 'components.css']) {
+    const raw = readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const { css } = cssRules(raw);
+    const win = new JSDOM(`<style>${css}</style><div class="ekd-editor"><p id="text">${markup}</p></div>`).window;
+    const look = (id, property) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(property);
+    const own = (property) => look('text', property);
+    // jsdom resolves an em against the parent's size, so a size is asserted as the ratio to the run round it. The
+    // editor's own size is a calc of tokens, which it does not resolve, so the text stands at the browser's 16px.
+    const px = (id) => parseFloat(look(id, 'font-size')) || 16;
+    const ratio = (id, parentId) => Math.round((px(id) / px(parentId)) * 1000) / 1000;
+
+    assert.equal(look('font-sans', 'font-family'), 'var(--font-sans)', `${file}: the sans run is not drawn`);
+    assert.equal(look('font-mono', 'font-family'), 'var(--font-mono)', `${file}: the mono run is not drawn`);
+    assert.equal(ratio('font-mono', 'text'), 0.9, `${file}: the mono run is not 0.9em`);
+    assert.equal(look('font-mono', 'hyphens'), 'none', `${file}: an identifier in a mono run may be hyphenated`);
+    assert.equal(look('font-sans', 'font-size'), own('font-size'), `${file}: the sans run changes the size`);
+    for (const [name, size] of Object.entries(SIZES)) assert.equal(ratio(`size-${name}`, 'text'), size, `${file}: ${name} is not ${size}em`);
+    assert.equal(look('size-larger', 'line-height'), '1.25', `${file}: the largest run has no leading of its own`);
+    for (const n of ['small', 'large']) assert.equal(look(`size-${n}`, 'line-height'), own('line-height'), `${file}: ${n} sets a leading`);
+    for (const n of ['small', 'large', 'larger']) assert.equal(look(`size-${n}`, 'font-family'), own('font-family'), `${file}: a size sets a face`);
+
+    // The serif is the default and is no value; any other name, a marker with no value, a value with no marker and
+    // the wrong element draw nothing.
+    for (const id of ['font-serif', 'font-other', 'font-no-marker', 'font-wrong-element']) {
+      assert.equal(look(id, 'font-family'), own('font-family'), `${file}: ${id} draws a face`);
+      assert.equal(look(id, 'font-size'), own('font-size'), `${file}: ${id} draws a size`);
+    }
+    for (const id of ['size-smaller', 'size-no-marker', 'size-on-button', 'size-wrong-element']) {
+      assert.equal(look(id, 'font-size'), own('font-size'), `${file}: ${id} draws a size`);
+    }
+
+    // A face and a size on two nested runs are two rules, and the size is of the run round it.
+    assert.equal(ratio('size-in-font-inner', 'font-mono'), 1.45, `${file}: a size in a mono run is not of the run round it`);
+
+    // The face is a token, and the sizes are the only lengths these rules name.
+    const rules = [...raw.matchAll(/[^{}]*\[data-(?:text-font|text-size)\][^{}]*\{[^}]*\}/g)].map((m) => m[0]);
+    assert.equal(rules.length, 5, `${file}: five rules draw a run's face and size`);
+    for (const rule of rules) assert.doesNotMatch(rule, /font-family:\s*(?!var\(--font-)\S/, `${file}: a family is named in a rule: ${rule.trim()}`);
   }
 });
 

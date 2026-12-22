@@ -58,6 +58,11 @@ import { PageHeading, containsGreek, setGreek } from './PageHeading.js';
  * names itself. A field whose purpose is not plain from where it stands is a
  * `TextField`.
  *
+ * **`lang` is the title's language.** A screen reader says a Greek title as Greek and the browser's spelling check
+ * uses that dictionary only when the element says so, so an application that keeps a document's language passes
+ * it here. It lands on the field (the element whose text the title is), and on the heading when `readOnly`; the
+ * heading's `aria-hidden` mirror and the box that sizes the field carry none.
+ *
  * Greek: while it is edited the text is the textarea's, and a textarea cannot
  * set one run of its text in another face, so the Greek run is not set in the
  * sans that `PageHeading` gives it. Read-only, it is.
@@ -80,12 +85,19 @@ export interface EditableTitleProps {
   maxLength?: number;
   /** Draw a `PageHeading`: the title as text, with no field. */
   readOnly?: boolean;
+  /**
+   * The language of the title, as a BCP 47 tag (`"el"`, `"en-GB"`). It lands on the element whose text is the title:
+   * the field, or the heading when `readOnly`. `""` is passed on as `lang=""`, which says the language is unknown and
+   * stops the page's own from being read into the title. Left out, no `lang` is written and the title takes the
+   * page's, as before.
+   */
+  lang?: string;
   id?: string;
   className?: string;
 }
 
 export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>(function EditableTitle(
-  { value, label, onSave, pending = false, error, maxLength, readOnly = false, id, className },
+  { value, label, onSave, pending = false, error, maxLength, readOnly = false, lang, id, className },
   ref,
 ) {
   // The message of a refusal is tied to the field by an id of its own where the caller gives none.
@@ -99,7 +111,7 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
 
   if (readOnly) {
     return (
-      <PageHeading id={id} className={className}>
+      <PageHeading id={id} className={className} lang={lang}>
         {value}
       </PageHeading>
     );
@@ -146,6 +158,7 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
             rows={1}
             value={draft}
             maxLength={maxLength}
+            lang={lang}
             aria-label={label}
             aria-invalid={hasError || undefined}
             aria-busy={pending || undefined}

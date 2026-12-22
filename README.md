@@ -859,6 +859,7 @@ ring and the danger border stay.
 | `error` | The message, under the heading, named by `aria-describedby`, with `aria-invalid` on the field. The tie holds with no `id` given: the component makes one of its own. |
 | `maxLength` | The browser's own limit. |
 | `readOnly` | Draws a `PageHeading`, the same `h1`, with no field. |
+| `lang` | The title's language, as a BCP 47 tag. It lands on the field, and on the heading when `readOnly`, so that a screen reader says a Greek title as Greek and the spelling check uses its dictionary. `""` is written as `lang=""` (unknown, so the page's language is not read into the title); left out, nothing is written. |
 | `id`, `className` | `id` reaches the field, `className` the heading. |
 
 It is a `textarea` so that a long title wraps as `PageHeading` wraps it; an
@@ -3377,6 +3378,18 @@ them.
   the link's end since 0.53.0, from the `::after`. Firefox 120 to 127 takes it
   at the link's start instead, from the `::before` (seen with those versions
   imitated in a current one). A link that opens in the same tab costs none.
+- **A writer's face and size for a run** are stored as names, on a `span`:
+  `<span data-text-font data-font="sans">` or `"mono"` (the serif is the text's
+  own and is no value), and `<span data-text-size data-size="small">`,
+  `"large"` or `"larger"`. The sans is `--font-sans`, the mono `--font-mono`
+  at 0.9em, drawn as inline code draws its text (the joined signs off, the zero
+  slashed) and never hyphenated. The sizes are 0.85em, 1.2em and 1.45em, and
+  the last has a leading of 1.25. They are in em, of the text round the run, so
+  the reader's text size and a heading's own size still scale them, and two
+  nested runs multiply. They are the prototype's values, not steps of the scale.
+  Any other name, or a name without its marker, draws nothing; `data-size` on
+  anything but a `span` that carries `data-text-size` is another component's
+  and is left alone.
 - Five attributes lay out one block, on a paragraph or a heading, in the form
   the editor writes: `data-align` (`center`, `right`, `justify`),
   `data-spacing` (`single`, `oneHalf`, `double`), `data-after` (`none`,
@@ -3656,6 +3669,8 @@ that is not the package's. Leave the element's styles to the package.
 | `lang="el"` | The root, or any block or span | Text in Greek. It is drawn in the serif's stack, with Gentium Book Plus for the Greek, and takes the hyphenation of its language |
 | `data-align`, `data-spacing`, `data-after`, `data-indent`, `data-first-line` | A `p`, or a heading (`h1` to `h4`) | The layout of one block, with the values in "The document surface" |
 | `data-text-tone` and `data-tone` | A `span` | The writer's text colour, by name: `red`, `orange`, `green`, `blue`, `purple`, `grey` |
+| `data-text-font` and `data-font` | A `span` | The writer's face for a run: `sans` or `mono`. The serif is the text's own and is no value |
+| `data-text-size` and `data-size` | A `span` | The writer's size for a run, relative to the text round it: `small` 0.85em, `large` 1.2em, `larger` 1.45em |
 | `data-tone` | A `mark` | The writer's highlight colour, by name: `yellow`, `green`, `blue`, `pink`, `orange`. Absent is yellow |
 | `class="ekd-sheet"` | The element that holds the title and the editor | The sheet: the ground a document is set on, 64 characters wide, with its room round it. One optional property: `--ekd-sheet-margin`, a length, for the room at its end edge where notes stand |
 | `class="ekd-document-title"` | A heading, or a `PageHeading` or `EditableTitle` through `className` | The title of the document, at `--fs-writing-title` |

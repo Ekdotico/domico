@@ -1,0 +1,252 @@
+{
+  "mixed": [
+    {
+      "name": "Off",
+      "role": null,
+      "pressed": "false",
+      "expanded": null,
+      "width": 32,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "On",
+      "role": null,
+      "pressed": "true",
+      "expanded": null,
+      "width": 32,
+      "height": 32,
+      "background": "oklch(0.92128 0.0185 306.65)",
+      "afterWidth": "20px",
+      "afterBackground": "oklch(0.44632 0.0788 298.5)"
+    },
+    {
+      "name": "Mixed",
+      "role": null,
+      "pressed": "mixed",
+      "expanded": null,
+      "width": 32,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": "10px",
+      "afterBackground": "oklch(0.39949 0.0077 75.32)"
+    },
+    {
+      "name": "Mixed unavailable",
+      "role": null,
+      "pressed": "mixed",
+      "expanded": null,
+      "width": 32,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": "10px",
+      "afterBackground": "oklch(0.39949 0.0077 75.32)"
+    },
+    {
+      "name": "Bold",
+      "role": null,
+      "pressed": "true",
+      "expanded": null,
+      "width": 32,
+      "height": 32,
+      "background": "oklch(0.92128 0.0185 306.65)",
+      "afterWidth": "20px",
+      "afterBackground": "oklch(0.44632 0.0788 298.5)"
+    },
+    {
+      "name": "Italic",
+      "role": null,
+      "pressed": "false",
+      "expanded": null,
+      "width": 32,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    }
+  ],
+  "readonly": [
+    {
+      "name": "Spelling",
+      "role": null,
+      "pressed": null,
+      "expanded": null,
+      "width": 300,
+      "height": 64,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Title",
+      "role": null,
+      "pressed": null,
+      "expanded": null,
+      "width": 300,
+      "height": 64,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Address (TextField readOnly)",
+      "role": null,
+      "pressed": null,
+      "expanded": null,
+      "width": 300,
+      "height": 64,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Document language",
+      "role": "group",
+      "pressed": null,
+      "expanded": null,
+      "width": 300,
+      "height": 64,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "With a hint",
+      "role": "group",
+      "pressed": null,
+      "expanded": null,
+      "width": 300,
+      "height": 110,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Document language",
+      "role": null,
+      "pressed": null,
+      "expanded": null,
+      "width": 300,
+      "height": 64,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    }
+  ],
+  "opens": [
+    {
+      "name": "Shut",
+      "role": null,
+      "pressed": null,
+      "expanded": "false",
+      "width": 42,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Open",
+      "role": null,
+      "pressed": null,
+      "expanded": "true",
+      "width": 42,
+      "height": 32,
+      "background": "oklch(0.92128 0.0185 306.65)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Open unavailable",
+      "role": null,
+      "pressed": null,
+      "expanded": "true",
+      "width": 42,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Pressed and open",
+      "role": null,
+      "pressed": "true",
+      "expanded": "true",
+      "width": 42,
+      "height": 32,
+      "background": "oklch(0.92128 0.0185 306.65)",
+      "afterWidth": "30px",
+      "afterBackground": "oklch(0.44632 0.0788 298.5)"
+    },
+    {
+      "name": "Plain pressed",
+      "role": null,
+      "pressed": "true",
+      "expanded": null,
+      "width": 32,
+      "height": 32,
+      "background": "oklch(0.92128 0.0185 306.65)",
+      "afterWidth": "20px",
+      "afterBackground": "oklch(0.44632 0.0788 298.5)"
+    },
+    {
+      "name": "Plain",
+      "role": null,
+      "pressed": "false",
+      "expanded": null,
+      "width": 32,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Find options",
+      "role": null,
+      "pressed": null,
+      "expanded": "false",
+      "width": 32,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "Find options open",
+      "role": null,
+      "pressed": null,
+      "expanded": "true",
+      "width": 32,
+      "height": 32,
+      "background": "oklch(0.92128 0.0185 306.65)",
+      "afterWidth": null,
+      "afterBackground": null
+    }
+  ],
+  "more": [
+    {
+      "name": "More",
+      "role": null,
+      "pressed": null,
+      "expanded": "false",
+      "width": 32,
+      "height": 32,
+      "background": "rgba(0, 0, 0, 0)",
+      "afterWidth": null,
+      "afterBackground": null
+    },
+    {
+      "name": "More, open",
+      "role": null,
+      "pressed": null,
+      "expanded": "true",
+      "width": 32,
+      "height": 32,
+      "background": "oklch(0.92128 0.0185 306.65)",
+      "afterWidth": null,
+      "afterBackground": null
+    }
+  ]
+}

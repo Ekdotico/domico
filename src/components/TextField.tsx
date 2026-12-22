@@ -38,24 +38,76 @@ import { FieldShell, describedBy, errorId, hintId, type FieldProps } from './Fie
  * `mono` sets the mono face, for an identifier or a line of code, with its
  * contextual alternates off, as a mono `TextArea` does.
  *
+ * `compact` and `labelHidden` make the small field of a document's bar, the
+ * find field beside its buttons:
+ *
+ *   <TextField compact labelHidden label="Find" placeholder="Find in the document" type="search" />
+ *
+ * `labelHidden` keeps the label for a screen reader, and it is still required,
+ * since it is the field's name. Only a field with its label hidden may give a
+ * `placeholder`, which is drawn in `--fg-2` and is gone at the first keystroke:
+ * a label that stood above the field says what it is for for good, and a
+ * placeholder does not. `compact` is a small field, 32px tall at its least and
+ * 44px by touch.
+ *
  * Styles ship in `@ekdotico/domico/styles/form.css`.
  */
 export type TextFieldProps = FieldProps &
   Omit<InputHTMLAttributes<HTMLInputElement>, 'placeholder' | 'aria-invalid' | 'children'> & {
     /** The mono face, for codes and identifiers. */
     mono?: boolean;
-  };
+    /**
+     * The small field, for a bar or a toolbar of a document and not for a form: the type one step down and half the
+     * padding, 32px tall at its least (44px where the pointer is coarse or the window is under 760px wide). Beside
+     * a row of small buttons.
+     */
+    compact?: boolean;
+  } & (
+    | {
+        /** Draws the label above the field. The default. */
+        labelHidden?: false;
+        /** A field with its label drawn has no placeholder: the label says what the field is for. */
+        placeholder?: never;
+      }
+    | {
+        /**
+         * Keeps the label for a screen reader and takes it off the page, for a field whose purpose the bar or the row
+         * round it makes plain. The label is still required: it is the field's name. It is words, so that nothing and
+         * an element with no text are refused; the empty string, which no type refuses, throws a `TypeError` at render.
+         */
+        labelHidden: true;
+        label: string;
+        /**
+         * What the empty field shows, which is gone at the first keystroke, in `--fg-2` (4.5:1 on the field's ground
+         * in every palette). It does not name the field, and it is only allowed where the label is hidden: say what
+         * the field is for in `label`, and what to type in the placeholder, which may be the same words.
+         */
+        placeholder?: string;
+      }
+  );
 
 // `forwardRef` rather than a `ref` prop: the peer range starts at React 18,
 // where a function component is not handed its ref.
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
-  { label, hint, error, id, className, mono, 'aria-describedby': describedby, ...input },
+  { label, hint, error, id, className, mono, compact, labelHidden, 'aria-describedby': describedby, ...input },
   ref,
 ) {
   const ownId = useId();
   const fieldId = id ?? ownId;
+  // The label of a hidden label is seen by nobody, so an empty one would go unnoticed and leave the field nameless.
+  if (labelHidden && (label == null || (typeof label === 'string' && label.trim() === ''))) {
+    throw new TypeError('TextField: a field with labelHidden needs a label, since the label is its name');
+  }
   return (
-    <FieldShell id={fieldId} label={label} hint={hint} error={error} className={className}>
+    <FieldShell
+      id={fieldId}
+      label={label}
+      hint={hint}
+      error={error}
+      className={className}
+      labelHidden={labelHidden}
+      size={compact ? 'small' : undefined}
+    >
       <input
         type="text"
         {...input}
@@ -96,7 +148,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
  */
 export const OneTimeCodeField = forwardRef<
   HTMLInputElement,
-  Omit<TextFieldProps, 'type' | 'inputMode' | 'pattern' | 'maxLength' | 'autoComplete' | 'mono'> & {
+  Omit<TextFieldProps, 'type' | 'inputMode' | 'pattern' | 'maxLength' | 'autoComplete' | 'mono' | 'compact' | 'labelHidden' | 'placeholder'> & {
     /** How many digits the code has. */
     digits?: number;
   }

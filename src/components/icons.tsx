@@ -1023,6 +1023,54 @@ export function SlidersHorizontalIcon(props: IconProps) {
   );
 }
 
+/** Three dots in a row: "More". For a button that opens the rest of what a bar holds. */
+export function EllipsisIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+    </Icon>
+  );
+}
+
+/** Two arrows up and down beside three lines: the space between lines. For a reading setting such as line spacing. */
+export function LineSpacingIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 8l3 -3l3 3" />
+      <path d="M3 16l3 3l3 -3" />
+      <path d="M6 5l0 14" />
+      <path d="M13 6l7 0" />
+      <path d="M13 12l7 0" />
+      <path d="M13 18l7 0" />
+    </Icon>
+  );
+}
+
+/** A capital A, for the size of the text. A button that sets a size says which in its name, as every icon does. */
+export function LetterAIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7 20v-12a4 4 0 0 1 4 -4h2a4 4 0 0 1 4 4v12" />
+      <path d="M7 13l10 0" />
+    </Icon>
+  );
+}
+
+/** Two lines of text, the first with a note's mark at its end, and under them the note, shorter lines. */
+export function FootnotesIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 5.5h10" />
+      <path d="M4 9.5h16" />
+      <path d="M18.5 4.5h.01" />
+      <path d="M4 15h5" />
+      <path d="M4 19h13" />
+    </Icon>
+  );
+}
+
 // --- The top bar ------------------------------------------------------------
 
 export function FilesIcon(props: IconProps) {

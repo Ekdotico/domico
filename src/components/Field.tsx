@@ -11,6 +11,10 @@ import type { ReactNode } from 'react';
  *   standing in for it: the field types leave `placeholder` out, because a
  *   placeholder is gone at the first keystroke and the only inks that pass on
  *   `--bg-inset` in all eight palettes are the ones a typed value uses.
+ *   One exception: a `TextField` that keeps its label for a screen reader
+ *   (`labelHidden`), whose purpose the bar round it makes plain, may show a
+ *   placeholder in `--fg-2`, which `check:contrast` holds at 4.5:1 on
+ *   `--bg-inset`. The label is still the name.
  * - The hint sits between the label and the control, so it is read before the
  *   field is reached rather than discovered after it.
  * - The message sits under the control and is not `role="alert"`. The fault at

@@ -5,12 +5,14 @@ import {
   isValidElement,
   useEffect,
   useId,
+  useContext,
   useRef,
   useState,
   type ReactElement,
   type ReactNode,
 } from 'react';
 import { describedBy } from './Field.js';
+import { TooltipPlacementContext } from './tooltipPlacement.js';
 import { useBeforePaint } from './viewport.js';
 import { PAGE_BAR } from './pageBar.js';
 
@@ -262,20 +264,34 @@ function topLayerOf(element: Element): Element | null {
 
 export function Tooltip({
   content,
+  keyHint,
   children,
-  placement = 'bottom',
+  placement: given,
   id,
   className,
 }: {
   /** The explanation. Text, and a `Kbd` beside it for a shortcut, with no control inside. */
   content: ReactNode;
+  /**
+   * A key hint (`<Kbd shortcut="f" />`) drawn after `content`, which stays the text it was. A tooltip whose text is
+   * only the trigger's own name is not tied to it, as a name read twice is noise; with the hint written into
+   * `content` it is no longer only the name, and is tied and read again. Given here, the text is still the name and
+   * the tooltip is not tied: the hint is hidden from a screen reader, which hears the shortcut from
+   * `aria-keyshortcuts` on the control.
+   */
+  keyHint?: ReactNode;
   /** One focusable element to describe, or the text of a trigger the package renders. */
   children: ReactNode;
-  /** Which side of the trigger the tooltip opens on, where it fits. */
+  /**
+   * Which side of the trigger the tooltip opens on, where it fits. Below unless given, or unless the tooltip stands in
+   * a `Toolbar` that is given `tooltipPlacement`.
+   */
   placement?: Side;
   id?: string;
   className?: string;
 }) {
+  const inherited = useContext(TooltipPlacementContext);
+  const placement = given ?? inherited ?? 'bottom';
   const ownId = useId();
   const tipId = id ?? ownId;
   const wrapperRef = useRef<HTMLSpanElement>(null);
@@ -641,6 +657,7 @@ export function Tooltip({
         className="ekd-tooltip-content"
       >
         {content}
+        {keyHint}
       </span>
     </span>
   );

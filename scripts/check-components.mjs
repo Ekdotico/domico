@@ -1773,9 +1773,9 @@ await it('ButtonLink', async () => {
   await view.unmount();
 });
 
-await it('the icon set exports its 85 names', () => {
+await it('the icon set exports its 89 names', () => {
   const names = Object.keys(icons).filter((name) => name.endsWith('Icon'));
-  assert.equal(names.length, 85);
+  assert.equal(names.length, 89);
   assert.ok(names.includes('CircleDashedIcon'), 'the waiting mark is not exported');
   assert.ok(names.includes('BallpenIcon'), 'the glyph of the emphasis category is not exported');
   for (const name of [
@@ -1789,7 +1789,8 @@ await it('the icon set exports its 85 names', () => {
     'PageBreakIcon', 'ListTreeIcon', 'CheckIcon', 'PanelRightCloseIcon',
     'PanelRightOpenIcon', 'CaseSensitiveIcon', 'RegexIcon', 'ReplaceIcon', 'ReplaceAllIcon',
     'WholeWordIcon', 'ChevronUpIcon',
-    'SlidersHorizontalIcon', 'FilesIcon', 'LogOutIcon',
+    'SlidersHorizontalIcon', 'FilesIcon', 'LogOutIcon', 'EllipsisIcon',
+    'LineSpacingIcon', 'LetterAIcon', 'FootnotesIcon',
   ]) {
     assert.equal(typeof icons[name], 'function', `${name} is not exported`);
   }
@@ -4957,6 +4958,19 @@ await it('OptionList sets an icon or a character before a label, marks the lette
     await view.rerender(page({}));
     assert.equal(box().dataset.placement, 'above');
     assert.ok(parseFloat(box().style.top) + 266 <= 764 + 0.01, 'the list went under the status line');
+    // `overFoot`: the status line limits the list at 764, unless the list may pass over it. At 490 the room below is
+    // 250 to the line and 282 to the window's foot (less the 4px), for a list of 266.
+    cursor = { x: 400, y: 490, width: 1, height: 20 };
+    await view.rerender(page({}));
+    assert.equal(at(), '400px 220px above', 'a list kept clear of the status line has room below it');
+    await view.rerender(page({ overFoot: true }));
+    assert.equal(at(), '400px 514px below', 'a list that may pass over the status line did not use the room under it');
+    assert.ok(parseFloat(box().style.top) + 266 > 764, 'the list stopped above the status line');
+    await view.rerender(page({ overFoot: true, prefer: 'above' }));
+    assert.equal(box().dataset.placement, 'above', 'the top bar and the cursor decide the side as before');
+    cursor = { x: 400, y: 5, width: 1, height: 20 };
+    await view.rerender(page({ overFoot: true }));
+    assert.ok(parseFloat(box().style.top) >= 56, 'passing over the foot let the list pass under the top bar');
     // The band decides where the bars are what decides it: 4px from the top bar's foot, and not 16. A list that
     // prefers above has 240px above a caret at 300 (room from 56), which is short of its 266, and 270px above a
     // caret at 330, which is enough; without the bars it would have 280 and 310, and go above at both.
@@ -6957,8 +6971,11 @@ await it('The toolbar takes the prototype\'s gap, wrap, touch size and entry, an
     else selectors(b.prelude).forEach((selector) => rules.push({ selector, context, body: b.body }));
   });
   walk(everything, '');
+  // Not the rules a `narrow` toolbar repeats from the query for its groups and slots (the query's own, held against it
+  // one for one in the case that follows this one), and not the look of an unavailable button in the row, which is the
+  // button's and not the row's (held in the case after that).
   const setters = (family, ...properties) => rules
-    .filter((r) => family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
+    .filter((r) => !/^\.ekd-toolbar(\[data-narrow\])? (\.ekd-toolbar-|\[data-variant\])/.test(r.selector) && family.test(r.selector) && properties.some((p) => new RegExp(`(^|;)\\s*${escaped(p)}\\s*:`).test(r.body)))
     .map((r) => (r.context ? `${r.selector} @ ${r.context}` : r.selector));
   const BAR = /\.ekd-toolbar(?![\w-])/;
   const SEP = /\.ekd-toolbar-separator/;
@@ -8925,8 +8942,11 @@ await it('The editor draws the states of a table and an image, and keeps their p
   const GRID_ROW = `${CURRENT} :where(tr:first-child > td, tr:first-child > th)${NOT_SELECTED}`;
   const GRID_COL = `${CURRENT} :where(tr > td:first-child, tr > th:first-child)${NOT_SELECTED}`;
   const HOLDS = /data-table-current/;
+  // The option that keeps an empty caption's room (`data-caption-room`, on the editor) has the same two rules, one level in.
+  const ROOM = '.ekd-editor[data-caption-room] .ekd-table-caption[data-caption-empty]';
+  const ROOM_SHOW = SHOW.replace('.ekd-editor ', '.ekd-editor[data-caption-room] ');
   // The empty caption's rule (below) is the one other reader of it, and reads it on the figure too.
-  assert.ok(rules.filter((r) => HOLDS.test(r.selector)).every((r) => r.selector.startsWith(`${CURRENT} `) || r.selector === SHOW), 'a rule reads data-table-current anywhere but on the figure of a table and on the element that holds it');
+  assert.ok(rules.filter((r) => HOLDS.test(r.selector)).every((r) => r.selector.startsWith(`${CURRENT} `) || r.selector === SHOW || r.selector === ROOM_SHOW), 'a rule reads data-table-current anywhere but on the figure of a table and on the element that holds it');
   // Both forms of the markup draw the grid: the cells match when the attribute is on the figure, and when it is on its holder.
   for (const [what, markup] of [
     ['on the figure', '<div class="ekd-editor"><figure class="ekd-table" data-table-current=""><table><tbody><tr><td id="c">a</td></tr></tbody></table></figure></div>'],
@@ -9012,11 +9032,20 @@ await it('The editor draws the states of a table and an image, and keeps their p
   assert.ok(at(SHOW) > at(HIDE), 'the rule that shows an empty caption is before the one that hides it');
   // Every rule that sets the display of anything that carries the attribute or is a table's caption: the two, and the
   // print rule that takes the prompt out of a print, after the rule it overrides and at its weight.
-  only(/data-caption-empty|\.ekd-table-caption(?![\w-])|\.ekd-image-caption/, 'display', [HIDE, SHOW, `${SHOW} @ ${PRINT}`], 'a caption\'s display');
+  // And the option's three: the line kept while the table has no cursor, and the two print rules that take it back.
+  only(
+    /data-caption-empty|\.ekd-table-caption(?![\w-])|\.ekd-image-caption/,
+    'display',
+    [HIDE, SHOW, `${SHOW} @ ${PRINT}`, ROOM, `${ROOM} @ ${PRINT}`, `${ROOM_SHOW} @ ${PRINT}`],
+    'a caption\'s display',
+  );
   const printedCaption = rules.find((r) => r.context === PRINT && r.selector === SHOW);
   assert.ok(printedCaption && /display:\s*none/.test(printedCaption.body), 'the empty caption of a table that has the cursor is printed, prompt and all');
   assert.ok(placeOf(PRINT, SHOW) > at(SHOW), 'the print rule for the empty caption is before the rule that shows it, which wins over it');
-  for (const property of ['visibility', 'opacity', 'block-size', 'height', 'max-block-size', 'max-height', 'overflow', 'clip', 'clip-path', 'position', 'transition', 'animation']) only(/data-caption-empty/, property, [], `an empty caption's ${property}`);
+  for (const property of ['visibility', 'opacity', 'block-size', 'height', 'max-block-size', 'max-height', 'overflow', 'clip', 'clip-path', 'position', 'transition', 'animation']) {
+    // Only the option takes `visibility`, to keep the line's room without drawing it: hidden, and visible where the cursor is.
+    only(/data-caption-empty/, property, property === 'visibility' ? [ROOM, ROOM_SHOW] : [], `an empty caption's ${property}`);
+  }
   // Keyed on the attribute of its own: not on the figure's name, not on :empty.
   assert.deepEqual(rules.filter((r) => /\.ekd-table-caption/.test(r.selector) && /aria-label|:empty|:placeholder-shown|:blank/.test(r.selector)).map((r) => r.selector), [], 'a caption is hidden by its name or by :empty');
   const caption = (figure, attrs, text = '', nested = false) => {
@@ -9040,6 +9069,20 @@ await it('The editor draws the states of a table and an image, and keeps their p
     const win = new JSDOM(`<style>${css}</style>${caption('', ' data-caption-empty=""')}`).window;
     win.document.getElementById('b').focus();
     assert.equal(win.getComputedStyle(win.document.getElementById('cap')).getPropertyValue('display'), 'block', 'an empty caption cannot be reached while something in its figure has focus');
+  }
+  // The option: with `data-caption-room` on the editor, the empty caption of a table with no cursor keeps its line and
+  // does not draw it; where the cursor is it is drawn; a caption with text is as it was; and without the attribute
+  // nothing changes. jsdom does not run the print rules, which are held above.
+  {
+    const room = (editor, figure, attrs, text = '') =>
+      `<div class="ekd-editor"${editor}><figure class="ekd-table"${figure}><figcaption id="cap" class="ekd-table-caption"${attrs}>${text}</figcaption></figure></div>`;
+    const look = (markup) => ['display', 'visibility'].map((p) => styleOf(markup, 'cap').getPropertyValue(p)).join(' ');
+    assert.equal(look(room(' data-caption-room=""', '', ' data-caption-empty=""')), 'block hidden', 'an empty caption keeps no room, or is drawn, with the option on');
+    assert.equal(look(room(' data-caption-room=""', ' data-table-current=""', ' data-caption-empty=""')), 'block visible', 'an empty caption is not drawn where its table has the cursor, with the option on');
+    assert.equal(look(room('', ' data-table-current=""', ' data-caption-empty=""')), 'block visible', 'the option is read from the editor, and its absence changes where the cursor is');
+    assert.equal(look(room('', '', ' data-caption-empty=""')), 'none visible', 'an empty caption keeps its room without the option');
+    assert.notEqual(look(room(' data-caption-room=""', '', '', 'Table 1. Rates')).split(' ')[1], 'hidden', 'the option hides a caption that has text');
+    assert.equal(look(room(' data-caption-room=""', '', '', 'Table 1. Rates')), 'block visible');
   }
 
   // ---- No colour of the prototype's own, no literal ink, and the words are the README's ----
@@ -11977,6 +12020,396 @@ await it("A dialog body's direct children keep no block margin, so its gap is th
     for (const id of ['notice', 'list', 'figure']) assert.match(margin(id), /^0(px)?$/, `${file}: ${id} keeps its own margin on top of the body's gap`);
     assert.equal(margin('deeper'), '1em', `${file}: the rule reaches past the body's direct children`);
   }
+});
+
+// --- What the last slices of the /4 adoption worked round (December 2026) -------------------------------------------
+// Thirteen small things, each guarded where it can be: the markup and the keys by jsdom, the rules by their text.
+async function builtSheet(name) {
+  const { readFileSync } = await import('node:fs');
+  return readFileSync(new URL(`../dist/styles/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+await it('A Button that is unavailable stays a stop in a toolbar and does nothing; a disabled one is passed', async () => {
+  let pressed = 0;
+  const view = await mount(
+    h(Toolbar, { label: 'Table' },
+      h(Button, { id: 'add', variant: 'quiet', size: 'small', icon: SearchIcon, label: 'Add row' }),
+      h(Button, { id: 'merge', variant: 'quiet', size: 'small', icon: SearchIcon, label: 'Merge cells', unavailable: true, onClick: () => pressed++ }),
+      h(Button, { id: 'split', variant: 'quiet', size: 'small', icon: SearchIcon, label: 'Split cell', disabled: true }),
+      h(Button, { id: 'last', variant: 'quiet', size: 'small', icon: SearchIcon, label: 'Delete row' }),
+    ),
+  );
+  const $ = (id) => document.getElementById(id);
+  assert.equal($('merge').getAttribute('aria-disabled'), 'true');
+  assert.ok(!$('merge').hasAttribute('aria-busy'), 'an unavailable button says it is waiting');
+  assert.ok(!$('merge').disabled, 'an unavailable button is disabled, and leaves the Tab order');
+  assert.ok(!$('add').hasAttribute('aria-disabled'), 'a button that is available says it is not');
+  $('add').focus();
+  const press = async (init) => act(async () => key(document.activeElement, init));
+  await press({ key: 'ArrowRight' });
+  assert.equal(document.activeElement.id, 'merge', 'the arrow keys pass an unavailable button');
+  await act(async () => $('merge').click());
+  assert.equal(pressed, 0, 'an unavailable button was pressed');
+  // The click is cancelled, so a form's implicit submission is too.
+  let event;
+  await act(async () => { event = new window.MouseEvent('click', { bubbles: true, cancelable: true }); $('merge').dispatchEvent(event); });
+  assert.ok(event.defaultPrevented);
+  await press({ key: 'ArrowRight' });
+  assert.equal(document.activeElement.id, 'last', 'the arrow keys stopped on a disabled button');
+  // It is available again, and presses.
+  await view.rerender(h(Toolbar, { label: 'Table' }, h(Button, { id: 'merge', variant: 'quiet', icon: SearchIcon, label: 'Merge cells', unavailable: false, onClick: () => pressed++ })));
+  assert.ok(!$('merge').hasAttribute('aria-disabled'));
+  await act(async () => $('merge').click());
+  assert.equal(pressed, 1);
+  await view.unmount();
+});
+
+await it('An unavailable Button in a toolbar is drawn as a disabled toggle is, and as it was anywhere else', async () => {
+  const win = new JSDOM(`<style>${await builtSheet('components.css')}</style>
+    <div class="ekd-toolbar"><button id="in" class="ekd-button" data-variant="quiet" aria-disabled="true"></button>
+      <button id="busy" class="ekd-button" data-variant="quiet" aria-disabled="true" aria-busy="true"></button>
+      <button id="native" class="ekd-button" data-variant="quiet" disabled></button>
+      <button id="on" class="ekd-button" data-variant="quiet"></button></div>
+    <button id="out" class="ekd-button" data-variant="quiet" aria-disabled="true"></button>
+    <button id="outbusy" class="ekd-button" data-variant="quiet" aria-disabled="true" aria-busy="true"></button>
+    <button id="outsecondary" class="ekd-button" data-variant="secondary" aria-disabled="true"></button>`).window;
+  const style = (id, p) => win.getComputedStyle(win.document.getElementById(id)).getPropertyValue(p);
+  // The disabled toggle's own look, read from the same sheet: jsdom writes a transparent border as rgba(0, 0, 0, 0).
+  const toggled = new JSDOM(`<style>${await builtSheet('components.css')}</style><button id="t" class="ekd-toggle" aria-disabled="true"></button>`).window;
+  const faded = ['background', 'color', 'border-color'].map((p) => toggled.getComputedStyle(toggled.document.getElementById('t')).getPropertyValue(p));
+  assert.equal(faded[1], 'var(--fg-3)');
+  assert.deepEqual(['background', 'color', 'border-color'].map((p) => style('in', p)), faded, 'in a toolbar it is not drawn as a disabled toggle');
+  // A quiet one outside a toolbar has the same look: no ground, no border, the words in --fg-3, and the cursor of a thing
+  // that cannot be used. The gate's sunken ground stays for a button that is waiting and for the filled variants.
+  assert.deepEqual(['background', 'color', 'border-color'].map((p) => style('out', p)), faded, 'a quiet unavailable button outside a toolbar takes the gate look');
+  assert.equal(style('out', 'cursor'), 'not-allowed');
+  assert.equal(style('outbusy', 'background'), 'var(--bg-surface-2)', 'a quiet button that is waiting lost the gate look');
+  assert.equal(style('outsecondary', 'background'), 'var(--bg-surface-2)', 'a bordered unavailable button lost the gate look');
+  const own = await builtSheet('button.css');
+  assert.match(own, /\.ekd-button\[data-variant="quiet"\]\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\) \{[^}]*background: transparent[^}]*cursor: not-allowed/);
+  assert.match(own, /@media \(forced-colors: active\) \{[^@]*\.ekd-button\[data-variant="quiet"\]\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\) \{ color: GrayText; \}/);
+  assert.equal(style('busy', 'background'), 'var(--bg-surface-2)', 'a button that is waiting changed in a toolbar');
+  assert.equal(style('native', 'background'), 'var(--bg-surface-2)', 'a disabled button changed in a toolbar');
+  assert.notEqual(style('on', 'color'), 'var(--fg-3)', 'a button that is available is faded in a toolbar');
+  // The sheet that ships with the toolbar carries it, and the forced-colours line, with no class of the button's own.
+  const sheet = await builtSheet('toolbar.css');
+  assert.match(sheet, /\.ekd-toolbar \[data-variant\]\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\) \{[^}]*background: transparent/);
+  assert.match(sheet, /@media \(forced-colors: active\) \{\s*\.ekd-toolbar \[data-variant\]\[aria-disabled="true"\]:not\(\[aria-busy="true"\]\) \{ color: GrayText; \}/);
+});
+
+await it('Toolbar: asking for `narrow` in a wide window, with no resize, hands focus to the category button and shuts what the form hides', async () => {
+  const restore = await atWidth('wide');
+  const view = await mount(categorised({ narrow: false }));
+  try {
+    const s = onScreen(view);
+    // Wide: the tools are in the row, and focus is on one in the Emphasis group.
+    assert.ok(s.row().includes('Bold'), 'the wide row does not show Bold');
+    await act(async () => s.byName('Bold').focus());
+    assert.equal(s.focused(), 'Bold');
+    // The application asks for the narrow form. The window did not change, so no resize event comes: the toolbar
+    // must read the change of form itself, or focus is left on a control that is no longer drawn.
+    await view.rerender(categorised({ narrow: true }));
+    assert.ok(!s.row().includes('Bold'), 'the narrow form did not hide the tools');
+    assert.equal(s.focused(), 'Emphasis', 'focus stayed on a control that is not drawn, and was not handed to its category button');
+    // And the other way: given the row back, focus goes to a tool that is drawn.
+    await act(async () => s.byName('Emphasis').focus());
+    await view.rerender(categorised({ narrow: false }));
+    assert.ok(s.row().includes('Bold'), 'the wide row did not return');
+    assert.notEqual(s.focused(), 'Emphasis', 'focus stayed on a category button the wide row does not draw');
+  } finally {
+    await view.unmount();
+    restore();
+  }
+});
+
+await it('A toolbar\'s tooltipPlacement reaches every tool: an icon-only Button, and a Tooltip with no placement of its own', async () => {
+  const bar = (props, ...tools) => h(Toolbar, { label: 'Tools', ...props }, ...tools);
+  const sides = (view) => [...view.container.querySelectorAll('.ekd-tooltip')].map((el) => el.getAttribute('data-placement'));
+  const tools = [
+    h(Button, { key: 'a', variant: 'quiet', icon: SearchIcon, label: 'Find' }),
+    h(Tooltip, { key: 'b', content: 'Bold' }, h(ToggleButton, { label: 'Bold', pressed: false }, h('svg'))),
+    h(Tooltip, { key: 'c', content: 'Italic', placement: 'bottom' }, h(ToggleButton, { label: 'Italic', pressed: false }, h('svg'))),
+  ];
+  let view = await mount(bar({ tooltipPlacement: 'top' }, ...tools));
+  assert.deepEqual(sides(view), ['top', 'top', 'bottom'], 'a tooltip in the row opens where the row asks, and one that says its own keeps it');
+  await view.unmount();
+  view = await mount(bar({}, ...tools));
+  assert.deepEqual(sides(view), ['bottom', 'bottom', 'bottom'], 'a row with no tooltipPlacement changed where its tooltips open');
+  await view.unmount();
+  view = await mount(h('div', null, bar({ tooltipPlacement: 'top' }), h(Button, { variant: 'quiet', icon: SearchIcon, label: 'Outside' })));
+  assert.deepEqual(sides(view), ['bottom'], 'a tooltip beside the row took its side');
+  await view.unmount();
+});
+
+await it('A chosen cell\'s wash and edge are not printed, and a head cell keeps its own ground', async () => {
+  const { selectors, everything } = cssRules(await builtSheet('components.css'));
+  const PRINT = '@media print';
+  const own = '.ekd-editor :is(th, td):is([data-cell-selected], .selectedCell)';
+  const print = everything.find((b) => b.inner && b.prelude === PRINT && b.inner.some((r) => selectors(r.prelude).includes(own)));
+  assert.ok(print, 'a chosen cell is printed with its wash');
+  const body = (selector) => print.inner.find((r) => selectors(r.prelude).includes(selector))?.body.replace(/\s+/g, ' ').trim();
+  assert.equal(body(own), 'background: transparent; box-shadow: none;');
+  assert.equal(body('.ekd-editor th:is([data-cell-selected], .selectedCell)'), 'background: var(--bg-surface-2);', 'a chosen head cell is printed with no ground');
+  // After the rule it undoes, at its weight, so it wins on paper.
+  const flat = [];
+  const walk = (list, context) => list.forEach((b) => (b.inner ? walk(b.inner, b.prelude) : flat.push({ context, selectors: selectors(b.prelude) })));
+  walk(everything, '');
+  const at = (context) => flat.findIndex((r) => r.context === context && r.selectors.includes(own));
+  assert.ok(at(PRINT) > at(''), 'the print rule is before the wash it takes away');
+});
+
+await it('Toolbar takes `narrow`: the attribute for a row of categories only, and the query\'s rules repeated under it one for one', async () => {
+  const tools = (props) => h(Toolbar, { label: 'Table', floating: true, categories: [{ label: 'Rows', icon: h('svg'), tools: h(ToggleButton, { label: 'Row', pressed: false }, h('svg')) }, { tool: h(Button, { label: 'Size', icon: SearchIcon, variant: 'quiet' }) }], ...props });
+  const bar = (view) => view.container.querySelector('[role="toolbar"]');
+  let view = await mount(tools({ narrow: true }));
+  assert.ok(bar(view).hasAttribute('data-narrow'));
+  await view.rerender(tools({ narrow: false }));
+  assert.ok(!bar(view).hasAttribute('data-narrow'));
+  await view.rerender(tools({}));
+  assert.ok(!bar(view).hasAttribute('data-narrow'), 'a row that did not ask is narrow');
+  await view.unmount();
+  view = await mount(h(Toolbar, { label: 'Plain', narrow: true }, h(ToggleButton, { label: 'Bold', pressed: false }, h('svg'))));
+  assert.ok(!bar(view).hasAttribute('data-narrow'), 'a row with no categories has a narrow form');
+  await view.unmount();
+
+  // The rules: each rule of the query for the categories has its twin under the attribute, with the same body, and in the
+  // same order, so what the window does at 759px the attribute does at any width.
+  const sheet = await builtSheet('toolbar.css');
+  const { everything, selectors } = cssRules(sheet);
+  const query = everything.find((b) => b.inner && b.prelude === '@media (max-width: 759px)' && b.inner.some((r) => selectors(r.prelude).includes('.ekd-toolbar-group[data-open]')));
+  assert.ok(query, 'the categories\' query is not in the toolbar\'s sheet');
+  const norm = (text) => text.replace(/\s+/g, ' ').trim();
+  const twin = (selector) => `.ekd-toolbar[data-narrow] ${selector}`;
+  const top = everything.filter((b) => !b.inner);
+  const motion = everything.find((b) => b.inner && b.prelude === '@media (prefers-reduced-motion: reduce)' && b.inner.some((r) => selectors(r.prelude).includes('.ekd-toolbar-group[data-swap][data-open]')));
+  for (const [rules, where] of [[query.inner, top], [motion.inner, everything.filter((b) => b.inner && b.prelude === '@media (prefers-reduced-motion: reduce)').flatMap((b) => b.inner)]]) {
+    for (const rule of rules) {
+      const twins = selectors(rule.prelude).map(twin);
+      const found = where.find((r) => twins.every((s) => selectors(r.prelude).includes(s)) && selectors(r.prelude).length === twins.length);
+      assert.ok(found, `${rule.prelude} has no twin under [data-narrow]`);
+      assert.equal(norm(found.body), norm(rule.body), `the twin of ${rule.prelude} is not the query's rule`);
+    }
+  }
+  // A window that is not narrow, and no attribute: none of them apply.
+  const wide = new JSDOM(`<style>${sheet}</style><div class="ekd-toolbar"><span class="ekd-toolbar-category-slot" id="slot"></span><span class="ekd-toolbar-entry-rule" id="rule"></span></div>
+    <div class="ekd-toolbar" data-narrow><span class="ekd-toolbar-category-slot" id="slot2"></span><span class="ekd-toolbar-entry-rule" id="rule2"></span></div>`).window;
+  const display = (id) => wide.getComputedStyle(wide.document.getElementById(id)).getPropertyValue('display');
+  assert.equal(display('slot'), 'none', 'the wide row changed');
+  assert.notEqual(display('rule'), 'none', 'the wide row changed');
+  assert.deepEqual([display('slot2'), display('rule2')], ['contents', 'none'], 'the attribute does not give the narrow form');
+});
+
+await it('A key hint in the tooltip of an icon-only Button, after its name, and the name is still not read twice', async () => {
+  const view = await mount(h(Button, { id: 'find', variant: 'quiet', icon: SearchIcon, label: 'Find', 'aria-keyshortcuts': 'Control+F', keyHint: h(Kbd, null, 'Ctrl+F') }));
+  const tip = view.container.querySelector('[role="tooltip"]');
+  assert.equal(tip.textContent, 'FindCtrl+F');
+  assert.equal(tip.querySelector('kbd')?.getAttribute('aria-hidden'), 'true', 'a screen reader is read the key twice: it has aria-keyshortcuts');
+  assert.equal(tip.firstChild.textContent, 'Find', 'the name is not first');
+  assert.ok(!document.getElementById('find').hasAttribute('aria-describedby'), 'the tooltip is tied to a button whose name it repeats, and read twice');
+  assert.equal(document.getElementById('find').getAttribute('aria-label'), 'Find');
+  await view.unmount();
+  // As it was: no hint, no change; and a hint written into the content is the application's own tie, as before.
+  const plain = await mount(h(Button, { id: 'p', variant: 'quiet', icon: SearchIcon, label: 'Find' }));
+  assert.equal(plain.container.querySelector('[role="tooltip"]').textContent, 'Find');
+  await plain.unmount();
+  const own = await mount(h(Tooltip, { content: 'Find', keyHint: h(Kbd, null, 'Ctrl+F') }, h(ToggleButton, { id: 'o', label: 'Find', pressed: false }, h('svg'))));
+  assert.equal(own.container.querySelector('[role="tooltip"]').textContent, 'FindCtrl+F');
+  assert.ok(!document.getElementById('o').hasAttribute('aria-describedby'));
+  await own.unmount();
+});
+
+await it('A compact field with its label hidden shows a placeholder, and the label stays its name', async () => {
+  const view = await mount(h(TextField, { id: 'f', compact: true, labelHidden: true, label: 'Find', placeholder: 'Find in the document', type: 'search' }));
+  const input = document.getElementById('f');
+  const label = view.container.querySelector('label');
+  assert.equal(input.getAttribute('placeholder'), 'Find in the document');
+  assert.equal(label.getAttribute('for'), 'f');
+  assert.ok(label.classList.contains('sr-only'), 'the label is drawn');
+  assert.equal(label.textContent, 'Find');
+  assert.equal(input.labels[0], label, 'the label is not the input\'s name');
+  assert.equal(view.container.querySelector('.ekd-field').getAttribute('data-size'), 'small');
+  await view.rerender(h(TextField, { id: 'f', label: 'Find' }));
+  assert.ok(!view.container.querySelector('label').classList.contains('sr-only'), 'a field that did not hide its label has it hidden');
+  assert.ok(!view.container.querySelector('.ekd-field').hasAttribute('data-size'));
+  assert.ok(!input.hasAttribute('placeholder'));
+  await view.unmount();
+  // A hidden label is seen by nobody, so an empty one would leave the field nameless without anyone noticing: the types
+  // refuse a missing one and an element, and the empty string, which no type refuses, throws at render.
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    for (const empty of ['', '   ', null, undefined]) {
+      await assert.rejects(
+        async () => (await mount(h(TextField, { id: 'n', compact: true, labelHidden: true, label: empty, placeholder: 'Find' }))).unmount(),
+        /TextField: a field with labelHidden needs a label/,
+        `a hidden label of ${JSON.stringify(empty)} was drawn`,
+      );
+    }
+  } finally {
+    console.error = logged;
+  }
+  // A visible label is as it was, empty or not: it is the application's to read.
+  const plain = await mount(h(TextField, { id: 'v', label: 'Find' }));
+  assert.equal(plain.container.querySelector('label').textContent, 'Find');
+  await plain.unmount();
+  // The look: 32px at the least, 44px by touch (the unscaled sheet), and a placeholder in --fg-2.
+  const css = await builtSheet('form.css');
+  const { everything, selectors, ruleFor, declared } = cssRules(css);
+  assert.equal(declared(ruleFor('.ekd-field[data-size="small"] > input.ekd-field-input'), 'min-block-size'), 'var(--sp-7)');
+  const touch = everything.find((b) => b.inner && b.prelude === '@media (pointer: coarse), (max-width: 759px)' && b.inner.some((r) => selectors(r.prelude).includes('.ekd-field[data-size="small"] > input.ekd-field-input')));
+  assert.equal(declared(ruleFor('.ekd-field[data-size="small"] > input.ekd-field-input', touch.inner), 'min-block-size'), '44px');
+  assert.equal(declared(ruleFor('.ekd-field-input::placeholder'), 'color'), 'var(--fg-2)', 'the placeholder is not an ink the contrast guard measures');
+  assert.equal(declared(ruleFor('.ekd-field-input::placeholder'), 'opacity'), '1');
+});
+
+await it('A Checkbox that is a row is 44px tall by touch, and the form\'s checkbox is as it was', async () => {
+  const view = await mount(h('div', null, h(Checkbox, { id: 'a', label: 'Ignore accents', row: true }), h(Checkbox, { id: 'b', label: 'Remember me' })));
+  const row = (id) => document.getElementById(id).closest('label');
+  assert.ok(row('a').hasAttribute('data-row'));
+  assert.ok(!row('b').hasAttribute('data-row'), 'a checkbox that did not ask is a row');
+  assert.ok(!document.getElementById('a').hasAttribute('row'), 'the prop reached the input');
+  await view.unmount();
+  const css = await builtSheet('form.css');
+  const { everything, selectors, ruleFor, declared } = cssRules(css);
+  const touch = everything.find((b) => b.inner && b.prelude === '@media (pointer: coarse), (max-width: 759px)' && b.inner.some((r) => selectors(r.prelude).includes('.ekd-choice[data-row]')));
+  assert.ok(touch, 'the row has no touch rule');
+  assert.equal(declared(ruleFor('.ekd-choice[data-row]', touch.inner), 'min-block-size'), '44px');
+  assert.equal(declared(ruleFor('.ekd-choice[data-row]', touch.inner), 'align-items'), 'center');
+  // Nothing outside that query sets the row's height: a pointer that is fine and a wide window keep the box's own.
+  const outside = everything.filter((b) => !b.inner && selectors(b.prelude).some((s) => s.includes('[data-row]')));
+  assert.deepEqual(outside.map((b) => b.prelude), [], 'the row is 44px tall for a fine pointer too');
+});
+
+await it('A ToggleButton given pressed={null} is no toggle: no aria-pressed, and the others as before', async () => {
+  const view = await mount(h('div', null,
+    h(ToggleButton, { id: 'more', label: 'More search options', pressed: null, 'aria-expanded': false }, h('svg')),
+    h(ToggleButton, { id: 'on', label: 'On', pressed: true }, h('svg')),
+    h(ToggleButton, { id: 'off', label: 'Off', pressed: false }, h('svg'))));
+  assert.ok(!document.getElementById('more').hasAttribute('aria-pressed'), 'a button that is not a toggle says it is pressed or not');
+  assert.equal(document.getElementById('more').getAttribute('aria-expanded'), 'false');
+  assert.equal(document.getElementById('on').getAttribute('aria-pressed'), 'true');
+  assert.equal(document.getElementById('off').getAttribute('aria-pressed'), 'false');
+  assert.ok(document.getElementById('more').classList.contains('ekd-toggle'), 'it has not the toggle\'s skin');
+  await view.unmount();
+});
+
+await it('A menu opened from a bar docked at the top hangs from its button, over the bars below that bar and not under them', async () => {
+  const { placeMenu } = await import('../dist/src/components/menuPlacement.js');
+  const menu = { size: { width: 200, height: 160 }, viewport: { width: 1280, height: 800 }, align: 'end' };
+  const top = { top: 0, bottom: 52 };
+  const row = { top: 52, bottom: 98 };
+  const foot = { top: 768, bottom: 800 };
+  const account = { x: 1200, y: 6, width: 40, height: 40 };
+  // The account button is in the top bar: the list is 6px under it, though a sticky row is docked beneath the bar.
+  assert.equal(placeMenu({ ...menu, trigger: account, bars: [top, row] }).y, 52, 'the list stands under the row that the top bar is over');
+  assert.equal(placeMenu({ ...menu, trigger: account, bars: [top] }).y, 52);
+  assert.equal(placeMenu({ ...menu, trigger: account, bars: [row, top] }).y, 52, 'the bars are taken in the order they were found');
+  // The same bars, a button in the text: both bars limit the list, as before.
+  assert.equal(placeMenu({ ...menu, trigger: { x: 600, y: 300, width: 40, height: 40 }, bars: [top, row] }).y, 346);
+  assert.equal(placeMenu({ ...menu, trigger: { x: 600, y: 60, width: 40, height: 30 }, bars: [top, row] }).y, 96, 'a button in the row opens under the button, and the top bar above it still limits the list');
+  // A bar at the foot is still kept clear of, from a button in the top bar and a button above it.
+  const tall = placeMenu({ ...menu, size: { width: 200, height: 900 }, trigger: account, bars: [top, row, foot] });
+  assert.ok(tall.y + (tall.maxHeight ?? 900) <= 764 + 0.01, 'a list from the top bar went under the status line');
+  // A button that is not in a bar, with the same bars: unchanged from before.
+  assert.equal(placeMenu({ ...menu, trigger: { x: 600, y: 120, width: 40, height: 40 }, bars: [top, row] }).y, 166);
+  // The bars ABOVE the button's own bar still limit the list: a menu from a bar low in the window that opens upward
+  // does not climb under a bar that stands over that one, as the text's list does not.
+  {
+    const above = { top: 0, bottom: 60 };
+    const home = { top: 700, bottom: 760 };
+    const low = { x: 600, y: 706, width: 40, height: 40 };
+    const tallMenu = { ...menu, size: { width: 200, height: 700 } };
+    const placed = placeMenu({ ...tallMenu, trigger: low, bars: [above, home] });
+    assert.ok(placed.y >= above.bottom, `a list from a bar that opens upward went under the bar above it, at ${placed.y}`);
+    // The bar the button is in is no limit to it, and the one above it is: the same list without the home bar is the same.
+    assert.equal(placed.y, placeMenu({ ...tallMenu, trigger: low, bars: [above] }).y);
+    assert.ok(placeMenu({ ...tallMenu, trigger: low, bars: [] }).y < above.bottom, 'the case does not reach the bar above: nothing limits the list without it');
+  }
+  // A window that has scrolled the text under the bar: the button is still in the bar.
+  assert.equal(placeMenu({ ...menu, trigger: account, bars: [top, row], viewport: { y: 0, width: 1280, height: 800 } }).y, 52);
+});
+
+await it('optionListBand with overFoot reaches the window\'s foot, and the top bars still limit it', async () => {
+  const { optionListBand } = await import('../dist/src/components/optionListHelpers.js');
+  const top = { top: 0, bottom: 52 };
+  const foot = { top: 768, bottom: 800 };
+  assert.deepEqual(optionListBand([top, foot], { height: 800 }), { top: 52, bottom: 768 });
+  assert.deepEqual(optionListBand([top, foot], { height: 800 }, { overFoot: true }), { top: 52, bottom: 800 });
+  assert.deepEqual(optionListBand([top, foot], { height: 800 }, { overFoot: false }), { top: 52, bottom: 768 });
+  assert.deepEqual(optionListBand([foot], { y: 100, height: 700 }, { overFoot: true }), { top: 100, bottom: 800 });
+});
+
+await it('data-caption-room keeps the empty caption\'s line under a table with no cursor, hidden, and drawn where the cursor is; printed it takes none; without it nothing changes', async () => {
+  const sheet = await builtSheet('editor.css');
+  const win = (editor, figure, empty) => new JSDOM(`<style>${sheet}</style><div class="ekd-editor"${editor}><figure class="ekd-table"${figure}><figcaption id="cap" class="ekd-table-caption"${empty ? ' data-caption-empty=""' : ''}>${empty ? '' : 'Table 1. Rates'}</figcaption></figure></div>`).window;
+  const look = (editor, figure, empty) => {
+    const window = win(editor, figure, empty);
+    const style = window.getComputedStyle(window.document.getElementById('cap'));
+    return `${style.getPropertyValue('display')} ${style.getPropertyValue('visibility')}`;
+  };
+  // The line is the caption's box (display block) which does not draw (visibility hidden): the line below stays put.
+  assert.equal(look(' data-caption-room=""', '', true), 'block hidden', 'the empty caption does not keep its line under a table with no cursor');
+  assert.equal(look(' data-caption-room=""', ' data-table-current=""', true), 'block visible', 'the empty caption is not drawn where its table has the cursor');
+  // Without the option the caption takes no room until the cursor is in, and that moves the line below it, as it did.
+  assert.equal(look('', '', true), 'none visible', 'the default changed: an empty caption keeps its room without the option');
+  assert.equal(look('', ' data-table-current=""', true), 'block visible');
+  // A caption that has text is drawn whatever the option says.
+  assert.equal(look(' data-caption-room=""', '', false), 'block visible');
+  // Printed, a caption that is empty takes no room, with the option or without it: the rules are in the print query.
+  const { everything, selectors, declared } = cssRules(sheet);
+  const print = everything.filter((b) => b.inner && /^@media print$/.test(b.prelude));
+  const room = '.ekd-editor[data-caption-room] .ekd-table-caption[data-caption-empty]';
+  const shown = '.ekd-editor[data-caption-room] :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty]';
+  const printed = (selector) => print.flatMap((b) => b.inner).filter((r) => selectors(r.prelude).includes(selector)).map((r) => declared(r, 'display'));
+  assert.deepEqual(printed(room), ['none'], 'a printed empty caption keeps its room when the option is on');
+  assert.deepEqual(printed(shown), ['none'], 'a printed empty caption is drawn where its table has the cursor, with the option on');
+});
+
+await it('SyncStatus draws the short words in the compact form, and a screen reader hears them and then the sentence', async () => {
+  const sentence = 'Not connected. Editing is paused.';
+  const status = (extra) => h(SyncStatus, { state: 'error', label: sentence, announceAfterMs: 100, onClick: () => {}, ...extra });
+  const view = await mount(status({ short: 'Offline', compact: true }));
+  const control = view.container.querySelector('.ekd-sync-control');
+  assert.equal(view.container.querySelector('.ekd-sync-label').textContent, 'Offline');
+  assert.equal(control.textContent, `Offline ${sentence}`, 'the name does not start with the words that are drawn');
+  assert.ok(control.querySelector('.sr-only'), 'the sentence is drawn');
+  assert.equal(view.container.querySelector('[role="status"]').textContent, '', 'it was announced at once');
+  // The words that are drawn are said once: the same as the sentence adds nothing, and a sentence that begins with them
+  // adds what follows, so the name is the sentence. A sentence that merely runs on into a longer word does not count.
+  for (const [short, label, name] of [
+    ['In sync', 'In sync', 'In sync'],
+    ['Offline', 'Offline. Not connected. Editing is paused.', 'Offline. Not connected. Editing is paused.'],
+    ['Sync', 'Synchronising', 'Sync Synchronising'],
+  ]) {
+    await view.rerender(status({ short, label, compact: true }));
+    assert.equal(view.container.querySelector('.ekd-sync-control').textContent, name, `${short} beside ${label} is not said once`);
+    assert.equal(view.container.querySelector('.ekd-sync-label').textContent, short);
+  }
+  await view.rerender(status({ short: 'Offline', compact: true }));
+  // As it was: no `short`, or not compact, draws the sentence and nothing else.
+  for (const extra of [{}, { short: 'Offline' }, { compact: true }, { short: 'Offline', compact: false }]) {
+    await view.rerender(status(extra));
+    assert.equal(view.container.querySelector('.ekd-sync-label').textContent, sentence);
+    assert.ok(!view.container.querySelector('.ekd-sync-control .sr-only'));
+    assert.equal(view.container.querySelector('.ekd-sync-control').textContent, sentence);
+  }
+  await view.unmount();
+});
+
+await it('TextArea passes maxLength to the textarea as TextField does to its input, and says nothing of it', async () => {
+  const view = await mount(h('div', null,
+    h(TextArea, { id: 'alt', label: 'Alt text', maxLength: 125 }),
+    h(TextField, { id: 'line', label: 'Caption', maxLength: 125 })));
+  assert.equal(document.getElementById('alt').getAttribute('maxlength'), '125');
+  assert.equal(document.getElementById('line').getAttribute('maxlength'), '125');
+  // No counter, no live region, no description: the limit is the browser's and the package writes no sentence for it.
+  assert.equal(document.querySelectorAll('[aria-live]').length, 0, 'a maxLength added a live region');
+  assert.ok(!document.getElementById('alt').hasAttribute('aria-describedby'), 'a maxLength added a description');
+  await view.unmount();
+  // With a counter, `maximum` still does not set maxlength.
+  const counted = await mount(h(TextArea, { id: 'c', label: 'Message', maximum: 10, remainingLabel: (n) => `${n} left` }));
+  assert.ok(!document.getElementById('c').hasAttribute('maxlength'));
+  await counted.unmount();
 });
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

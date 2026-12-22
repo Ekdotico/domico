@@ -552,6 +552,14 @@ remaining number, the invalid state and the announcement all follow it:
 space at both ends. It is called on every change, with the value as the browser
 holds it, and is read only together with `maximum`.
 
+`TextArea` also takes the browser's own `maxLength`, as `TextField` does, and
+hands it to the textarea unchanged. It stops typing and a paste at the limit
+without a word, and the package writes no sentence for it, so no counter is
+spoken and nothing is added to the field's description. Say the limit in the
+`hint` where a reader needs it, or use `maximum` with `remainingLabel`, which
+counts aloud and shows the excess. The two can be used together, with the
+counter's `count` measuring as the browser does.
+
 `TextField`, `PasswordField`, `OneTimeCodeField`, `TextArea`, and `Checkbox`
 each hand their native element to a `ref`. `Checkbox` takes `labelHidden`, for a
 box in a row of a table, described under The table below.
@@ -982,6 +990,26 @@ variant alone, since a bordered button would be seen to change size, and it
 does nothing without a `pendingLabel`. The two labels are in the button as
 before, so a screen reader meets them as before.
 
+**`unavailable`, a button that is out of reach for now and still reachable.**
+`disabled` takes a button out of the tab order, which in a toolbar hides it from
+a keyboard reader who is told only that the row has seven tools. `unavailable`
+writes `aria-disabled="true"` instead and keeps the button a stop: a press does
+nothing and no `onClick` is called. Inside a `Toolbar` it is drawn as an
+unavailable `ToggleButton` is, dimmed to `--fg-3` with no wash and no border,
+with the cursor of a thing that cannot be used, and in forced colours in
+`GrayText`. A quiet button that is unavailable has that look anywhere, in a
+panel beside quiet actions as much as in a toolbar, so it does not read as the
+chosen one: the gate's sunken ground and hairline would. A bordered or filled
+button that is unavailable keeps the gate's look, and so does one that is
+waiting (`aria-busy`), which is never dimmed this way. A table toolbar uses it
+for Merge when nothing is selected.
+
+**`keyHint`, the key beside the name.** An icon-only `Button` shows its name in
+a tooltip, and `keyHint` puts the key after it (`<Kbd>`, or a string) in the same
+tooltip. The name stays the button's name, and the tooltip is still not tied to
+the button, so a screen reader is not told the name twice. The key reaches it
+through `aria-keyshortcuts`, which the application writes, as it does now.
+
 **Quiet, an icon, pressed, open.** A quiet button has 12px of inline padding,
 where a bordered one has 16px, and an icon before the label sits 2px nearer the
 edge than the padding says (the glyph's own margin makes it look that much
@@ -1346,6 +1374,24 @@ first column, needs it (WCAG 1.3.1, technique H63). Use `colgroup` or
 
 `TableCell` also takes `note`, for the margin notes of its row. The margin
 note's section says where they are drawn.
+
+`TextField` takes `compact` and `labelHidden` for the small field of a
+document's bar, such as find: 32px tall (44px on a coarse pointer or under 760px
+wide), with the label kept as its name and not drawn. Only with `labelHidden`
+does it take a `placeholder`, since a visible label already says what to type
+and a second line of words beside it is the hint's job. The placeholder is
+`--fg-2`, 4.5:1 on the field's ground in every palette, and it never replaces the
+name. With `labelHidden` the `label` is a string, since a name that nobody sees
+must be words: `null` and an element are type errors, and the empty string,
+which no type refuses, throws a `TypeError` at render. A field that draws its
+label keeps the label as it was. `PasswordField` and `OneTimeCodeField` take
+none of the three. At 200% text a field whose width the page fixes cuts a long
+placeholder at its edge, as any input does; the name is whole, and the cut is
+only in the hint, so give the field room or a shorter placeholder.
+
+`Checkbox` takes `row` for a box in a list of options, such as a find bar's
+"Match case": the row is 44px high on a coarse pointer or under 760px wide, and
+the box sits in its middle. The form's checkbox is as it was.
 
 `Checkbox` takes `labelHidden` for a box whose row header already says what it
 is about. The label is kept for a screen reader and is not drawn, as `Select`
@@ -1953,7 +1999,20 @@ at every width.
   reader hears of a category with something on. Both default to English, so an
   interface in another language passes both, beside its category labels; an
   English Back in a Greek row is read by a Greek voice. `tooltipPlacement` sets
-  the side of the tooltips on the category buttons and on Back.
+  the side of the tooltips on the category buttons and on Back, and, through a
+  context, of every tool's tooltip that gives no `placement` of its own: a
+  floating toolbar that stands at the top of a page passes `"top"` once and its
+  icon buttons stop opening under the row.
+- **`narrow`.** A row of `categories` collapses to its category buttons under
+  760px. `narrow` asks for that form at any width, for a toolbar that stands in
+  a small panel and not in the window: the same rules, one for one, under
+  `data-narrow` on the toolbar. It does nothing without `categories`, and the
+  default is the query's.
+- **`ToggleButton` with `pressed={null}`.** An action that has no state, such
+  as Find next beside a row of toggles, takes the toggle's look and its size and
+  writes no `aria-pressed`: it is announced as a button and not as a toggle that
+  is off. `pressed` stays required, so a toggle that forgets its state is still
+  a type error.
 
 The application owes one thing more over a selection. The row's width changes
 when a category opens, so place it again when its width changes, with a
@@ -1993,6 +2052,15 @@ go to the ends. Escape closes the list and returns focus to the button. So
 does choosing an action, before the action runs. Tab closes the list and moves
 on, and a press outside closes it. It does not find an action by its first
 letter.
+
+`EllipsisIcon` (three dots in a row, from `@ekdotico/domico/icons`) is the glyph
+for a "More" button that opens a menu, as `SlidersHorizontalIcon` is for one
+that opens settings. Like every icon it carries no name: the button's label
+does. `LineSpacingIcon` (arrows beside three lines), `FootnotesIcon` (two lines
+of text, a note's mark after the first, and the note under them) and
+`LetterAIcon` (a capital A, for the size of the text) are the glyphs for the
+reading settings of a document: line spacing, notes in the margin, and text
+size.
 
 A menu holds actions, and closes on every one. A value chosen from a long list
 is a `Select`, and a setting a reader compares against the page is a
@@ -2089,12 +2157,35 @@ loads.
 Syncing fades the mark in and out and moves nothing. A reader who asks for
 reduced motion gets the mark at rest.
 
+**The short form.** In a status line that has little room, `compact` with
+`short` draws the mark and two words (`short="Offline"`) in place of the
+sentence. The sentence is still the indicator's name: a screen reader hears the
+short words and then the whole `label`, so the visible name is contained in the
+spoken one (WCAG 2.5.3), the short words said once where the `label` is them or
+begins with them (`short="Offline"` beside "Offline. Not connected." is read as
+that sentence), and the announcement is the `label`'s whatever the
+form. A press, with `onClick`, opens the whole message as it does now. The
+application writes the short words and chooses when to use the form, since it
+knows what else stands in the line; `compact` is false by default and a status
+with no `short` draws its label whatever `compact` says.
+
 ### The option list
 
 The list an editor opens at the text cursor when a writer types `/`, and the
 same control for a mention or a citation key. What is typed after the `/`
 filters it, the arrow keys move through it, Enter chooses, and Escape or a
 press outside closes it. Focus stays in the text throughout.
+
+**`overFoot`, a list that may pass over the foot line.** The list keeps clear of
+the bars at the top and at the foot of the window. A palette that opens on an
+empty query is better with its whole height than with a short list, so
+`overFoot` lets it stand over the bars docked at the foot while it is open. The
+bars at the top still limit it, and so does the window. It is false by default.
+`placeMenu` also lets a menu opened from a button in a bar hang from that
+button: the bar it stands in, and the bars below that bar, are no limit to it,
+and the bars above and at the foot still are. It reads each bar's rectangle, so
+the top bar must stand over the bars below it in the page's stacking, which the
+page's top bar already does.
 
 That last sentence decides the design. The list never has focus, so it takes
 no key and can set no attribute on the element that does. The package
@@ -3387,6 +3478,15 @@ them.
     for the border (a 2px line is not a 24px target); without it, the zone a
     pointer grabs must be 24px tall. Nothing in this package draws or names the
     field or the zone.
+  - `data-caption-room` on the editor's root, an option for a page that does
+    not want the table to move when its caption opens: the empty caption keeps
+    its line while its table has not the cursor, hidden and not in the
+    accessibility tree, and is drawn in it as before. Without the attribute
+    the empty caption takes no room until the table has the cursor, as it
+    does. Printed, the empty caption takes no room either way.
+  - Print: a chosen cell's wash and edge (`data-cell-selected`,
+    `selectedCell`) are not printed, since a selection is not part of the
+    text. A header cell keeps its own ground.
   - `data-caption-empty` on a caption, written while it has no text and taken
     off the moment it has some: it is not drawn until its table has the cursor
     (`data-table-current`, on the figure or on the element that holds it, or

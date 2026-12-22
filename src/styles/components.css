@@ -2056,6 +2056,19 @@
 }
 .ekd-button[data-variant][aria-busy="true"] { cursor: progress; }
 .ekd-button[data-variant]:disabled { cursor: not-allowed; }
+/* A quiet button that is unavailable (`unavailable`, which is `aria-disabled` and no
+   wait) has no ground and no border anywhere, as it has none in a toolbar: only its
+   words in --fg-3 and the not-allowed cursor. The sunken ground and the hairline above
+   are the gate's look and make a quiet action read as the chosen one among its
+   neighbours. A waiting button says `aria-busy` as well and keeps the look above; the
+   filled variants keep it too. One more class than the rule above, so it holds over
+   the variant's hover. */
+.ekd-button[data-variant="quiet"][aria-disabled="true"]:not([aria-busy="true"]) {
+  background: transparent;
+  color: var(--fg-3);
+  border-color: transparent;
+  cursor: not-allowed;
+}
 /* ButtonLink: the same skin on an `<a>`, which a consumer's prose-link rules
    also reach. Typical ones are `.content-inner a` (0,1,1) and
    `.content-inner a:hover` (0,2,1), which set colour, a bottom border and an
@@ -2112,6 +2125,7 @@ a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active) {
     color: GrayText;
     border-color: GrayText;
   }
+  .ekd-button[data-variant="quiet"][aria-disabled="true"]:not([aria-busy="true"]) { color: GrayText; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ekd-button { transition: none; }
@@ -2381,6 +2395,20 @@ dialog .ekd-field-numbers,
   font-size: var(--fs-sm);
 }
 .ekd-field[data-size="small"] .ekd-select-mark { inset-inline-end: var(--sp-2); }
+/* A text field in the small size (`compact`), standing beside small buttons: the
+   height of one (32px, 44px by touch) and the inline padding of the select's
+   small size doubled, so the words are not against the hairline. The placeholder
+   of a field whose label is hidden is --fg-2, which holds 4.5:1 on --bg-inset in
+   every palette (check:contrast); the browser's own is fainter in the dark.
+   Not for the select, whose control is a child of its own box. */
+.ekd-field[data-size="small"] > input.ekd-field-input { min-block-size: var(--sp-7); padding-inline: var(--sp-2); }
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-field[data-size="small"] > input.ekd-field-input { min-block-size: calc(44px * var(--scale)); }
+}
+.ekd-field-input::placeholder {
+  color: var(--fg-2);
+  opacity: 1;
+}
 /* A code is an identifier, so it is set in the mono and opened up, as the
    gate's is. Start-aligned here: this field sits in a column of others. */
 .ekd-field-input[data-code] {
@@ -2507,6 +2535,16 @@ dialog .ekd-field-numbers,
   inline-size: fit-content;
   min-inline-size: var(--sp-6);
   justify-content: center;
+}
+/* A checkbox that is a row of a list of options (`row`): the row the width of its
+   line and 44px tall by touch, as an option row is, and by the same query, with the
+   box centred in it. Not the form's checkbox, which is as tall as its words. */
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-choice[data-row] {
+    align-items: center;
+    min-block-size: calc(44px * var(--scale));
+  }
+  .ekd-choice[data-row] > .ekd-choice-input { margin-block: 0; }
 }
 .ekd-choice-input {
   appearance: none;
@@ -3409,6 +3447,32 @@ dialog .ekd-field-numbers,
   .ekd-toolbar-category-slot[data-swap] > *,
   .ekd-toolbar-single[data-swap] > * { animation: none; }
 }
+/* `narrow` on the toolbar (a row of categories whose application has measured
+   the room and asks for the narrow form at any width): the rules of the query
+   above, under the attribute, one for one and in the same order. A window under
+   760px is narrow whatever the attribute says, as before. */
+.ekd-toolbar[data-narrow] .ekd-toolbar-category-slot,
+.ekd-toolbar[data-narrow] .ekd-toolbar-back-slot { display: contents; }
+.ekd-toolbar[data-narrow] .ekd-toolbar-entry-rule,
+.ekd-toolbar[data-narrow] .ekd-toolbar-group,
+.ekd-toolbar[data-narrow] .ekd-toolbar-category-slot[data-away],
+.ekd-toolbar[data-narrow] .ekd-toolbar-single[data-away] { display: none; }
+.ekd-toolbar[data-narrow] .ekd-toolbar-group[data-open] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-inline-size: 0;
+}
+.ekd-toolbar[data-narrow] .ekd-toolbar-group[data-swap][data-open],
+.ekd-toolbar[data-narrow] .ekd-toolbar-category-slot[data-swap] > *,
+.ekd-toolbar[data-narrow] .ekd-toolbar-single[data-swap] > * { animation: ekd-toolbar-swap var(--dur-fast) var(--ease-soft); }
+@media (prefers-reduced-motion: reduce) {
+  .ekd-toolbar[data-narrow] .ekd-toolbar-group[data-swap][data-open],
+  .ekd-toolbar[data-narrow] .ekd-toolbar-category-slot[data-swap] > *,
+  .ekd-toolbar[data-narrow] .ekd-toolbar-single[data-swap] > * { animation: none; }
+}
 /* The toggle: a square of 32px, which clears the 24px a target owes (WCAG
    2.5.8), holding one icon or a short word. Its ink is --fg-1 on every
    surface, the raised one included.
@@ -3488,7 +3552,21 @@ dialog .ekd-field-numbers,
 }
 .ekd-toggle:disabled::after,
 .ekd-toggle[aria-disabled="true"]::after { display: none; }
+/* A `Button` given `unavailable`, in a toolbar: drawn as the toggle above is, faded
+   ink on no ground, so a row of tools reads as one. Every variant, here; outside a
+   toolbar only the quiet one has it (see the button's section), and the others keep
+   the sunken ground and the hairline. A button that
+   is waiting says `aria-busy` as well, and is left as the button draws it. Native
+   `disabled` is left alone too: it takes the button out of the row's arrow keys, and
+   is for a control that is meant to be passed. */
+.ekd-toolbar [data-variant][aria-disabled="true"]:not([aria-busy="true"]) {
+  background: transparent;
+  color: var(--fg-3);
+  border-color: transparent;
+  cursor: not-allowed;
+}
 @media (forced-colors: active) {
+  .ekd-toolbar [data-variant][aria-disabled="true"]:not([aria-busy="true"]) { color: GrayText; }
   /* Every border is drawn in a system colour here, the transparent one too,
      so the pressed toggle is the one with the heavier boundary. The wash is
      gone, and a bar coloured by the author would be forced to the ground, so
@@ -5220,6 +5298,16 @@ button.ekd-sync-control:hover {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .ekd-editor :is(th, td):is([data-cell-selected], .selectedCell) :where(p) { color: var(--fg-1); }
+/* A chosen cell is a mark for the writer at the screen, and a printed page is read by someone who chose
+   nothing: on paper the wash and the edge go, and a head cell keeps the head's own ground. Not the
+   writer's own cell borders (`data-borders`), which are the table's. */
+@media print {
+  .ekd-editor :is(th, td):is([data-cell-selected], .selectedCell) {
+    background: transparent;
+    box-shadow: none;
+  }
+  .ekd-editor th:is([data-cell-selected], .selectedCell) { background: var(--bg-surface-2); }
+}
 @media (forced-colors: active) {
   /* A gradient is not drawn, and a transparent border is forced to the text
      colour (it is not kept transparent), so the two cannot carry the rules as
@@ -5342,6 +5430,27 @@ button.ekd-sync-control:hover {
 .ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty] { display: block; }
 @media print {
   .ekd-editor :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty] { display: none; }
+}
+/* `data-caption-room`, on the editor, an option the application asks for: an empty
+   caption keeps its line while it is not drawn, so that what stands below the table
+   does not move by the line's height (about 36px) when the cursor enters the table
+   and the caption opens. `visibility: hidden` and not `display: none`: the line
+   takes its room and nothing else, is out of the accessibility tree, cannot take
+   the pointer, and cannot be reached with the arrow keys, as before. It is drawn
+   where the table has the cursor, as before. Without the attribute nothing changes:
+   the line is not there until the cursor is. The room is for a writer: a document
+   that is only read does not set it, and on paper no empty caption takes a line,
+   whether or not the table has the cursor. */
+.ekd-editor[data-caption-room] .ekd-table-caption[data-caption-empty] {
+  display: block;
+  visibility: hidden;
+}
+.ekd-editor[data-caption-room] :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty] {
+  visibility: visible;
+}
+@media print {
+  .ekd-editor[data-caption-room] .ekd-table-caption[data-caption-empty],
+  .ekd-editor[data-caption-room] :is(.ekd-table[data-table-current], [data-table-current] > .ekd-table, .ekd-table:focus-within) .ekd-table-caption[data-caption-empty] { display: none; }
 }
 
 /* The caption of a table and of an image: in the prototype's face, the text's

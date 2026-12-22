@@ -4873,6 +4873,33 @@ button.ekd-sync-control:hover {
   .ekd-editor mark[data-tone] { background: Mark; color: MarkText; }
   .ekd-editor a span[data-text-tone][data-tone] mark { color: MarkText; }
 }
+/* A writer's face and size for a run, keyed by what the editor stores:
+   `<span data-text-font data-font="sans">` or `"mono"`, and
+   `<span data-text-size data-size="small">`, `"large"` or `"larger"`. The
+   serif is the text's own face and is no value. Any other value keeps the face
+   and the size round it and draws nothing. The sizes are in em, of the text
+   round the run, so that the reader's text size and a heading's own size still
+   scale them; they are the prototype's values and not steps of the scale. A
+   mono run is set at 0.9em, drawn as inline code draws the text it holds (the
+   joined signs off, the zero slashed) and never hyphenated: it is for an
+   identifier. The largest takes a leading of its own, 1.25 of its size, in
+   place of the 1.55 it would inherit from the text, so that a line holding
+   one grows by less. A paragraph's own spacing that is taller than the run
+   still sets the line. */
+.ekd-editor span[data-text-font][data-font="sans"] { font-family: var(--font-sans); }
+.ekd-editor span[data-text-font][data-font="mono"] {
+  font-family: var(--font-mono);
+  font-feature-settings: "ss01", "cv11", "calt" 0;
+  font-size: 0.9em;
+  font-variant-numeric: slashed-zero;
+  hyphens: none;
+}
+.ekd-editor span[data-text-size][data-size="small"] { font-size: 0.85em; }
+.ekd-editor span[data-text-size][data-size="large"] { font-size: 1.2em; }
+.ekd-editor span[data-text-size][data-size="larger"] {
+  font-size: 1.45em;
+  line-height: 1.25;
+}
 
 /* How a writer lays out one block. Five attributes on a paragraph or a
    heading (an h2, h3 or h4 carrying `data-level`, or an h1 to h3 without),

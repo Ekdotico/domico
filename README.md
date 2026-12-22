@@ -746,6 +746,40 @@ way, except a ruled or numbered `TextArea`, which read-only keeps only the
 dashed rule under its words. A field that is both read-only and disabled is
 drawn as disabled.
 
+### A setting that is shown and cannot be changed
+
+`ReadOnlyField` is for a value in a panel of fields that the person is shown and
+may not change, such as the language of a document when they do not set it,
+standing among `Listbox` and `TextField` boxes:
+
+```tsx
+<ReadOnlyField label="Document language" hint="Set where the document was made.">
+  Greek
+</ReadOnlyField>
+```
+
+The value is the children. It is drawn as the read-only field is: the sunken
+ground gone, a dashed boundary at control contrast, the type and the padding of
+a field, and the height of a list box (40px, 44px by touch), so that it stands in
+the same column as one. It has no chevron and no pointer cursor, takes no hover
+and no focus, and its words wrap where a list box cuts them short.
+
+To a screen reader it is a group named by its label, holding the value as text,
+and described by the `hint` where there is one. It is no control: no text box, no
+combo box, no button, and not in the Tab order. The `hint` should say why the
+value cannot be changed. There is no `error`: nothing is entered.
+
+Which to use for a value that cannot be changed:
+
+| The value is | Use |
+|---|---|
+| A setting beside boxes that can be changed, with nothing to select or copy | `ReadOnlyField` |
+| To be selected and copied, such as the address an invitation went to | `TextField` with `readOnly` (above): a text box, a stop in the Tab order |
+| One of a list of facts about something that is not a setting | `KeyValue` |
+
+`className` lands on the wrapper. It holds no state, so a server component
+renders it. Its styles ship in `styles/form.css`.
+
 ### A fault outside a form
 
 `FormFault` is the control for any stated fault, with a form or without one:
@@ -1748,7 +1782,7 @@ depends on none.
 | Component | What it is | Stylesheet |
 |---|---|---|
 | `Toolbar` | A row of controls with one Tab stop, inline or floating; by category in a narrow window when asked | `styles/toolbar.css`, and `styles/tooltip.css` with `categories` |
-| `ToggleButton` | A button with a pressed state, for a mark | `styles/toolbar.css` |
+| `ToggleButton` | A button with a pressed, mixed or no state, for a mark; with `chevron`, one that opens a panel | `styles/toolbar.css` |
 | `ToolbarSeparator` | A hairline between two groups in a toolbar | `styles/toolbar.css` |
 | `MenuButton` | A button that opens a list of actions | `styles/menu.css` and `styles/button.css` |
 | `Select` | The native select, for the language of a code block | `styles/form.css` |
@@ -1826,6 +1860,39 @@ telling two hues apart: the bar is a shape the other toggles in the row do not
 have. The bar does not draw in. In forced colours it takes the button's text
 colour, and the toggle's boundary is the heavier of the two. A toggle that is
 pressed and unavailable shows neither, in colour or in forced colours.
+
+**Mixed.** `pressed="mixed"` is for a button over a selection that is part on
+and part off, such as the first-line indent over paragraphs of which some have
+it. It writes `aria-pressed="mixed"`, which a screen reader says as partially
+pressed, and the name stays the same. It is drawn as neither on nor off: no
+wash, and a dash 10px long, centred under the glyph, in `--fg-2` (4.5:1 on every
+surface a toolbar sits on); the pressed toggle's bar runs from 6px in at one end of the box to 6px in at the
+other. In forced colours the dash takes the button's text colour
+and the boundary is 2px and dashed, where the pressed toggle's is 2px and solid.
+An unavailable mixed toggle shows neither. What a press does to a mixed
+selection, set it all or clear it all, is the application's to decide. A mixed
+tool does not turn its category on: only `pressed={true}` does.
+
+**A toggle that opens a panel.** The button is `pressed={null}` with
+`aria-haspopup`, `aria-expanded` and `aria-controls`, as above. While
+`aria-expanded="true"` it takes the pressed toggle's wash and no bar, as a
+`Button` does while its list is open, and in forced colours a 2px boundary. The
+category buttons of a toolbar are not drawn so. `chevron` draws the small
+arrow after the children, which are the face:
+
+```tsx
+<ToggleButton pressed={null} chevron label="Font and size"
+  aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined}
+  onClick={() => setOpen(!open)}>
+  <FontFace />
+</ToggleButton>
+```
+
+The arrow is the package's `ChevronDownIcon` at 12px, hidden from a screen
+reader, which hears the name and `aria-expanded`. It sits after the face with a
+2px gap in the toggle's own box, which grows to hold both, as the category
+button's does; the application needs no padding or gap rule for it. It does not
+turn when the panel opens. Without `chevron` the button is as it was.
 
 **The size.** A toggle is 32px square at a fine pointer, and 44px where the
 pointer is coarse or the window is under 760px wide, the same query as the

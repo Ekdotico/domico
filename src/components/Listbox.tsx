@@ -16,7 +16,7 @@ import { CheckIcon, ChevronDownIcon } from './icons.js';
 import { placeMenu } from './menuPlacement.js';
 import { optionListKey, optionListOptionId } from './optionListHelpers.js';
 import { OptionRow, showRow } from './optionRow.js';
-import { PAGE_BAR } from './pageBar.js';
+import { holdingBar, PAGE_BAR } from './pageBar.js';
 import { useBeforePaint } from './viewport.js';
 
 /**
@@ -258,6 +258,7 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
       bars: [...box.ownerDocument.querySelectorAll(PAGE_BAR)]
         .map((bar) => bar.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.height > 0),
+      home: holdingBar(button),
       align: 'start',
       rtl: style?.direction === 'rtl',
       scale: Number.parseFloat(style?.getPropertyValue('--scale') ?? '') || 1,

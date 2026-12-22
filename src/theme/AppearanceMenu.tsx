@@ -38,7 +38,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { PaletteIcon } from '../components/icons.js';
 import { placeMenu } from '../components/menuPlacement.js';
-import { PAGE_BAR } from '../components/pageBar.js';
+import { holdingBar, PAGE_BAR } from '../components/pageBar.js';
 import { useBeforePaint } from '../components/viewport.js';
 import { ModeSwitcher } from './ModeSwitcher.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
@@ -198,6 +198,7 @@ export function AppearanceMenu({
       size: { width: box.offsetWidth, height: box.offsetHeight },
       viewport,
       bars,
+      home: holdingBar(anchor),
       align: 'end',
       rtl: view?.getComputedStyle(box).direction === 'rtl',
       scale,

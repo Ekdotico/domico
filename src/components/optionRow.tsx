@@ -44,9 +44,28 @@ export function OptionRow({
  */
 export function showRow(list: HTMLElement, id: string) {
   const row = list.ownerDocument.getElementById(id);
-  if (!row || !list.contains(row)) return;
+  if (row && list.contains(row)) bringIn(list, row);
+}
+
+function bringIn(list: HTMLElement, row: Element) {
   const frame = list.getBoundingClientRect();
   const at = row.getBoundingClientRect();
   if (at.top < frame.top) list.scrollTop -= frame.top - at.top;
   else if (at.bottom > frame.bottom) list.scrollTop += at.bottom - frame.bottom;
+}
+
+/**
+ * Called before a list is placed again, and what it returns after. A placement
+ * may leave the list less room and keeps its scroll position, so the highlighted
+ * or focused row could be left cut off: a row that showed, wholly or in part, is
+ * brought wholly into view. One a person has scrolled the list away from is left
+ * where they put it.
+ */
+export function keepRow(list: HTMLElement, row: Element | null) {
+  if (!row || !list.contains(row)) return () => {};
+  const frame = list.getBoundingClientRect();
+  const at = row.getBoundingClientRect();
+  // By more than a pixel: the next row's edge can round into the frame.
+  const shows = at.bottom > frame.top + 1 && at.top < frame.bottom - 1;
+  return shows ? () => bringIn(list, row) : () => {};
 }

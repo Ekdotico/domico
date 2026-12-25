@@ -15,7 +15,7 @@ import { describedBy, errorId, hintId, FieldShell, type FieldProps } from './Fie
 import { CheckIcon, ChevronDownIcon } from './icons.js';
 import { placeMenu } from './menuPlacement.js';
 import { optionListKey, optionListOptionId } from './optionListHelpers.js';
-import { OptionRow, showRow } from './optionRow.js';
+import { keepRow, OptionRow, showRow } from './optionRow.js';
 import { holdingBar, PAGE_BAR } from './pageBar.js';
 import { useBeforePaint } from './viewport.js';
 
@@ -246,6 +246,8 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
     const visual = view?.visualViewport;
     const trigger = button.getBoundingClientRect();
     const scrolled = list.scrollTop;
+    // Found in the document and not by `active`: a listener's `place` is the one from the render that opened.
+    const keep = keepRow(list, list.querySelector('[data-active]'));
     box.style.maxBlockSize = '';
     box.style.minInlineSize = `${trigger.width}px`;
     const size = box.getBoundingClientRect();
@@ -269,6 +271,7 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
     box.style.maxBlockSize = placed.maxHeight == null ? '' : `${placed.maxHeight}px`;
     box.dataset.placement = placed.placement;
     list.scrollTop = scrolled;
+    keep();
   };
 
   // Before paint: into the top layer where there is one, and into place.
@@ -313,6 +316,8 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
     const visual = window.visualViewport;
     visual?.addEventListener('resize', place);
     visual?.addEventListener('scroll', place);
+    // These are attached after paint: a scroll since the list was placed would be heard by nobody.
+    place();
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('mousedown', onMouseDown, true);

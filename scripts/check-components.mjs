@@ -12787,4 +12787,116 @@ await it('EllipsisIcon is three dots in a row, hidden from a screen reader, from
   assert.ok(!/<title/.test(html), 'a drawn dot has a name of its own');
 });
 
+// --- Five faults owed after 0.57.0 ----------------------------------------------------------------------------------
+
+await it('In forced colours a toggle that takes the 2px boundary gives the padding back, so its box keeps its size', async () => {
+  const buttons = [];
+  for (const category of ['', ' ekd-toolbar-category']) {
+    for (const pressed of ['', 'aria-pressed="true"', 'aria-pressed="false"', 'aria-pressed="mixed"']) {
+      for (const on of ['', 'data-on']) {
+        for (const open of ['', 'aria-expanded="true"', 'aria-expanded="false"']) {
+          for (const off of ['', 'disabled', 'aria-disabled="true"']) {
+            buttons.push(`<button class="ekd-toggle${category}" ${pressed} ${on} ${open} ${off}></button>`);
+          }
+        }
+      }
+    }
+  }
+  const win = new JSDOM(buttons.join('')).window;
+  for (const file of ['components.css', 'toolbar.css']) {
+    const { everything, selectors, ruleFor, declared } = cssRules(await builtSheet(file));
+    const forced = everything.filter((b) => b.prelude === '@media (forced-colors: active)').flatMap((b) => b.inner)
+      .filter((r) => selectors(r.prelude).every((s) => s.startsWith('.ekd-toggle') && !s.includes('::')));
+    const heavy = forced.filter((r) => declared(r, 'border-width') === '2px');
+    const given = forced.filter((r) => declared(r, 'padding') !== undefined);
+    // The plain box is 1px of boundary and var(--sp-1) of padding; the heavy one is 2px and 1px less.
+    assert.match(declared(ruleFor('.ekd-toggle'), 'border'), /^1px /);
+    assert.equal(declared(ruleFor('.ekd-toggle'), 'padding'), 'var(--sp-1)');
+    assert.ok(heavy.length > 0 && given.length > 0, `${file}: no heavier boundary, or nothing given back for it`);
+    for (const rule of given) assert.equal(declared(rule, 'padding'), 'calc(var(--sp-1) - 1px)');
+    for (const button of win.document.querySelectorAll('button')) {
+      const hit = (rules) => rules.some((r) => selectors(r.prelude).some((s) => button.matches(s)));
+      assert.equal(hit(given), hit(heavy), `${file}: the box changes size on ${button.outerHTML}`);
+    }
+  }
+});
+
+await it('ReadOnlyField says its label once, as the name of the group, with the value after it', async () => {
+  const view = await mount(h(ReadOnlyField, { id: 'once', label: 'Document language', hint: 'Set by the owner.' }, 'Greek'));
+  const field = document.getElementById('once');
+  assert.equal(document.getElementById(field.getAttribute('aria-labelledby')).textContent, 'Document language');
+  // What is read inside the group: its text outside whatever is hidden from the tree.
+  const read = field.cloneNode(true);
+  for (const hidden of read.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  assert.equal(read.textContent, 'Set by the owner.Greek', 'the label is read again inside the group it names');
+  await view.unmount();
+});
+
+await it('SyncStatus in its short form names its button whole, with no join for a browser to put a space in', async () => {
+  const status = (short, label, extra) => h(SyncStatus, { state: 'error', label, short, compact: true, onClick: () => {}, ...extra });
+  const view = await mount(status('Not connected', 'Not connected. The document is read-only.'));
+  const control = () => view.container.querySelector('.ekd-sync-control');
+  for (const [short, label, name] of [
+    ['Not connected', 'Not connected. The document is read-only.', 'Not connected. The document is read-only.'],
+    ['Syncing', 'Syncing, and not yet sent.', 'Syncing, and not yet sent.'],
+    ['Not sent', 'Syncing. Changes are not yet sent.', 'Not sent Syncing. Changes are not yet sent.'],
+    ['Sync', 'Synchronising', 'Sync Synchronising'],
+  ]) {
+    await view.rerender(status(short, label));
+    assert.equal(control().getAttribute('aria-label'), name, `${short} beside ${label}`);
+  }
+  // One piece needs no name of its own, and neither does the long form.
+  for (const element of [status('In sync', 'In sync'), status('Offline', 'Not connected.', { compact: false })]) {
+    await view.rerender(element);
+    assert.ok(!control().hasAttribute('aria-label'));
+  }
+  // The application's own name stands, and text that is not a button is given none, as it may not be named.
+  await view.rerender(status('Offline', 'Not connected.', { 'aria-label': 'Connection' }));
+  assert.equal(control().getAttribute('aria-label'), 'Connection');
+  await view.rerender(status('Offline', 'Not connected.', { onClick: undefined }));
+  assert.ok(!control().hasAttribute('aria-label'));
+  await view.unmount();
+});
+
+await it('SyncStatus empties its status region as soon as the label changes, and announces no more than before', async () => {
+  const clock = fakeClock();
+  const status = (label) => h(SyncStatus, { state: 'synced', label, announceAfterMs: 100 });
+  const view = await mount(status('In sync'));
+  const live = view.container.querySelector('[role="status"]');
+  const said = [];
+  const watcher = new window.MutationObserver(() => said.push(live.textContent));
+  watcher.observe(live, { childList: true, characterData: true, subtree: true });
+
+  await view.rerender(status('Not connected.'));
+  await clock.tick(120);
+  await view.rerender(status('In sync'));
+  assert.equal(live.textContent, '', 'the region holds a sentence that is no longer true');
+  await clock.tick(120);
+  assert.equal(live.textContent, 'In sync');
+  // A save that completes at once: the region empties, and "In sync" is not said again.
+  await view.rerender(status('Syncing.'));
+  await clock.tick(20);
+  await view.rerender(status('In sync'));
+  await clock.tick(200);
+  assert.deepEqual(said, ['Not connected.', '', 'In sync', '']);
+  watcher.disconnect();
+  await view.unmount();
+  clock.restore();
+});
+
+await it('A press leaves the focus on the SyncStatus button, which a press alone does not do in WebKit', async () => {
+  let held = null;
+  const view = await mount(h('div', null,
+    h('button', { id: 'bare' }, 'Bare'),
+    h(SyncStatus, { state: 'synced', label: 'In sync', onClick: () => { held = document.activeElement; } })));
+  // jsdom, like WebKit, focuses no button on a press. A dialog opened by one takes `body` for its opener.
+  document.activeElement.blur();
+  await act(async () => document.getElementById('bare').click());
+  same(document.activeElement, document.body, 'a press focuses a button here, and this case can tell nothing');
+  const control = view.container.querySelector('button.ekd-sync-control');
+  await act(async () => control.click());
+  same(held, control, 'what the press opens finds the focus elsewhere');
+  await view.unmount();
+});
+
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

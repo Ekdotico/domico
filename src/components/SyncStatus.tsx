@@ -36,7 +36,8 @@ import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, RefreshCwIcon } fro
  * the label is then different from the last one a screen reader was given. A
  * save that completes inside that interval is never spoken. A connection that
  * stays lost is, and so is its return. Nothing is announced when the page
- * loads: the state a document opens in is not news.
+ * loads: the state a document opens in is not news. Once the label changes, the region is emptied until the new
+ * one has settled, so it never holds a sentence that has stopped being true.
  *
  * `announceAfterMs` is 1500 unless the application says otherwise. Raise it
  * if a slow connection makes an ordinary save outlast it.
@@ -97,6 +98,9 @@ export function SyncStatus({
   const [announced, setAnnounced] = useState('');
 
   useEffect(() => {
+    // A sentence that is no longer the state's leaves the region at once, or it can still be read there. Emptying
+    // says nothing, and nothing is put back before the new label has settled, so no more is announced than before.
+    setAnnounced((was) => (was === label ? was : ''));
     if (label === said.current) return;
     const timer = setTimeout(() => {
       said.current = label;
@@ -132,7 +136,20 @@ export function SyncStatus({
   return (
     <span className={['ekd-sync', className].filter(Boolean).join(' ')} data-state={state}>
       {onClick ? (
-        <button {...(control as HTMLAttributes<HTMLButtonElement>)} type="button" className="ekd-sync-control" onClick={onClick}>
+        <button
+          // In the short form the name is given whole. Left to the two pieces inside, a browser puts a space between
+          // them, before a full stop that opens the second. Only a button has a name to give.
+          aria-label={compact && short != null && spoken ? `${short}${spoken}` : undefined}
+          {...(control as HTMLAttributes<HTMLButtonElement>)}
+          type="button"
+          className="ekd-sync-control"
+          onClick={(event) => {
+            // WebKit focuses no button on a press, so what the press opens would have nowhere to give the focus
+            // back to when it closes.
+            event.currentTarget.focus({ preventScroll: true });
+            onClick(event);
+          }}
+        >
           {content}
         </button>
       ) : (

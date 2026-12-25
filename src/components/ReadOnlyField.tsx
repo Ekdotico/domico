@@ -12,10 +12,11 @@ import { describedBy, hintId, type FieldProps } from './Field.js';
  * the same as a `TextField` given `readOnly`. It has no chevron and no pointer cursor, and nothing in it takes
  * focus or a press.
  *
- * What it is to a screen reader: a group named by the label, holding the value as text. Reading in order gives the
- * label and then the value, and a screen reader that lists groups finds it by the label. It is no control: no
- * `textbox`, no `combobox`, no `button`, and it is not in the Tab order, because there is nothing to do with it. A
- * `hint`, which should say why the value cannot be changed, describes the group.
+ * What it is to a screen reader: a group named by the label, holding the value as text. The label is said once, as
+ * the group's name, with the value after it: the label that is drawn is hidden from the tree, so it is not read a
+ * second time. A screen reader that lists groups finds it by the label. It is no control: no `textbox`, no
+ * `combobox`, no `button`, and it is not in the Tab order, because there is nothing to do with it. A `hint`, which
+ * should say why the value cannot be changed, describes the group.
  *
  * Which of the three to use for a value that cannot be changed:
  * - this one, for a setting that is the same as the box beside it but fixed (the document's language where the
@@ -48,7 +49,9 @@ export function ReadOnlyField({ label, hint, children, id, className }: ReadOnly
       aria-labelledby={labelId}
       aria-describedby={describedBy(hint != null && hintId(fieldId))}
     >
-      <span id={labelId} className="ekd-field-label">
+      {/* Out of the tree here and still the group's name, which a reference reads whether or not it is hidden: in
+          the tree as well, the label was said twice before the value. */}
+      <span id={labelId} className="ekd-field-label" aria-hidden="true">
         {label}
       </span>
       {hint != null ? (

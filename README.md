@@ -2220,7 +2220,8 @@ separately, through a polite status region, once the label has stood for
 document that is being typed in changes state at every pause, and a save that
 completes inside that interval is never announced. A connection that stays
 lost is announced, and so is its return. Nothing is announced when the page
-loads.
+loads. The region is emptied as soon as the label changes, so it never holds a
+sentence that has stopped being true.
 
 Syncing fades the mark in and out and moves nothing. A reader who asks for
 reduced motion gets the mark at rest.

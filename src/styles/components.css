@@ -3649,6 +3649,12 @@ dialog .ekd-field-numbers,
     border-style: dashed;
   }
   .ekd-toggle[aria-expanded="true"]:not(.ekd-toolbar-category, :disabled, [aria-disabled="true"]) { border-width: 2px; }
+  /* Each toggle that takes the 2px boundary above gives 1px of padding back, so
+     the box keeps its size. A toggle sized by its face (a chevron, a long word,
+     a category) would otherwise grow as it opens and push the row along. */
+  .ekd-toggle:is([aria-pressed="true"], [aria-pressed="mixed"], [data-on], [aria-expanded="true"]:not(.ekd-toolbar-category)):not(:disabled, [aria-disabled="true"]) {
+    padding: calc(var(--sp-1) - 1px);
+  }
   .ekd-toggle:disabled,
   .ekd-toggle[aria-disabled="true"] { color: GrayText; }
   .ekd-toolbar-separator { background: CanvasText; }

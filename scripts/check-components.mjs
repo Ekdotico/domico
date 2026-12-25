@@ -3779,13 +3779,20 @@ await it('MenuButton: icons, choices that are told by a check, the chosen one fi
   let listHeight = 200;
   // What the list carries when it is measured: it is measured as the stylesheet draws it, without the place or the
   // height the last placement gave it, or a second opening measures the first one's.
+  // A placement takes the list's size and then reads the button, so the list's last read before the button's is the
+  // one it was measured by. The other reads of the list, for the focused row, are not measurements.
   const measured = [];
+  let carried = null;
   window.Element.prototype.getBoundingClientRect = function fake() {
     if (this.classList?.contains('ekd-menu-list')) {
-      measured.push({ left: this.style.left, right: this.style.right, top: this.style.top, maxBlockSize: this.style.maxBlockSize });
+      carried = { left: this.style.left, right: this.style.right, top: this.style.top, maxBlockSize: this.style.maxBlockSize };
       return rect(0, 0, 220, listHeight);
     }
-    if (this.tagName === 'BUTTON' && this.getAttribute('aria-haspopup') === 'menu') return rect(triggerAt.left, triggerAt.top, 100, 40);
+    if (this.tagName === 'BUTTON' && this.getAttribute('aria-haspopup') === 'menu') {
+      if (carried) measured.push(carried);
+      carried = null;
+      return rect(triggerAt.left, triggerAt.top, 100, 40);
+    }
     if (this.classList?.contains('ekd-menu')) return rect(triggerAt.left, triggerAt.top, 100, 40);
     if (this.id === 'status-bar') return rect(0, 640, 1000, 160);
     return rect(0, 0, 0, 0);
@@ -12898,5 +12905,128 @@ await it('A press leaves the focus on the SyncStatus button, which a press alone
   same(held, control, 'what the press opens finds the focus elsewhere');
   await view.unmount();
 });
+
+// --- A list placed again, in Listbox, MenuButton and OptionList ---------------
+
+// jsdom lays nothing out, so this lays out what a browser would: a window 400px tall, a button or a text cursor at
+// `at.y`, and a list of six rows of 44px that is as short as the height it is held to. At y 40 the list fits under
+// it; at y 220 it fits on neither side and is held to the room above.
+async function withPlacedLists(run) {
+  const { Listbox } = await import('../dist/src/components/index.js');
+  const ROW = 44;
+  const rows = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+  const at = { y: 40 };
+  const root = document.documentElement;
+  Object.defineProperty(root, 'clientWidth', { value: 1280, configurable: true });
+  Object.defineProperty(root, 'clientHeight', { value: 400, configurable: true });
+  const rect = (top, height, width = 200) => ({ x: 0, y: top, top, left: 0, width, height, bottom: top + height, right: width });
+  const held = (element) => Math.min(rows.length * ROW + 10, Number.parseFloat(element.style.maxBlockSize) || Infinity);
+  const native = window.HTMLElement.prototype.getBoundingClientRect;
+  window.HTMLElement.prototype.getBoundingClientRect = function patched() {
+    const role = this.getAttribute('role');
+    if (this.matches('button[aria-haspopup]')) return rect(at.y, 40);
+    if (this.classList.contains('ekd-option-list')) return rect(0, held(this));
+    if (role === 'listbox') return rect(0, held(this.parentElement) - 10);
+    if (role === 'menu') return rect(0, Math.min(rows.length * ROW, held(this)));
+    if (role === 'option' || role === 'menuitem') {
+      return rect([...this.parentElement.children].indexOf(this) * ROW - this.parentElement.scrollTop, ROW);
+    }
+    return rect(0, 0, 0);
+  };
+  // jsdom keeps no scroll position.
+  const scroll = new WeakMap();
+  const scrollTop = Object.getOwnPropertyDescriptor(window.Element.prototype, 'scrollTop');
+  Object.defineProperty(window.Element.prototype, 'scrollTop', {
+    configurable: true,
+    get() { return scroll.get(this) ?? 0; },
+    set(value) { scroll.set(this, Math.max(0, value)); },
+  });
+  const press = async (view, name) => {
+    const button = view.container.querySelector('button[aria-haspopup]');
+    await act(async () => button.focus());
+    await act(async () => { key(button, { key: name }); });
+  };
+  // Each opened with its last choice the highlighted one.
+  const kinds = {
+    Listbox: async () => {
+      const view = await mount(h(Listbox, { label: 'In', value: 'One', onChange() {}, options: rows.map((row) => ({ value: row, label: row })) }));
+      await press(view, 'End');
+      return view;
+    },
+    MenuButton: async () => {
+      const view = await mount(h(MenuButton, { label: 'In', items: rows.map((row) => ({ label: row, onSelect() {} })) }));
+      await press(view, 'ArrowUp');
+      return view;
+    },
+    OptionList: () => mount(h(OptionList, {
+      id: 'placed', label: 'Blocks', open: true, options: rows.map((row) => ({ id: row, label: row })), activeId: 'Six',
+      onActiveChange() {}, onSelect() {}, onDismiss() {},
+      anchor: () => ({ x: 0, y: at.y, width: 1, height: 40 }), empty: 'No block matches.', status: '6 blocks',
+    })),
+  };
+  const parts = (view) => {
+    const list = view.container.querySelector('[role="listbox"], [role="menu"]');
+    const frame = () => list.getBoundingClientRect();
+    return {
+      list,
+      height: () => frame().height,
+      lastShows: () => {
+        const row = list.lastElementChild.getBoundingClientRect();
+        return row.top >= frame().top && row.bottom <= frame().bottom;
+      },
+      placement: () => (list.closest('.ekd-option-list') ?? list).dataset.placement,
+    };
+  };
+  try {
+    for (const [name, openAtLast] of Object.entries(kinds)) {
+      at.y = 40;
+      await run({ name, openAtLast, at, parts, rowsHeight: rows.length * ROW });
+    }
+  } finally {
+    window.HTMLElement.prototype.getBoundingClientRect = native;
+    Object.defineProperty(window.Element.prototype, 'scrollTop', scrollTop);
+    delete root.clientWidth;
+    delete root.clientHeight;
+  }
+}
+
+await it('A list that loses room as it is placed again keeps its highlighted choice whole in view', () =>
+  withPlacedLists(async ({ name, openAtLast, at, parts, rowsHeight }) => {
+    const view = await openAtLast();
+    const { list, height, lastShows, placement } = parts(view);
+    assert.equal(placement(), 'below', `${name}: the list did not open under`);
+    assert.ok(lastShows(), `${name}: the last choice is not in view at the start`);
+    // The page scrolls, and the list is left less room than its rows.
+    at.y = 220;
+    await act(async () => document.dispatchEvent(new window.Event('scroll')));
+    assert.ok(height() < rowsHeight, `${name}: the list lost no room, and this case can tell nothing`);
+    assert.ok(lastShows(), `${name}: the highlighted choice is cut off`);
+    // A person who has scrolled the list away from it is left where they are.
+    list.scrollTop = 0;
+    await act(async () => document.dispatchEvent(new window.Event('scroll')));
+    assert.equal(list.scrollTop, 0, `${name}: placing the list again pulled it back to the highlighted choice`);
+    await view.unmount();
+  }));
+
+await it('A list is placed once more when it has begun to listen, so a scroll before that is not missed', () =>
+  withPlacedLists(async ({ name, openAtLast, at, parts }) => {
+    // The page scrolls after the list was first placed and before it listens: no event will tell it.
+    const add = window.addEventListener;
+    window.addEventListener = function patched(type, ...rest) {
+      if (type === 'scroll') at.y = 220;
+      return add.call(this, type, ...rest);
+    };
+    let view;
+    try {
+      view = await openAtLast();
+    } finally {
+      window.addEventListener = add;
+    }
+    const { lastShows, placement } = parts(view);
+    assert.equal(at.y, 220, `${name}: the list never listened for a scroll`);
+    assert.equal(placement(), 'above', `${name}: the list stands where the button was`);
+    assert.ok(lastShows(), `${name}: the highlighted choice is cut off`);
+    await view.unmount();
+  }));
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

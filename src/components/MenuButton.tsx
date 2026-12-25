@@ -13,6 +13,7 @@ import {
 import { Button, type ButtonIcon, type ButtonSize, type ButtonVariant } from './Button.js';
 import { CheckIcon, ChevronDownIcon } from './icons.js';
 import { placeMenu } from './menuPlacement.js';
+import { keepRow } from './optionRow.js';
 import { holdingBar, PAGE_BAR } from './pageBar.js';
 import { useBeforePaint } from './viewport.js';
 
@@ -210,6 +211,7 @@ export function MenuButton({
       : { x: 0, y: 0, width: root.clientWidth, height: root.clientHeight };
     // Measured as the stylesheet draws it, without the place or the height the last placement gave it.
     const scrolled = list.scrollTop;
+    const keep = keepRow(list, list.ownerDocument.activeElement);
     list.style.left = '';
     list.style.right = '';
     list.style.top = '';
@@ -239,6 +241,7 @@ export function MenuButton({
     list.style.maxBlockSize = placed.maxHeight == null ? '' : `${placed.maxHeight}px`;
     list.dataset.placement = placed.placement;
     list.scrollTop = scrolled;
+    keep();
   };
 
   // The closed list is inert, and not while it is open: for as long as an engine that holds the drawing of its exit
@@ -269,6 +272,8 @@ export function MenuButton({
     window.addEventListener('resize', place);
     // Captured: a container's scroll does not bubble, and it moves the button as the page's does.
     window.addEventListener('scroll', place, { capture: true, passive: true });
+    // These are attached after paint: a scroll since the list was placed would be heard by nobody.
+    place();
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('resize', place);

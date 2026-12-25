@@ -10,7 +10,7 @@ import {
 } from './optionListHelpers.js';
 import { useBeforePaint } from './viewport.js';
 import { PAGE_BAR } from './pageBar.js';
-import { OptionRow, showRow } from './optionRow.js';
+import { keepRow, OptionRow, showRow } from './optionRow.js';
 
 /**
  * A list of options at the text cursor, filtered by what is typed, that never
@@ -377,6 +377,7 @@ export function OptionList({
     // lets the browser clamp the list's scroll position, so it is put back.
     const list = listRef.current;
     const scrolled = list?.scrollTop ?? 0;
+    const keep = list ? keepRow(list, list.querySelector('[aria-selected="true"]')) : undefined;
     box.style.maxBlockSize = '';
     box.style.minBlockSize = '';
     const natural = box.getBoundingClientRect();
@@ -410,6 +411,7 @@ export function OptionList({
       latest.current.holdHeight && held.current != null ? `${Math.min(held.current, placed.maxHeight ?? held.current)}px` : '';
     box.dataset.placement = placed.placement;
     if (list) list.scrollTop = scrolled;
+    keep?.();
   };
 
   // Before paint, on every render while open: the options, the anchor and the
@@ -469,6 +471,8 @@ export function OptionList({
     const visual = window.visualViewport;
     visual?.addEventListener('resize', place);
     visual?.addEventListener('scroll', place);
+    // These are attached after paint: a scroll since the list was placed would be heard by nobody.
+    place();
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('pointerup', onPointerUp, true);

@@ -15,6 +15,14 @@ function utc(year: number, month: number, day: number): Date {
 
 export const isoOf = (date: Date) => `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 
+/** The first and the last day this module reads. */
+export const FIRST_DAY = '0001-01-01';
+export const LAST_DAY = '9999-12-31';
+
+/** A moved date as ISO, stopped at the first or the last day. */
+const stopped = (date: Date) =>
+  date.getUTCFullYear() < 1 ? FIRST_DAY : date.getUTCFullYear() > 9999 ? LAST_DAY : isoOf(date);
+
 /** The day, where the three numbers name one: 31 February does not. */
 function day(year: number, month: number, date: number): string | null {
   if (year < 1 || month < 1 || month > 12 || date < 1) return null;
@@ -31,7 +39,7 @@ export function fromIso(iso: string): Date | null {
 export function addDays(iso: string, days: number): string {
   const date = fromIso(iso)!;
   date.setUTCDate(date.getUTCDate() + days);
-  return isoOf(date);
+  return stopped(date);
 }
 
 /** The same day of another month, or that month's last day where it is shorter. */
@@ -41,7 +49,7 @@ export function addMonths(iso: string, months: number): string {
   date.setUTCDate(1);
   date.setUTCMonth(date.getUTCMonth() + months);
   date.setUTCDate(Math.min(wanted, utc(date.getUTCFullYear(), date.getUTCMonth() + 2, 0).getUTCDate()));
-  return isoOf(date);
+  return stopped(date);
 }
 
 export function formatDate(iso: string, locale: string, options: Intl.DateTimeFormatOptions): string {
@@ -71,16 +79,39 @@ function monthNamed(word: string, locale: string): number {
 }
 
 /**
+ * A date in the shape the locale writes one, with the month long or short: "9. März 2027", "9 de marzo de 2027".
+ * ponytail: figures 0 to 9 only; a locale that writes other digits is read through ISO.
+ */
+function asWritten(typed: string, locale: string): string | null {
+  for (const month of ['long', 'short'] as const) {
+    const format = new Intl.DateTimeFormat(locale, { calendar: 'gregory', day: 'numeric', month, year: 'numeric', timeZone: 'UTC' });
+    const order: string[] = [];
+    const pattern = format.formatToParts(utc(2026, 11, 15)).map((part) => {
+      if (part.type === 'literal') return part.value.replace(/\s+/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      order.push(part.type);
+      return part.type === 'year' ? '(\\d{4})' : part.type === 'month' ? '(.+?)' : '(\\d{1,2})';
+    });
+    const found = new RegExp(`^${pattern.join('')}$`, 'iu').exec(typed);
+    if (!found) continue;
+    const read = (type: string) => found[order.indexOf(type) + 1]!;
+    const named = read('month').replace(/\.$/, '');
+    return day(+read('year'), /^\d/.test(named) ? +named : monthNamed(named, locale), +read('day'));
+  }
+  return null;
+}
+
+/**
  * What was typed, as an ISO day: `''` for nothing, `null` for text that names no day.
  *
- * Read: `2026-11-21`, the day and the month in figures in the locale's order with a four-figure year (`21/11/2026`
- * in `en-GB`, `11/21/2026` in `en-US`), and the month in words (`21 November 2026`, `21 Nov 2026`,
- * `November 21, 2026`). A two-figure year is refused, since it names no century.
+ * Read: year first (`2026-11-21`, `2026/11/21`), the day and the month in figures in the locale's order with a
+ * four-figure year (`21/11/2026` in `en-GB`, `11/21/2026` in `en-US`), the month in words (`21 November 2026`,
+ * `21 Nov 2026`, `November 21, 2026`), and a date as the locale writes it. A two-figure year is refused, since it
+ * names no century.
  */
 export function parseDate(text: string, locale: string): string | null {
   const typed = text.trim().replace(/\s+/g, ' ');
   if (typed === '') return '';
-  let found = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(typed);
+  let found = /^(\d{4})[-/. ]{1,2}(\d{1,2})[-/. ]{1,2}(\d{1,2})\.?$/.exec(typed);
   if (found) return day(+found[1]!, +found[2]!, +found[3]!);
   found = /^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/.exec(typed);
   if (found) {
@@ -91,5 +122,5 @@ export function parseDate(text: string, locale: string): string | null {
   found = /^(\d{1,2}) (\p{L}+)\.? (\d{4})$/u.exec(typed);
   if (found) return day(+found[3]!, monthNamed(found[2]!, locale), +found[1]!);
   found = /^(\p{L}+)\.? (\d{1,2}),? (\d{4})$/u.exec(typed);
-  return found ? day(+found[3]!, monthNamed(found[1]!, locale), +found[2]!) : null;
+  return found ? day(+found[3]!, monthNamed(found[1]!, locale), +found[2]!) : asWritten(typed, locale);
 }

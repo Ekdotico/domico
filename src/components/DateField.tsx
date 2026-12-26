@@ -10,7 +10,7 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
 } from 'react';
-import { addDays, addMonths, formatDate, fromIso, isoOf, longDate, parseDate } from './dateText.js';
+import { addDays, addMonths, FIRST_DAY, formatDate, fromIso, isoOf, LAST_DAY, longDate, parseDate } from './dateText.js';
 import { describedBy, errorId, hintId, FieldShell, type FieldProps } from './Field.js';
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from './icons.js';
 import { placeMenu } from './menuPlacement.js';
@@ -147,8 +147,12 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     if (draft != null && (parseDate(draft, locale) ?? '') !== value) setDraft(null);
   }
   const read = draft == null ? chosen : parseDate(draft, locale);
-  const outside = (iso: string) => (min != null && min !== '' && iso < min) || (max != null && max !== '' && iso > max);
-  const inRange = (iso: string) => (min && iso < min ? min : max && iso > max ? max : iso);
+  // A bound that names no day is no bound, as in the native control.
+  const first = min && fromIso(min) ? min : FIRST_DAY;
+  const last = max && fromIso(max) ? max : LAST_DAY;
+  const outside = (iso: string) => iso < first || iso > last;
+  const inRange = (iso: string) => (iso < first ? first : iso > last ? last : iso);
+  const unread = draft != null && parseDate(draft, locale) == null ? draft : null;
   const unfit = read == null || (read !== '' && outside(read));
 
   const set = (next: string) => {
@@ -165,14 +169,21 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
   useEffect(() => {
     const owner = inputRef.current?.form;
     if (!owner) return;
+    let later: ReturnType<typeof setTimeout>;
+    // A task later, so that a handler further on has had its chance to cancel the reset.
     const reset = (event: Event) => {
-      if (event.defaultPrevented) return;
-      setDraft(null);
-      setOwn(defaultValue);
+      later = setTimeout(() => {
+        if (event.defaultPrevented) return;
+        setDraft(null);
+        setOwn(defaultValue);
+      });
     };
     owner.addEventListener('reset', reset);
-    return () => owner.removeEventListener('reset', reset);
-  }, [defaultValue]);
+    return () => {
+      clearTimeout(later);
+      owner.removeEventListener('reset', reset);
+    };
+  }, [defaultValue, form]);
 
   const [open, setOpen] = useState(false);
   // The day the grid's one tab stop is on. Its month is the month shown.
@@ -187,29 +198,36 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     setOpen(true);
   };
   const close = () => setOpen(false);
+  // A field that stops taking a date while its calendar is open closes it.
+  if (open && (disabled || readOnly)) close();
   const choose = (iso: string) => {
-    if (outside(iso)) return;
+    if (disabled || readOnly || outside(iso)) return;
     setDraft(null);
     set(iso);
     close();
   };
 
   // Beside the field where the window is wide; the stylesheet's middle of the window where it is not.
-  const place = () => {
+  const place = (event?: Event) => {
     const dialog = dialogRef.current;
     const row = rowRef.current;
-    if (!dialog || !row) return;
+    // The calendar's own scrolling moves nothing.
+    if (!dialog || !row || (event?.target instanceof Node && dialog.contains(event.target))) return;
     const view = dialog.ownerDocument.defaultView;
     const root = dialog.ownerDocument.documentElement;
+    const scrolled = dialog.scrollTop;
     delete dialog.dataset.placement;
     dialog.style.left = dialog.style.top = dialog.style.maxBlockSize = '';
     if (!view || view.innerWidth < NARROW_PX) return;
     const size = dialog.getBoundingClientRect();
     const style = view.getComputedStyle(dialog);
+    const visual = view.visualViewport;
     const placed = placeMenu({
       trigger: row.getBoundingClientRect(),
       size: { width: size.width, height: size.height },
-      viewport: { x: 0, y: 0, width: root.clientWidth, height: root.clientHeight },
+      viewport: visual
+        ? { x: visual.offsetLeft, y: visual.offsetTop, width: visual.width, height: visual.height }
+        : { x: 0, y: 0, width: root.clientWidth, height: root.clientHeight },
       // A modal dialog stands over every bar of the page.
       bars: [],
       align: 'start',
@@ -221,6 +239,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     dialog.style.top = `${placed.y}px`;
     dialog.style.maxBlockSize = placed.maxHeight == null ? '' : `${placed.maxHeight}px`;
     dialog.dataset.placement = placed.placement;
+    dialog.scrollTop = scrolled;
   };
 
   useBeforePaint(() => {
@@ -232,9 +251,14 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
     const view = doc.defaultView;
     view?.addEventListener('resize', place);
     view?.addEventListener('scroll', place, { capture: true, passive: true });
+    const visual = view?.visualViewport;
+    visual?.addEventListener('resize', place);
+    visual?.addEventListener('scroll', place);
     return () => {
       view?.removeEventListener('resize', place);
       view?.removeEventListener('scroll', place, { capture: true });
+      visual?.removeEventListener('resize', place);
+      visual?.removeEventListener('scroll', place);
       if (dialog.open) dialog.close();
       // Not every engine gives focus back, and one that gives a pressed button no focus would give it to the body.
       const active = doc.activeElement;
@@ -273,8 +297,8 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
 
   const firstOfMonth = `${cursor.slice(0, 8)}01`;
   const lead = (fromIso(firstOfMonth)!.getUTCDay() + 6) % 7;
-  const noEarlier = min != null && min !== '' && addDays(firstOfMonth, -1) < min;
-  const noLater = max != null && max !== '' && addMonths(firstOfMonth, 1) > max;
+  const noEarlier = cursor.slice(0, 7) <= first.slice(0, 7);
+  const noLater = cursor.slice(0, 7) >= last.slice(0, 7);
   const step = (months: number) => setCursor(inRange(addMonths(cursor, months)));
   const now = new Date();
   const today = isoOf(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
@@ -297,8 +321,9 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
           aria-invalid={error != null || undefined}
           aria-describedby={describedBy(hint != null && hintId(fieldId), error != null && errorId(fieldId), describedby)}
           onChange={(event) => {
-            setDraft(event.target.value);
-            set(parseDate(event.target.value, locale) ?? '');
+            const text = event.target.value;
+            setDraft(text.trim() === '' ? null : text);
+            set(parseDate(text, locale) ?? '');
           }}
           onBlur={(event) => {
             if (draft != null && parseDate(draft, locale) != null) setDraft(null);
@@ -321,7 +346,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
         )}
       </div>
       {name != null ? (
-        <input type="hidden" name={name} form={form} disabled={disabled} value={read ?? draft!.trim()} />
+        <input type="hidden" name={name} form={form} disabled={disabled} value={unread ?? chosen} />
       ) : null}
       <dialog
         ref={dialogRef}
@@ -397,7 +422,10 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
                 {[0, 1, 2, 3, 4, 5].map((week) => (
                   <tr key={week}>
                     {[0, 1, 2, 3, 4, 5, 6].map((n) => {
-                      const iso = addDays(firstOfMonth, week * 7 + n - lead);
+                      const offset = week * 7 + n - lead;
+                      const iso = addDays(firstOfMonth, offset);
+                      // Past the last day of 9999 there is no day, and the cell is empty.
+                      if (addDays(iso, -offset) !== firstOfMonth) return <td key={n} />;
                       const beside = iso.slice(0, 7) !== cursor.slice(0, 7);
                       return (
                         <td key={n} aria-selected={iso === read}>

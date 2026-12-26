@@ -13093,6 +13093,12 @@ await it('parseDate reads ISO, figures in the locale\'s order and months in word
   // What the field writes, it reads back, in a language whose month changes form inside a date.
   assert.equal(parseDate(longDate('2027-03-09', 'el-GR'), 'el-GR'), '2027-03-09');
   assert.equal(longDate('2026-12-26', 'en-GB'), '26 December 2026');
+  for (const locale of ['de-DE', 'es-ES', 'fr-FR', 'ja-JP', 'pt-BR', 'vi-VN', 'en-US']) {
+    assert.equal(parseDate(longDate('2027-03-09', locale), locale), '2027-03-09', `${locale} cannot read "${longDate('2027-03-09', locale)}"`);
+  }
+  assert.equal(parseDate('2027/03/09', 'ja-JP'), '2027-03-09');
+  assert.equal(addMonths('0001-01-01', -1), '0001-01-01', 'a month before the first day left the calendar');
+  assert.equal(addMonths('9999-12-31', 1), '9999-12-31', 'a month after the last day left the calendar');
   assert.equal(addMonths('2027-01-31', 1), '2027-02-28', 'a month on from the 31st left February');
   assert.equal(addMonths('2028-02-29', 12), '2029-02-28');
 });
@@ -13143,6 +13149,7 @@ await it('DateField takes a typed date, keeps what names no day, and follows a r
       assert.deepEqual(changes, ['2027-01-03', '', '2025-12-31', '']);
 
       await act(async () => field.$('form').reset());
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
       assert.equal(field.input.value, '26 December 2026');
       assert.equal(field.sent(), '2026-12-26');
     },
@@ -13231,6 +13238,42 @@ await it('DateField\'s Escape closes its calendar alone, inside a Dialog too, an
     assert.ok(field.$('input[type="hidden"]').disabled, 'a disabled field is submitted');
   });
 });
+
+await it('DateField ignores a bound that names no day, stops at the first day, and sends blank text as empty', async () => {
+  await withDateField(h(DateField, { name: 'd', label: 'Date', defaultValue: '2026-02-15', min: '2026-02-30', required: true, ...WORDS }), async (field) => {
+    await field.click(field.button);
+    assert.equal(field.on(), '2026-02-15', 'an impossible min moved the calendar');
+    await field.click(field.dialog.querySelectorAll('.ekd-date-nav')[1]);
+    assert.equal(field.dialog.querySelector('h2').textContent, 'March 2026');
+    await field.click(field.day('2026-03-02'));
+    await field.type('   ');
+    assert.equal(field.input.value, '', 'blank text satisfies required');
+    assert.equal(field.sent(), '');
+  });
+  await withDateField(h(DateField, { label: 'Date', defaultValue: '0001-01-01', ...WORDS }), async (field) => {
+    await field.click(field.button);
+    const [earlier] = field.dialog.querySelectorAll('.ekd-date-nav');
+    assert.equal(earlier.getAttribute('aria-disabled'), 'true');
+    await field.press('ArrowLeft');
+    assert.equal(field.on(), '0001-01-01');
+  });
+  await withDateField(h(DateField, { label: 'Date', defaultValue: '9999-12-31', ...WORDS }), async (field) => {
+    await field.click(field.button);
+    assert.equal(field.dialog.querySelectorAll('[data-date="9999-12-31"]').length, 1, 'the last day is drawn more than once');
+    assert.equal(field.dialog.querySelectorAll('.ekd-date-nav')[1].getAttribute('aria-disabled'), 'true');
+  });
+});
+
+await it('DateField keeps its text where the reset of its form is cancelled', () =>
+  withDateField(
+    h('form', { onReset: (event) => event.preventDefault() }, h(DateField, { name: 'd', label: 'Date', defaultValue: '2026-12-26', ...WORDS })),
+    async (field) => {
+      await field.type('3/1/2027');
+      await act(async () => field.$('form').reset());
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      assert.equal(field.sent(), '2027-01-03');
+    },
+  ));
 
 // --- Loading ----------------------------------------------------------------
 

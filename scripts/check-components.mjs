@@ -67,6 +67,7 @@ const {
   ReadOnlyField, PageHeading, EditableTitle, Select, Toolbar, ToolbarSeparator, ToggleButton, MenuButton, SyncStatus, QrCode,
   Avatar, AvatarStack, avatarInitials, MarginNote, RequirementTable,
   OptionList, optionListAttributes, optionListKey, optionListNavigating, optionListOptionId, placeOptionList,
+  DateField,
 } = await import('../dist/src/components/index.js');
 const icons = await import('../dist/src/components/icons.js');
 const { SearchIcon, TrashIcon } = icons;
@@ -1773,9 +1774,9 @@ await it('ButtonLink', async () => {
   await view.unmount();
 });
 
-await it('the icon set exports its 89 names', () => {
+await it('the icon set exports its 91 names', () => {
   const names = Object.keys(icons).filter((name) => name.endsWith('Icon'));
-  assert.equal(names.length, 89);
+  assert.equal(names.length, 91);
   assert.ok(names.includes('CircleDashedIcon'), 'the waiting mark is not exported');
   assert.ok(names.includes('BallpenIcon'), 'the glyph of the emphasis category is not exported');
   for (const name of [
@@ -13028,5 +13029,206 @@ await it('A list is placed once more when it has begun to listen, so a scroll be
     assert.ok(lastShows(), `${name}: the highlighted choice is cut off`);
     await view.unmount();
   }));
+
+// --- DateField --------------------------------------------------------------
+// What is typed, what is submitted, and the calendar's keys. jsdom has no
+// showModal(), so the two stubs of the Dialog cases stand in; the top layer,
+// the inert page and where the box stands are a browser's.
+const WORDS = { pickerLabel: 'Choose the date', previousMonthLabel: 'Previous month', nextMonthLabel: 'Next month' };
+
+async function withDateField(element, run) {
+  const proto = window.HTMLDialogElement.prototype;
+  proto.showModal = function showModal() {
+    this.setAttribute('open', '');
+    this.querySelector('button')?.focus();
+  };
+  proto.close = function close() {
+    if (!this.hasAttribute('open')) return;
+    this.removeAttribute('open');
+    setTimeout(() => this.dispatchEvent(new window.Event('close')), 0);
+  };
+  const view = await mount(element);
+  const $ = (selector) => view.container.querySelector(selector);
+  const parts = {
+    ...view,
+    $,
+    input: $('input.ekd-field-input'),
+    button: $('button.ekd-date-trigger'),
+    dialog: $('dialog'),
+    sent: () => $('input[type="hidden"]')?.value,
+    day: (iso) => $(`[data-date="${iso}"]`),
+    on: () => document.activeElement?.getAttribute('data-date'),
+    press: (keyName, init) => act(async () => { key(document.activeElement, { key: keyName, ...init }); }),
+    click: (el) => act(async () => el.click()),
+    type: async (text) => {
+      const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+      await act(async () => {
+        parts.input.focus();
+        set.call(parts.input, text);
+        parts.input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      });
+    },
+    leave: () => act(async () => parts.input.blur()),
+  };
+  try {
+    await run(parts);
+  } finally {
+    await view.unmount();
+    delete proto.showModal;
+    delete proto.close;
+  }
+}
+
+await it('parseDate reads ISO, figures in the locale\'s order and months in words, and refuses a day that does not exist', async () => {
+  const { parseDate, longDate, addMonths } = await import('../dist/src/components/dateText.js');
+  for (const [text, iso] of [
+    ['2027-01-03', '2027-01-03'], ['3/1/2027', '2027-01-03'], ['03.01.2027', '2027-01-03'], ['3 January 2027', '2027-01-03'],
+    ['3 jan 2027', '2027-01-03'], ['January 3, 2027', '2027-01-03'], ['29 February 2028', '2028-02-29'], ['  ', ''],
+  ]) assert.equal(parseDate(text, 'en-GB'), iso, `"${text}"`);
+  for (const text of ['31 February 2027', '29/2/2027', '3/1/27', '2027-13-01', 'soon', '3 Janus 2027']) {
+    assert.equal(parseDate(text, 'en-GB'), null, `"${text}" was taken for a day`);
+  }
+  assert.equal(parseDate('1/3/2027', 'en-US'), '2027-01-03');
+  // What the field writes, it reads back, in a language whose month changes form inside a date.
+  assert.equal(parseDate(longDate('2027-03-09', 'el-GR'), 'el-GR'), '2027-03-09');
+  assert.equal(longDate('2026-12-26', 'en-GB'), '26 December 2026');
+  assert.equal(addMonths('2027-01-31', 1), '2027-02-28', 'a month on from the 31st left February');
+  assert.equal(addMonths('2028-02-29', 12), '2029-02-28');
+});
+
+await it('DateField shows the date in words, submits it as ISO, and is named, described and marked as a field is', () =>
+  withDateField(
+    h('form', null, h(DateField, { id: 'signed', name: 'capturedAt', label: 'Date signed', hint: 'As on the form.', error: 'Too early.', defaultValue: '2026-12-26', ...WORDS })),
+    async (field) => {
+      assert.equal(field.$('label').htmlFor, 'signed');
+      assert.equal(field.input.value, '26 December 2026');
+      assert.equal(field.input.getAttribute('name'), null, 'the written date would be submitted');
+      assert.equal(new window.FormData(field.$('form')).get('capturedAt'), '2026-12-26');
+      assert.equal(field.input.getAttribute('aria-invalid'), 'true');
+      assert.equal(field.input.getAttribute('aria-describedby'), 'signed-hint signed-error');
+      assert.equal(field.button.type, 'button');
+      assert.equal(field.button.getAttribute('aria-label'), 'Choose the date, 26 December 2026');
+      assert.equal(field.button.getAttribute('aria-haspopup'), 'dialog');
+      assert.equal(field.dialog.getAttribute('aria-label'), 'Choose the date');
+      assert.equal(field.dialog.childElementCount, 0, 'a closed calendar is in the page');
+    },
+  ));
+
+await it('DateField takes a typed date, keeps what names no day, and follows a reset of its form', async () => {
+  const changes = [];
+  await withDateField(
+    h('form', null, h(DateField, { name: 'due', label: 'Due date', defaultValue: '2026-12-26', invalidMessage: 'Not a date.', min: '2026-01-01', onChange: (v) => changes.push(v), ...WORDS })),
+    async (field) => {
+      await field.type('3/1/2027');
+      assert.equal(field.sent(), '2027-01-03');
+      assert.equal(field.input.value, '3/1/2027', 'the text was rewritten while it was typed');
+      assert.equal(field.input.validationMessage, '');
+      await field.leave();
+      assert.equal(field.input.value, '3 January 2027');
+
+      await field.type('31 February 2027');
+      await field.leave();
+      assert.equal(field.input.value, '31 February 2027', 'what was typed is gone');
+      assert.equal(field.sent(), '31 February 2027', 'the server is not told what is wrong');
+      assert.equal(field.input.validationMessage, 'Not a date.');
+      assert.equal(field.button.getAttribute('aria-label'), 'Choose the date');
+
+      await field.type('2025-12-31');
+      assert.equal(field.input.validationMessage, 'Not a date.', 'a day before min passed');
+
+      await field.type('');
+      assert.equal(field.sent(), '');
+      assert.equal(field.input.validationMessage, '');
+      assert.deepEqual(changes, ['2027-01-03', '', '2025-12-31', '']);
+
+      await act(async () => field.$('form').reset());
+      assert.equal(field.input.value, '26 December 2026');
+      assert.equal(field.sent(), '2026-12-26');
+    },
+  );
+});
+
+await it('DateField\'s calendar opens on the chosen day, takes the date picker\'s keys, and gives the day chosen', async () => {
+  const changes = [];
+  await withDateField(
+    h(DateField, { name: 'd', label: 'Date', defaultValue: '2026-12-16', onChange: (v) => changes.push(v), ...WORDS }),
+    async (field) => {
+      await field.click(field.button);
+      assert.ok(field.dialog.open);
+      assert.equal(field.button.getAttribute('aria-expanded'), 'true');
+      assert.equal(field.on(), '2026-12-16');
+      assert.deepEqual([...field.dialog.querySelectorAll('th')].map((th) => th.textContent), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+      assert.equal(field.dialog.querySelectorAll('tbody tr').length, 6);
+      const grid = field.dialog.querySelector('[role="grid"]');
+      const month = document.getElementById(grid.getAttribute('aria-labelledby'));
+      assert.equal(month.textContent, 'December 2026');
+      assert.equal(month.getAttribute('aria-live'), 'polite');
+      assert.equal(field.day('2026-12-16').getAttribute('aria-label'), 'Wednesday, 16 December 2026');
+      assert.equal(field.day('2026-12-16').closest('td').getAttribute('aria-selected'), 'true');
+      assert.equal(field.dialog.querySelectorAll('[data-date][tabindex="0"]').length, 1, 'the grid is not one tab stop');
+
+      for (const [keyName, iso, init] of [
+        ['ArrowRight', '2026-12-17'], ['ArrowLeft', '2026-12-16'], ['ArrowDown', '2026-12-23'], ['ArrowUp', '2026-12-16'],
+        ['Home', '2026-12-14'], ['End', '2026-12-20'], ['PageDown', '2027-01-20'], ['PageUp', '2026-12-20'],
+        ['PageDown', '2027-12-20', { shiftKey: true }], ['PageUp', '2026-12-20', { shiftKey: true }],
+      ]) {
+        await field.press(keyName, init);
+        assert.equal(field.on(), iso, keyName);
+      }
+
+      await field.click(field.day('2026-12-22'));
+      assert.ok(!field.dialog.open, 'choosing a day left the calendar open');
+      same(document.activeElement, field.button, 'focus did not return to the button');
+      assert.equal(field.input.value, '22 December 2026');
+      assert.equal(field.sent(), '2026-12-22');
+      assert.equal(field.button.getAttribute('aria-label'), 'Choose the date, 22 December 2026');
+      assert.deepEqual(changes, ['2026-12-22']);
+    },
+  );
+});
+
+await it('DateField keeps the calendar between min and max', () =>
+  withDateField(h(DateField, { label: 'Date', defaultValue: '2026-12-16', min: '2026-12-15', max: '2026-12-18', ...WORDS }), async (field) => {
+    await field.click(field.button);
+    assert.equal(field.day('2026-12-14').getAttribute('aria-disabled'), 'true');
+    assert.equal(field.day('2026-12-19').getAttribute('aria-disabled'), 'true');
+    assert.equal(field.day('2026-12-15').getAttribute('aria-disabled'), null);
+    for (const [keyName, iso] of [['PageDown', '2026-12-18'], ['PageUp', '2026-12-15'], ['ArrowLeft', '2026-12-15'], ['ArrowDown', '2026-12-18']]) {
+      await field.press(keyName);
+      assert.equal(field.on(), iso, keyName);
+    }
+    for (const nav of field.dialog.querySelectorAll('.ekd-date-nav')) assert.equal(nav.getAttribute('aria-disabled'), 'true');
+    await field.click(field.day('2026-12-19'));
+    assert.ok(field.dialog.open, 'a day out of range closed the calendar');
+    assert.equal(field.input.value, '16 December 2026');
+  }));
+
+await it('DateField\'s Escape closes its calendar alone, inside a Dialog too, and a read-only or disabled field opens none', async () => {
+  let asked = 0;
+  await withDateField(
+    h(Dialog, { open: true, onClose: () => asked++, title: 'Enrol' }, h(DateField, { id: 'd', label: 'Date', ...WORDS })),
+    async (field) => {
+      const outer = field.dialog;
+      const inner = outer.querySelector('dialog');
+      await field.click(field.button);
+      const cancel = new window.Event('cancel', { cancelable: true });
+      await act(async () => inner.dispatchEvent(cancel));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+      assert.ok(cancel.defaultPrevented);
+      assert.ok(!inner.open, 'Escape left the calendar open');
+      assert.ok(outer.open, 'the dialog round the field closed with the calendar');
+      assert.equal(asked, 0, 'the dialog round the field was asked to close');
+      same(document.activeElement, field.button, 'focus did not return to the button');
+    },
+  );
+  await withDateField(h(DateField, { name: 'd', label: 'Date', readOnly: true, ...WORDS }), async (field) => {
+    assert.equal(field.button, null, 'a read-only date can be picked');
+    assert.ok(field.input.readOnly);
+  });
+  await withDateField(h(DateField, { name: 'd', label: 'Date', disabled: true, ...WORDS }), async (field) => {
+    assert.ok(field.button.disabled && field.input.disabled);
+    assert.ok(field.$('input[type="hidden"]').disabled, 'a disabled field is submitted');
+  });
+});
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

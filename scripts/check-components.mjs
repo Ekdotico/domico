@@ -13612,7 +13612,7 @@ const FIND = [
   { id: 'do', label: 'Create', items: [{ id: 'task', label: 'New task' }] },
 ];
 
-async function withCommand(run, { within = false, ...extra } = {}) {
+async function withCommand(run, { within = false, main = false, ...extra } = {}) {
   const proto = window.HTMLDialogElement.prototype;
   proto.showModal = function showModal() {
     this.had = document.activeElement;
@@ -13652,6 +13652,7 @@ async function withCommand(run, { within = false, ...extra } = {}) {
       ...extra,
     });
     const page = h(React.Fragment, null, h('input', { id: 'elsewhere' }), h('button', { id: 'opener', ref: button }, 'Search'), command);
+    if (main) return h('main', { tabIndex: -1, id: 'main' }, page);
     return within ? h('dialog', { open: true, tabIndex: -1, id: 'outer' }, page) : page;
   }
   const view = await mount(h(Page));
@@ -13741,6 +13742,7 @@ await it('CommandDialog moves through every group with the arrows, names the row
     await find.type('');
     const row = find.options()[1];
     await find.point(row, 'pointermove');
+    await act(async () => row.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX: 5 })));
     assert.equal(find.active(), 'Study interviews');
     const down = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true });
     row.dispatchEvent(down);
@@ -13765,9 +13767,15 @@ await it('CommandDialog says how many rows there are once the text has stood, an
       await clock.tick(400);
       assert.equal(status.textContent, '', 'the count was said before the typing could have stopped');
       await clock.tick(100);
-      assert.equal(status.textContent, '3 results');
+      assert.equal(status.textContent, '3 results. My work', 'the row Enter would choose is not said');
+      await find.press('ArrowDown');
+      await clock.tick(500);
+      assert.equal(status.textContent, '3 results. My work', 'every arrow is announced twice');
+      await find.press('Home');
+      await clock.tick(500);
+      assert.equal(status.textContent, '3 results. Study interviews', 'the field names no row and Enter would choose one unsaid');
       await find.type('zzz');
-      assert.equal(status.textContent, '3 results', 'every letter is announced');
+      assert.equal(status.textContent, '3 results. Study interviews', 'every letter is announced');
       await clock.tick(500);
       assert.equal(status.textContent, 'Nothing found');
       assert.equal(find.input.getAttribute('aria-expanded'), 'false');
@@ -13821,5 +13829,186 @@ for (const within of [false, true]) {
       same(document.activeElement, find.opener, 'focus was left nowhere after a press that focused nothing');
     }, { within }));
 }
+
+await it('NavTree keeps its own names, roles and marks on a row, whatever the application adds to it', async () => {
+  // What a drag library hands out to spread on the thing dragged: on a row, it makes a button round a link.
+  const view = await mount(h(NavTree, {
+    'aria-label': 'Pages', items: NAV, open: new Set(['s1']), onToggle() {}, toggleLabel: pagesOf,
+    rowProps: (item) => ({
+      role: 'button', tabIndex: 0, hidden: true, 'aria-label': 'Drag', 'aria-labelledby': 'x', 'aria-roledescription': 'draggable',
+      'data-depth': '9', 'data-current': '', 'data-drop': 'inside', 'data-page': item.id,
+    }),
+  }));
+  const row = view.container.querySelector('[data-page="s1-team"]');
+  for (const attribute of ['role', 'tabindex', 'hidden', 'aria-label', 'aria-labelledby', 'aria-roledescription', 'data-current', 'data-drop'])
+    assert.ok(!row.hasAttribute(attribute), `the row took the application's ${attribute}`);
+  assert.equal(row.getAttribute('data-depth'), '1');
+  await view.unmount();
+});
+
+await it('NavTree keeps a row’s element when the rows are reordered, and keeps room for a button a row lacks', async () => {
+  const flat = [{ id: 'a', label: 'Alpha', href: '/a' }, { id: 'b', label: 'Beta', href: '/b', children: [{ id: 'c', label: 'Gamma', href: '/c' }] }];
+  const tree = (items) => h(NavTree, { 'aria-label': 'Pages', items, open: new Set(), onToggle() {}, toggleLabel: pagesOf });
+  const view = await mount(tree(flat));
+  const link = () => view.container.querySelector('a[href="/a"]');
+  const before = link();
+  assert.ok(before.closest('.ekd-navtree-row').querySelector('.ekd-navtree-space'), 'a row without a button does not line up with its siblings that have one');
+  await view.rerender(tree([flat[1], flat[0]]));
+  same(link(), before, 'a reordered row was drawn afresh, and a focus or a menu on it is lost');
+  await view.unmount();
+});
+
+await it('NavTree gives focus to a row’s button when its branch closes with focus inside it', async () => {
+  const items = [{ id: 'a', label: 'Alpha', href: '/a', children: [{ id: 'b', label: 'Beta', href: '/b', children: [{ id: 'c', label: 'Gamma', href: '/c' }] }] }];
+  const tree = (open) => h('div', null, h('button', { id: 'away' }, 'Away'), h(NavTree, { 'aria-label': 'Pages', items, open: new Set(open), onToggle() {}, toggleLabel: pagesOf }));
+  const view = await mount(tree(['a', 'b']));
+  const $ = (selector) => view.container.querySelector(selector);
+  $('a[href="/c"]').focus();
+  await view.rerender(tree(['b']));
+  same(document.activeElement, $('button[aria-label="Pages of Alpha"]'), 'focus was left in a closed branch');
+  // Safari takes focus to the page on a press, before the branch closes: the press is held while focus is inside.
+  const press = () => {
+    const down = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    $('button[aria-label="Pages of Alpha"]').dispatchEvent(down);
+    return down.defaultPrevented;
+  };
+  await view.rerender(tree(['a', 'b']));
+  assert.ok(!press(), 'a press on a button takes no focus with it');
+  $('a[href="/c"]').focus();
+  assert.ok(press(), 'a press on the button of the branch focus is in loses focus in Safari');
+  await view.rerender(tree(['a', 'b']));
+  $('#away').focus();
+  await view.rerender(tree([]));
+  same(document.activeElement, $('#away'), 'focus outside the branch was taken');
+  await view.unmount();
+});
+
+await it('CommandDialog takes the pointer only when it moves, and names no row it was hovered to', () =>
+  withCommand(async (find) => {
+    await find.set(true);
+    await find.press('ArrowDown');
+    await find.press('ArrowDown');
+    const at = (row, clientX) => act(async () => row.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX, clientY: 10 })));
+    const first = find.options()[0];
+    // What WebKit sends a row that a scroll has brought under a pointer at rest.
+    await at(first, 10);
+    await at(first, 10);
+    assert.equal(find.active(), 'New task', 'a pointer at rest took the reader’s row');
+    await at(first, 11);
+    assert.equal(find.active(), 'My work', 'a pointer that moved did not take its row');
+    assert.equal(find.named(), null, 'a hover names its row to a screen reader, over what is typed');
+  }));
+
+await it('CommandDialog chooses once for a held Enter, and keeps its keys from the field', () =>
+  withCommand(async (find) => {
+    await find.set(true);
+    const press = async (init) => {
+      let event;
+      await act(async () => { event = key(find.input, init); });
+      return event;
+    };
+    const held = await press({ key: 'Enter', repeat: true });
+    assert.deepEqual(find.log, [], 'a repeat of the Enter that opened it chose a row');
+    assert.ok(held.defaultPrevented);
+    assert.ok((await press({ key: 'ArrowDown' })).defaultPrevented, 'the arrow also moved the caret');
+    assert.ok((await press({ key: 'Enter' })).defaultPrevented, 'Enter also submits a form round the dialog');
+    assert.deepEqual(find.log, ['interviews']);
+  }));
+
+await it('CommandDialog keeps focus in the field through a press anywhere else in it', () =>
+  withCommand(async (find) => {
+    await find.set(true);
+    const pressed = (el) => {
+      const down = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      el.dispatchEvent(down);
+      return down.defaultPrevented;
+    };
+    for (const part of ['.ekd-command-glyph', '.ekd-command-footer', '.ekd-command-group', '.ekd-command-close'])
+      assert.ok(pressed(find.$(part)), `a press on ${part} takes focus from the field`);
+    assert.ok(!pressed(find.input), 'the field cannot be pressed to place the caret');
+    await find.type('zzz');
+    assert.ok(pressed(find.$('.ekd-option-list-empty')), 'a press on the empty line takes focus from the field');
+  }, { footer: 'Up and Down to move' }));
+
+await it('CommandDialog keeps the marked row in sight when the rows or the words change', () =>
+  withCommand(async (find) => {
+    // jsdom lays nothing out: rows of 40px in a list of 100px stand in.
+    const proto = window.HTMLElement.prototype;
+    const real = Object.getOwnPropertyDescriptor(proto, 'getBoundingClientRect');
+    const list = find.$('[role="listbox"]');
+    Object.defineProperty(list, 'scrollTop', { configurable: true, writable: true, value: 0 });
+    proto.getBoundingClientRect = function getBoundingClientRect() {
+      if (this === list) return { top: 0, bottom: 100 };
+      const top = find.options().indexOf(this) * 40 - list.scrollTop;
+      return { top, bottom: top + 40 };
+    };
+    try {
+      const seen = () => {
+        const { top, bottom } = find.options().find((o) => o.getAttribute('aria-selected') === 'true').getBoundingClientRect();
+        return top >= 0 && bottom <= 100;
+      };
+      await find.set(true);
+      await find.press('ArrowDown');
+      await find.press('ArrowDown');
+      assert.ok(seen(), 'the row the arrows reached is out of sight');
+      const above = Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, label: `Arrived ${i}` }));
+      await find.give([{ id: 'new', label: 'Recent', items: above }, ...FIND]);
+      assert.ok(seen(), 'rows that arrived above pushed the marked row out of sight');
+      await find.give(null);
+      list.scrollTop = 500;
+      await find.type('y');
+      assert.ok(seen(), 'typing left the marked row where the list was scrolled from');
+    } finally {
+      if (real) Object.defineProperty(proto, 'getBoundingClientRect', real);
+      else delete proto.getBoundingClientRect;
+    }
+  }));
+
+await it('CommandDialog opens afresh: on the first row, with nothing left to announce', () =>
+  withCommand(async (find) => {
+    const clock = fakeClock();
+    try {
+      await find.set(true);
+      await find.press('ArrowDown');
+      await clock.tick(500);
+      await find.set(false);
+      await find.set(true);
+      assert.equal(find.active(), 'My work', 'the row of the last opening is still marked');
+      assert.equal(find.named(), null);
+      assert.equal(find.$('.ekd-command [role="status"]').textContent, '', 'the last opening’s words are there again, and may be spoken');
+    } finally {
+      clock.restore();
+    }
+  }));
+
+await it('CommandDialog gives focus to the named control where what held it only contains the control', () =>
+  // Safari focuses the nearest focusable ancestor of a pressed button: a `<main tabIndex={-1}>` round the page.
+  withCommand(async (find) => {
+    find.$('#main').focus();
+    await find.set(true);
+    await find.set(false);
+    same(document.activeElement, find.opener, 'focus went to the container and not to the control in it');
+  }, { main: true }));
+
+await it('NavTree and CommandDialog hold in their stylesheets what jsdom cannot draw', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sheet = (name) => cssRules(readFileSync(new URL(`../dist/styles/${name}.css`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+  const within = (read, query, selector) => read.media.filter((b) => b.prelude === query).map((b) => read.ruleFor(selector, b.inner)).find(Boolean);
+  const tree = sheet('nav-tree');
+  // Focus on the current row: inside the row's own 2px frame, with a gap, or the two read as one.
+  assert.equal(tree.declared(tree.ruleFor('.ekd-navtree-row[data-current] > .ekd-navtree-link:focus-visible'), 'outline-offset'), '-4px');
+  // By mouse a row's actions take no room, so no title is squeezed and no hidden line is left.
+  const mouse = '@media (hover: hover) and (pointer: fine) and (min-width: 760px)';
+  assert.equal(tree.declared(within(tree, mouse, '.ekd-navtree-actions'), 'position'), 'absolute');
+  assert.equal(tree.declared(within(tree, mouse, '.ekd-navtree-actions'), 'opacity'), '0');
+  assert.equal(tree.declared(tree.ruleFor('.ekd-navtree-actions'), 'opacity'), undefined, 'the actions are unseen where there is no hover to show them');
+  // By touch a title keeps enough of a line that its words stay whole.
+  const touch = '@media (hover: none), (pointer: coarse), (max-width: 759px)';
+  assert.ok(tree.declared(within(tree, touch, '.ekd-navtree-link'), 'min-inline-size')?.startsWith('min(9em,'));
+  const find = sheet('command-dialog');
+  assert.ok(find.declared(within(find, '@media (min-width: 760px)', '.ekd-command'), 'max-block-size')?.includes('12vh'), 'quick find can run off the bottom of a short window');
+  const small = '@media (pointer: coarse) and (max-width: 759px), (max-width: 359px)';
+  assert.equal(find.declared(within(find, small, '.ekd-command-footer'), 'display'), 'none');
+});
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

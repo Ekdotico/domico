@@ -1255,15 +1255,20 @@ Focus stays in the field. Down and Up move through the rows of every group and
 stop at the ends, Page Up and Page Down move by eight, Enter chooses, and Escape,
 the close button and a press outside call `onClose`. The first row is the one
 Enter would choose until the reader moves, and only while they are moving does
-the field name a row to a screen reader, as `OptionList` does. The count of rows
-is announced once the typing has stopped, so give `status` words that carry it.
+the field name a row to a screen reader, as `OptionList` does. So that Enter
+never chooses a row unheard, what is announced once the typing has stopped is
+`status` followed by the label of that row: "3 results. My work". Give `status`
+words that read well before it, with no full stop of their own. `footer` is a
+line saying which keys do what, and is not drawn on a narrow screen, so put
+nothing there a reader needs.
 
 Give `returnFocusRef` the control that opened it, taken from the press as above,
 which also serves two controls that open the same dialog. Focus goes back to
 whatever held it on opening, and Safari focuses nothing when a button is pressed,
-so without the ref a Safari reader is left at the top of the page. The shortcut that opens
-it is the application's: `isShortcut` reads it and `shortcutAria` names it on the
-control.
+so without the ref a Safari reader is left at the top of the page. Where Safari
+focuses a container instead, such as a `<main tabIndex={-1}>` round the trigger,
+the ref is used too. The shortcut that opens it is the application's:
+`isShortcut` reads it and `shortcutAria` names it on the control.
 
 ### The tooltip
 
@@ -3984,14 +3989,18 @@ import '@ekdotico/domico/styles/nav-tree.css';
 
 It is a list of links with a button on each row that has rows under it, and not
 an ARIA `tree`: Tab moves through every link and button. Each level is indented
-one step, to five levels, so a deep tree still fits a narrow drawer. A row's
-`actions` are drawn while the pointer or focus is on the row, and always where
-there is no hover. Put a `MenuButton` there, or a button that adds a page. Give
-a menu `align="end"`, so that it opens inwards: a sidebar that scrolls clips a
-list that runs out of its side. Where a deep row has no room for its title
-beside its actions, they take a line under it.
+one step, to five levels, so a deep tree still fits a narrow drawer. Put a
+`MenuButton` in a row's `actions`, or a button that adds a page, and give a menu
+`align="end"`, so that it opens inwards: a sidebar that scrolls clips a list
+that runs out of its side. By mouse in a wide window the actions take no room:
+they lie over the end of the row while the pointer is on it or one of them has
+focus. Where there is no hover, or the window is narrow, they are always drawn,
+beside the title or, where that would break its words, under it. A branch closed
+while focus is inside it hands focus to the row's button.
 
-For drag and drop, `rowProps` adds a ref and attributes to each row, and `drop`
+For drag and drop, `rowProps` adds a ref and attributes to each row. A row holds
+a link and buttons, so it takes no `role`, `tabIndex` or name from them: what a
+drag library asks for belongs on a handle among the `actions`. `drop`
 draws where the dragged row would land: `before` or `after` a row, or `inside` it.
 The dragging itself is the application's, and a drag is never the only way: give
 the row an action that moves it.

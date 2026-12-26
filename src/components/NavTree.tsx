@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, type ComponentProps, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useId, useRef, type ComponentProps, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { ChevronRightIcon } from './icons.js';
+import { useBeforePaint } from './viewport.js';
 
 export interface NavTreeItem {
   /** The application's name for the row. Part of an element id, so it holds no white space, and it is unique in the tree. */
@@ -30,8 +31,14 @@ export interface NavTreeDrop {
 /** What a row's link is given. */
 export type NavTreeLinkProps = Omit<ComponentProps<'a'>, 'href'> & { href: string };
 
+/**
+ * What a row's element does not take from the application. It holds a link and buttons, so it is no button, takes
+ * no focus and has no name of its own: what a drag library asks for belongs on a handle in `actions`.
+ */
+const NOT_THE_ROWS = ['role', 'tabIndex', 'hidden', 'aria-label', 'aria-labelledby', 'aria-roledescription', 'children'] as const;
+
 /** What the application adds to a row's own element: a ref for its drag code, and attributes. */
-export type NavTreeRowProps = HTMLAttributes<HTMLDivElement> & {
+export type NavTreeRowProps = Omit<HTMLAttributes<HTMLDivElement>, (typeof NOT_THE_ROWS)[number]> & {
   ref?: Ref<HTMLDivElement>;
   [data: `data-${string}`]: string | boolean | undefined;
 };
@@ -83,6 +90,16 @@ export interface NavTreeProps {
  */
 export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowProps, drop, className, ...name }: NavTreeProps) {
   const base = useId();
+  const root = useRef<HTMLUListElement>(null);
+
+  // A branch closed with focus inside it takes the focused element off the page, and the reader with it to the top.
+  // Its button is where they can open it again.
+  useBeforePaint(() => {
+    let closed = root.current?.ownerDocument.activeElement?.closest('ul[hidden]');
+    if (!closed || !root.current?.contains(closed)) return;
+    for (let up = closed.parentElement?.closest('ul[hidden]'); up; up = up.parentElement?.closest('ul[hidden]')) closed = up;
+    closed.parentElement?.querySelector<HTMLElement>(':scope > .ekd-navtree-row > .ekd-navtree-toggle')?.focus();
+  });
 
   const list = (rows: readonly NavTreeItem[], depth: number) => {
     const branches = rows.some((row) => row.children?.length);
@@ -90,7 +107,9 @@ export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowPro
       const branch = item.children?.length ? item.children : null;
       const expanded = branch != null && open.has(item.id);
       const listId = `${base}-${item.id}`;
-      const extra = rowProps?.(item);
+      // Left out of the type, and taken out here too: a spread object brings them past it.
+      const extra: Record<string, unknown> = { ...rowProps?.(item) };
+      for (const name of NOT_THE_ROWS) delete extra[name];
       const link: NavTreeLinkProps = {
         href: item.href,
         className: 'ekd-navtree-link',
@@ -107,8 +126,8 @@ export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowPro
       return (
         <li key={item.id}>
           <div
-            {...extra}
-            className={['ekd-navtree-row', extra?.className].filter(Boolean).join(' ')}
+            {...(extra as NavTreeRowProps)}
+            className={['ekd-navtree-row', extra.className].filter(Boolean).join(' ')}
             data-depth={depth}
             data-current={item.current ? '' : undefined}
             data-drop={drop?.id === item.id ? drop.position : undefined}
@@ -120,6 +139,12 @@ export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowPro
                 aria-label={toggleLabel(item)}
                 aria-expanded={expanded}
                 aria-controls={listId}
+                // Safari takes focus to the page on a press. Held while focus is in the branch, so that closing
+                // it can still hand focus to this button.
+                onMouseDown={(event) => {
+                  const under = event.currentTarget.closest('li')?.querySelector(':scope > ul');
+                  if (under?.contains(event.currentTarget.ownerDocument.activeElement)) event.preventDefault();
+                }}
                 onClick={() => onToggle(item.id, !expanded)}
               >
                 <ChevronRightIcon />
@@ -143,7 +168,7 @@ export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowPro
 
   return (
     // `role="list"` because WebKit drops the list of a `ul` with no markers.
-    <ul {...name} role="list" className={['ekd-navtree', className].filter(Boolean).join(' ')}>
+    <ul {...name} ref={root} role="list" className={['ekd-navtree', className].filter(Boolean).join(' ')}>
       {list(items, 0)}
     </ul>
   );

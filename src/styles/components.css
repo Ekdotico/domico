@@ -1472,10 +1472,14 @@
    --fg-3 does not. Focus rings are drawn inside the row, since a sidebar that
    scrolls clips one drawn outside.
 
-   A row's actions are drawn when the pointer is on the row, when focus is in it,
-   while one of them holds a list open, and always where there is no hover. They
-   are in the page and in the Tab order at all times, and take their room at all
-   times, so nothing moves. */
+   A row's actions are in the page and in the Tab order at all times. By mouse,
+   in a wide window, they take no room: they lie over the end of the row while
+   the pointer is on it, one of them has focus or holds a list open, so that no
+   title is squeezed for a button that is not drawn. Focus on the row's link
+   does not draw them, so a focused title is never covered. Where there is no
+   hover, or the window is narrow, they stand beside the title, and under it
+   where the title would be left too little to keep its words whole. Nothing
+   moves under a pointer either way. */
 .ekd-navtree,
 .ekd-navtree ul {
   list-style: none;
@@ -1536,10 +1540,7 @@
   align-content: center;
   column-gap: var(--sp-2);
   align-self: stretch;
-  /* Room for a few letters to a line at the least. A deep row in a narrow tree
-     has not got it beside its actions, which then take a line of their own
-     under it; never more than the row less the toggle. */
-  min-inline-size: min(5em, calc(100% - calc(44px * var(--scale)) - var(--sp-1)));
+  min-inline-size: 0;
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-sm);
   color: inherit;
@@ -1559,18 +1560,39 @@
 }
 .ekd-navtree-link:focus-visible,
 .ekd-navtree-toggle:focus-visible { outline-offset: -2px; }
+/* The current row has a frame of its own, 2px of the ring's colour: the ring
+   stands a pixel inside it, or focus would only thicken it. */
+.ekd-navtree-row[data-current] > .ekd-navtree-link:focus-visible { outline-offset: -4px; }
 .ekd-navtree-actions {
   display: flex;
   flex: none;
   align-items: center;
   margin-inline-start: auto;
-  opacity: 0;
 }
-.ekd-navtree-row:hover > .ekd-navtree-actions,
-.ekd-navtree-row:focus-within > .ekd-navtree-actions,
-.ekd-navtree-actions:has([aria-expanded="true"]) { opacity: 1; }
+@media (hover: hover) and (pointer: fine) and (min-width: 760px) {
+  /* No transform centres them: it would make a stacking context, and a menu
+     opened from here would be drawn under the rows that follow. */
+  .ekd-navtree-actions {
+    position: absolute;
+    inset-inline-end: 2px;
+    inset-block: 0;
+    block-size: max-content;
+    margin-block: auto;
+    background: inherit;
+    border-radius: var(--radius-sm);
+    opacity: 0;
+  }
+  .ekd-navtree-row:hover > .ekd-navtree-actions,
+  .ekd-navtree-actions:focus-within,
+  .ekd-navtree-actions:has([aria-expanded="true"]) { opacity: 1; }
+  /* The ground they are drawn on, where the pointer is not on the row. */
+  .ekd-navtree-row:not([data-current]):has(> .ekd-navtree-actions:focus-within),
+  .ekd-navtree-row:not([data-current]):has(> .ekd-navtree-actions [aria-expanded="true"]) { background: var(--bg-surface-2); }
+}
 @media (hover: none), (pointer: coarse), (max-width: 759px) {
-  .ekd-navtree-actions { opacity: 1; }
+  /* Room for a long word to stay whole: with less, the actions take a line under
+     the title. Never more than the row less its toggle. */
+  .ekd-navtree-link { min-inline-size: min(9em, calc(100% - calc(44px * var(--scale)) - var(--sp-1))); }
 }
 @media (pointer: coarse), (max-width: 759px) {
   .ekd-navtree-row { min-block-size: calc(44px * var(--scale)); }
@@ -4366,7 +4388,12 @@ dialog .ekd-field-numbers,
 }
 .ekd-command::backdrop { background: var(--overlay-scrim); }
 @media (min-width: 760px) {
-  .ekd-command { margin-block-start: 12vh; }
+  /* 12vh down, so the height left is that much less: a short window, as a phone
+     on its side, else ends the box below itself. */
+  .ekd-command {
+    margin-block-start: 12vh;
+    max-block-size: min(calc(480px * var(--scale)), calc(100% - 12vh - 2 * var(--sp-4)));
+  }
 }
 @media (pointer: coarse) and (max-width: 759px) {
   .ekd-command { max-block-size: 50dvh; }
@@ -4428,6 +4455,11 @@ dialog .ekd-field-numbers,
   border-block-start: 1px solid var(--rule);
   color: var(--fg-2);
   font-size: var(--fs-xs);
+}
+/* Lines of keys are of no use without a keyboard, and on a narrow screen with
+   large text they took a third of the box from the rows. */
+@media (pointer: coarse) and (max-width: 759px), (max-width: 359px) {
+  .ekd-command-footer { display: none; }
 }
 @media (pointer: coarse), (max-width: 759px) {
   .ekd-command-input { min-block-size: calc(44px * var(--scale)); }

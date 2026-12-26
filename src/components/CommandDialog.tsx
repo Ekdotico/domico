@@ -38,7 +38,10 @@ export interface CommandDialogProps {
   onSelect: (id: string) => void;
   /** Shown, and announced, where there are no rows. */
   empty: string;
-  /** The count of rows in words, announced once it has stood: "3 results". */
+  /**
+   * The count of rows in words: "3 results". It is announced once it has stood,
+   * followed by the row Enter would choose: "3 results. My work".
+   */
   status: string;
   /**
    * The control that opens the dialog. Focus goes back to whatever held it on
@@ -46,7 +49,7 @@ export interface CommandDialogProps {
    * is pressed.
    */
   returnFocusRef?: ElementRef<HTMLElement>;
-  /** A line under the list, such as which keys do what. */
+  /** A line under the list saying which keys do what. It is not drawn on a narrow screen. */
   footer?: ReactNode;
   className?: string;
 }
@@ -70,7 +73,8 @@ const ANNOUNCE_AFTER_MS = 500;
  * stopping at the ends, Page Up and Page Down by eight, Enter chooses, and Home
  * and End stay the field's. The first row is the one Enter would choose until
  * the reader moves; only while they are moving does the field name a row to a
- * screen reader, as `OptionList` does, so that typing is not read over.
+ * screen reader, as `OptionList` does, so that typing is not read over. Until
+ * then the announced count carries the row Enter would choose.
  *
  * It matches nothing and ranks nothing: the application gives the rows that
  * match, so what is searched, and where the typed words go, stay its own.
@@ -114,30 +118,41 @@ export function CommandDialog({
     if (!open) setCursor({ id: null, navigating: false });
   }, [open]);
 
+  // Again when the words or the rows change, which can move a row that kept its id out of sight.
+  const order = options.map((option) => option.id).join(' ');
   useBeforePaint(() => {
     if (open && activeId != null && listRef.current) showRow(listRef.current, optionListOptionId(listId, activeId));
-  }, [open, activeId]);
+  }, [open, activeId, query, order]);
 
   // One region, filled after the dialog is up and after the typing has stopped.
-  const text = options.length === 0 ? empty : status;
+  // What Enter would choose goes with the count; nothing new while the arrows are naming the rows themselves.
+  const active = options.find((option) => option.id === activeId);
+  const text = !active ? empty : cursor.navigating ? null : `${status}. ${active.label}`;
   const [said, setSaid] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
-    if (!open) {
-      setSaid('');
-      return;
-    }
-    const timer = setTimeout(() => setSaid(text), ANNOUNCE_AFTER_MS);
-    return () => clearTimeout(timer);
+    if (!open) setSaid('');
+    else if (text === null) return;
+    clearTimeout(timer.current);
+    if (open && text !== null) timer.current = setTimeout(() => setSaid(text), ANNOUNCE_AFTER_MS);
   }, [open, text]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   // A press that began on the backdrop: a selection dragged out of the field ends there too.
   const pressedOutside = useRef(false);
+  // Where the pointer last was. WebKit reports a move to the row a scroll has brought under a pointer at rest, and
+  // that row is not the reader's: only a pointer seen somewhere else has moved.
+  const pointer = useRef<string | null>(null);
 
   return (
     <dialog
       {...modal}
       className={['ekd-command', className].filter(Boolean).join(' ')}
       aria-label={label}
+      // A press anywhere but the field would take focus out of it.
+      onMouseDown={(event) => {
+        if (event.target !== inputRef.current) event.preventDefault();
+      }}
       onPointerDown={(event) => {
         pressedOutside.current = event.target === event.currentTarget;
       }}
@@ -179,7 +194,8 @@ export function CommandDialog({
             }
             event.preventDefault();
             if ('activeId' in result) setCursor({ id: result.activeId, navigating });
-            else onSelect(result.select);
+            // A key held down chooses nothing: not the first row as the dialog opens under it, nor a row twice.
+            else if (!event.repeat) onSelect(result.select);
           }}
         />
         <button type="button" className="ekd-command-close" aria-label={closeLabel} onClick={onClose}>
@@ -195,8 +211,6 @@ export function CommandDialog({
         // Not a Tab stop: a box that scrolls is one of its own accord in Chromium and Firefox.
         tabIndex={-1}
         className="ekd-option-list-options ekd-command-list"
-        // A press would take focus out of the field.
-        onMouseDown={(event) => event.preventDefault()}
       >
         {groups.map((group) =>
           group.items.length === 0 ? null : (
@@ -213,8 +227,11 @@ export function CommandDialog({
                   icon={option.icon}
                   label={option.label}
                   detail={option.detail}
-                  onPointerMove={() => {
-                    if (option.id !== activeId) setCursor({ id: option.id, navigating: false });
+                  onPointerMove={({ clientX, clientY }) => {
+                    const at = `${clientX},${clientY}`;
+                    const moved = pointer.current !== null && pointer.current !== at;
+                    pointer.current = at;
+                    if (moved && option.id !== activeId) setCursor({ id: option.id, navigating: false });
                   }}
                   onClick={() => onSelect(option.id)}
                 />

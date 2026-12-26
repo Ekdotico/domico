@@ -49,8 +49,8 @@ export function useModalDialog(
     const doc = dialog.ownerDocument;
     // Captured before showModal() moves focus, so it is the element the reader left.
     const opener = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
-    // The page's body, or a dialog's own box, is where focus stands when nothing holds it.
-    const held = opener !== null && opener !== doc.body && opener.tagName !== 'DIALOG';
+    // The page's body is where focus stands when nothing holds it.
+    const held = opener !== null && opener !== doc.body;
     latest.current.beforeShow?.(dialog);
     // Not inert while it is open. Set through the DOM and not as a prop: React 18 and 19 read `inert` differently.
     dialog.toggleAttribute('inert', false);
@@ -62,7 +62,10 @@ export function useModalDialog(
         ownCloses.current++;
         dialog.close();
       }
-      const named = held ? null : (latest.current.returnFocusRef?.current ?? null);
+      const given = latest.current.returnFocusRef?.current ?? null;
+      // What only contains the named control held nothing either: Safari focuses the nearest focusable ancestor of a
+      // pressed button, a `<main tabIndex={-1}>` round the whole page, or a dialog this one was opened from.
+      const named = held && !(given && opener !== given && opener.contains(given)) ? null : given;
       const back = named ?? opener;
       const active = doc.activeElement;
       // `opener` among them: the platform's close() has just put focus on the dialog that held it, which is nowhere.

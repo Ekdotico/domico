@@ -1,5 +1,17 @@
 # @ekdotico/domico
 
+## 0.58.0
+
+### Minor Changes
+
+- 1d2c9a6: `DateField`, a field for one calendar date, typed or picked from a month grid, in place of `<input type="date">`. It takes and gives the same ISO `YYYY-MM-DD` string, writes the date in words ("26 December 2026"), honours `min`, `max` and a form's reset, and submits inside a plain `<form>`. The calendar follows the Authoring Practices' date picker dialog, with the week starting on Monday.
+
+  Import it from `@ekdotico/domico/components`, with `@ekdotico/domico/styles/date-field.css` and `styles/form.css`. Two icons arrive with it, `CalendarIcon` and `ChevronRightIcon`.
+
+- d46d912: `Loading`, a sentence that says what is being loaded over still placeholder rows, so that a page does not jump when its content arrives. Import it from `@ekdotico/domico/components`, with `@ekdotico/domico/styles/loading.css`.
+
+  A file field's "Choose File" button is now drawn as a quiet button of the house, with hover, pressed and disabled looks, in `styles/form.css`.
+
 ## 0.57.2
 
 ### Patch Changes

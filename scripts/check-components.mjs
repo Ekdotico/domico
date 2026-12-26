@@ -13928,7 +13928,19 @@ await it('CommandDialog keeps focus in the field through a press anywhere else i
     assert.ok(!pressed(find.input), 'the field cannot be pressed to place the caret');
     await find.type('zzz');
     assert.ok(pressed(find.$('.ekd-option-list-empty')), 'a press on the empty line takes focus from the field');
-  }, { footer: 'Up and Down to move' }));
+    for (const part of ['#more', '#sort', '#note', '#named', '#focusable'])
+      assert.ok(!pressed(find.$(part)), `${part} in the footer cannot be pressed`);
+    assert.ok(pressed(find.$('#words')), 'a press on the footer’s words takes focus from the field');
+  }, {
+    main: true,
+    footer: h('div', null,
+      h('span', { id: 'words' }, 'Up and Down to move'),
+      h('button', { type: 'button', id: 'more' }, 'More'),
+      h('select', { id: 'sort' }, h('option', null, 'By name')),
+      h('textarea', { id: 'note' }),
+      h('label', { id: 'named', htmlFor: 'sort' }, 'Sort'),
+      h('span', { id: 'focusable', tabIndex: 0 }, 'Keys')),
+  }));
 
 await it('CommandDialog keeps the marked row in sight when the rows or the words change', () =>
   withCommand(async (find) => {
@@ -13996,7 +14008,9 @@ await it('NavTree and CommandDialog hold in their stylesheets what jsdom cannot 
   const within = (read, query, selector) => read.media.filter((b) => b.prelude === query).map((b) => read.ruleFor(selector, b.inner)).find(Boolean);
   const tree = sheet('nav-tree');
   // Focus on the current row: inside the row's own 2px frame, with a gap, or the two read as one.
-  assert.equal(tree.declared(tree.ruleFor('.ekd-navtree-row[data-current] > .ekd-navtree-link:focus-visible'), 'outline-offset'), '-4px');
+  assert.equal(tree.declared(tree.ruleFor('.ekd-navtree-row[data-current] .ekd-navtree-link:focus-visible'), 'outline-offset'), '-4px');
+  // The current row's frame is an outline there, and would be drawn over the dashed line of a drop inside it.
+  assert.equal(tree.declared(within(tree, '@media (forced-colors: active)', '.ekd-navtree-row[data-current][data-drop="inside"]'), 'outline'), '2px dashed Highlight');
   // By mouse a row's actions take no room, so no title is squeezed and no hidden line is left.
   const mouse = '@media (hover: hover) and (pointer: fine) and (min-width: 760px)';
   assert.equal(tree.declared(within(tree, mouse, '.ekd-navtree-actions'), 'position'), 'absolute');
@@ -14010,5 +14024,44 @@ await it('NavTree and CommandDialog hold in their stylesheets what jsdom cannot 
   const small = '@media (pointer: coarse) and (max-width: 759px), (max-width: 359px)';
   assert.equal(find.declared(within(find, small, '.ekd-command-footer'), 'display'), 'none');
 });
+
+await it('CommandDialog reaches the last row under a resting pointer, and submits no form where there is no row', () =>
+  withCommand(async (find) => {
+    await find.set(true);
+    const rows = find.options().length;
+    for (let i = 1; i < rows; i++) {
+      await find.press('ArrowDown');
+      // The row a scroll has brought under the pointer, reported as a move to where it already was.
+      await act(async () => find.options()[0].dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX: 4, clientY: 4 })));
+    }
+    assert.equal(find.options().at(-1).getAttribute('aria-selected'), 'true', 'the arrows do not reach the end of the list');
+    await find.type('zzz');
+    assert.equal(find.options().length, 0);
+    let event;
+    await act(async () => { event = key(find.input, { key: 'Enter' }); });
+    assert.ok(event.defaultPrevented, 'Enter with no rows submits a form round the dialog');
+    await find.type('');
+    await act(async () => { event = key(find.input, { key: 'Enter', shiftKey: true }); });
+    assert.ok(event.defaultPrevented, 'Shift+Enter submits a form round the dialog');
+    assert.deepEqual(find.log, []);
+  }));
+
+await it('CommandDialog says the count alone where the arrows have named a row before it was said', () =>
+  withCommand(async (find) => {
+    const clock = fakeClock();
+    try {
+      const said = () => find.$('.ekd-command [role="status"]').textContent;
+      await find.set(true);
+      await clock.tick(100);
+      await find.press('ArrowDown');
+      await clock.tick(500);
+      assert.equal(said(), '3 results', 'the row the reader has left is announced');
+      await find.press('ArrowDown');
+      await clock.tick(500);
+      assert.equal(said(), '3 results', 'an arrow after the count announces something again');
+    } finally {
+      clock.restore();
+    }
+  }));
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

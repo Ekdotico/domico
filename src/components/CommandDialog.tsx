@@ -74,7 +74,8 @@ const ANNOUNCE_AFTER_MS = 500;
  * and End stay the field's. The first row is the one Enter would choose until
  * the reader moves; only while they are moving does the field name a row to a
  * screen reader, as `OptionList` does, so that typing is not read over. Until
- * then the announced count carries the row Enter would choose.
+ * then the announced count carries the row Enter would choose, and a count still
+ * waiting when they start is said without it.
  *
  * It matches nothing and ranks nothing: the application gives the rows that
  * match, so what is searched, and where the typed words go, stay its own.
@@ -125,17 +126,23 @@ export function CommandDialog({
   }, [open, activeId, query, order]);
 
   // One region, filled after the dialog is up and after the typing has stopped.
-  // What Enter would choose goes with the count; nothing new while the arrows are naming the rows themselves.
+  // What Enter would choose goes with the count. While the arrows name the rows themselves nothing new is said, but a
+  // count still waiting goes alone: the row it was about to name is one the reader has left.
   const active = options.find((option) => option.id === activeId);
   const text = !active ? empty : cursor.navigating ? null : `${status}. ${active.label}`;
   const [said, setSaid] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (!open) setSaid('');
-    else if (text === null) return;
+    else if (text === null && timer.current === undefined) return;
     clearTimeout(timer.current);
-    if (open && text !== null) timer.current = setTimeout(() => setSaid(text), ANNOUNCE_AFTER_MS);
-  }, [open, text]);
+    timer.current = !open
+      ? undefined
+      : setTimeout(() => {
+          timer.current = undefined;
+          setSaid(text ?? status);
+        }, ANNOUNCE_AFTER_MS);
+  }, [open, text, status]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   // A press that began on the backdrop: a selection dragged out of the field ends there too.
@@ -149,9 +156,12 @@ export function CommandDialog({
       {...modal}
       className={['ekd-command', className].filter(Boolean).join(' ')}
       aria-label={label}
-      // A press anywhere but the field would take focus out of it.
+      // A press anywhere but the field would take focus out of it. What the application put in the footer to take
+      // focus may have it.
       onMouseDown={(event) => {
-        if (event.target !== inputRef.current) event.preventDefault();
+        const target = event.target as Element;
+        const control = target.closest('button, a, input, select, textarea, label, [tabindex]');
+        if (target !== inputRef.current && !control?.closest('.ekd-command-footer')) event.preventDefault();
       }}
       onPointerDown={(event) => {
         pressedOutside.current = event.target === event.currentTarget;
@@ -185,6 +195,8 @@ export function CommandDialog({
             onQueryChange(event.target.value);
           }}
           onKeyDown={(event) => {
+            // Never a form round the dialog's to submit, with a row to choose or none; a composition's Enter is its own.
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault();
             const result = optionListKey(event, { options, activeId });
             const navigating = optionListNavigating(event, result, cursor.navigating);
             // Escape is the dialog's own, which the platform brings as `cancel`.

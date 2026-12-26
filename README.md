@@ -1257,10 +1257,13 @@ the close button and a press outside call `onClose`. The first row is the one
 Enter would choose until the reader moves, and only while they are moving does
 the field name a row to a screen reader, as `OptionList` does. So that Enter
 never chooses a row unheard, what is announced once the typing has stopped is
-`status` followed by the label of that row: "3 results. My work". Give `status`
-words that read well before it, with no full stop of their own. `footer` is a
+`status` followed by the label of that row: "3 results. My work". So do not name
+the row in `status` as well, and give it words that read well before it, with no
+full stop of their own. An arrow pressed before then names the row itself, and
+the count is said alone. `footer` is a
 line saying which keys do what, and is not drawn on a narrow screen, so put
-nothing there a reader needs.
+nothing there a reader needs. A control in it takes focus when pressed; a press
+anywhere else in the dialog leaves focus in the field.
 
 Give `returnFocusRef` the control that opened it, taken from the press as above,
 which also serves two controls that open the same dialog. Focus goes back to

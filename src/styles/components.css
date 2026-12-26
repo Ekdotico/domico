@@ -1562,7 +1562,8 @@
 .ekd-navtree-toggle:focus-visible { outline-offset: -2px; }
 /* The current row has a frame of its own, 2px of the ring's colour: the ring
    stands a pixel inside it, or focus would only thicken it. */
-.ekd-navtree-row[data-current] > .ekd-navtree-link:focus-visible { outline-offset: -4px; }
+/* A descendant and not a child: `renderLink` may wrap the link. */
+.ekd-navtree-row[data-current] .ekd-navtree-link:focus-visible { outline-offset: -4px; }
 .ekd-navtree-actions {
   display: flex;
   flex: none;
@@ -1637,6 +1638,8 @@
     outline-offset: -2px;
   }
   .ekd-navtree-row[data-drop="inside"] { border-color: Highlight; }
+  /* On the current row the frame's outline would be drawn over that line. */
+  .ekd-navtree-row[data-current][data-drop="inside"] { outline: 2px dashed Highlight; }
   .ekd-navtree-row[data-drop="before"]::before,
   .ekd-navtree-row[data-drop="after"]::after { background: Highlight; }
 }

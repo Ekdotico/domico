@@ -465,6 +465,7 @@ the platform's, and every attribute the native element takes passes through.
 | `Select` | The native select, for one choice from a list | `styles/form.css` |
 | `Listbox` | A button showing the chosen value, and a list of the package's own, for a toolbar or a panel | `styles/listbox.css`, with `styles/form.css` for the field and its label |
 | `DateField` | A field for one calendar date, typed or picked from a month grid | `styles/date-field.css`, with `styles/form.css` for the field and its label |
+| `Loading` | The sentence that says what is being loaded, over still rows that hold the room for it | `styles/loading.css` |
 | `FormFault` | The statement of a fault, at the head of a form or anywhere else on a page | `styles/form.css` |
 | `Dialog` | A modal dialog, on the native element | `styles/dialog.css` |
 | `Tooltip` | An explanation shown on hover and on focus | `styles/tooltip.css` |

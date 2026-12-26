@@ -87,6 +87,7 @@
     "./styles/button.css": "./dist/styles/button.css",
     "./styles/form.css": "./dist/styles/form.css",
     "./styles/date-field.css": "./dist/styles/date-field.css",
+    "./styles/loading.css": "./dist/styles/loading.css",
     "./styles/dialog.css": "./dist/styles/dialog.css",
     "./styles/tooltip.css": "./dist/styles/tooltip.css",
     "./styles/kbd.css": "./dist/styles/kbd.css",

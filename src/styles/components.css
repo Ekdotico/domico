@@ -2259,6 +2259,28 @@ a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active) {
   color: var(--fg-3);
   cursor: not-allowed;
 }
+/* A file field keeps the browser's chooser and its words, which no application
+   can set. Its button is drawn as a quiet button of the house. */
+.ekd-field-input[type="file"] { padding: var(--sp-1); }
+.ekd-field-input[type="file"]::file-selector-button {
+  margin-inline-end: var(--sp-3);
+  padding: var(--sp-1) var(--sp-3);
+  background: var(--bg-surface);
+  border: 1px solid var(--rule-control);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--fg-1);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-soft);
+}
+.ekd-field-input[type="file"]::file-selector-button:hover { background: var(--bg-surface-2); }
+.ekd-field-input[type="file"]::file-selector-button:active { background: var(--bg-inset); }
+.ekd-field-input[type="file"]:disabled::file-selector-button {
+  color: var(--fg-4);
+  cursor: not-allowed;
+}
 textarea.ekd-field-input {
   display: block;
   resize: vertical;
@@ -4302,6 +4324,40 @@ dialog .ekd-field-numbers,
   .ekd-listbox-list .ekd-option-list-options > .ekd-option[data-active] > .ekd-option-icon,
   .ekd-listbox-list .ekd-option-list-options > .ekd-option[data-active] > .ekd-listbox-tick { color: HighlightText; }
   .ekd-listbox-list .ekd-option-list-options > .ekd-option[aria-disabled="true"] { color: GrayText; }
+}
+
+/* --- Loading ------------------------------------------------------------- */
+/* Loading: the sentence that says what is being loaded, over rows standing where
+   the content will. The rows are still, with no sweep and no pulse. */
+.ekd-loading-label {
+  margin: 0 0 var(--sp-3);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  color: var(--fg-2);
+}
+.ekd-loading-rows {
+  background: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+}
+.ekd-loading-row {
+  display: block;
+  padding: var(--sp-4);
+  border-block-end: 1px solid var(--rule-soft);
+}
+.ekd-loading-row:last-child { border-block-end: 0; }
+.ekd-loading-row::before {
+  content: "";
+  display: block;
+  inline-size: 60%;
+  block-size: var(--sp-3);
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface-2);
+}
+.ekd-loading-row:nth-child(3n + 2)::before { inline-size: 45%; }
+.ekd-loading-row:nth-child(3n)::before { inline-size: 70%; }
+@media (forced-colors: active) {
+  .ekd-loading-row::before { border: 1px solid GrayText; }
 }
 
 /* --- Date field ---------------------------------------------------------- */

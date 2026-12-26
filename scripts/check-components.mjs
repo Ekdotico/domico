@@ -68,6 +68,7 @@ const {
   Avatar, AvatarStack, avatarInitials, MarginNote, RequirementTable,
   OptionList, optionListAttributes, optionListKey, optionListNavigating, optionListOptionId, placeOptionList,
   DateField,
+  Loading,
 } = await import('../dist/src/components/index.js');
 const icons = await import('../dist/src/components/icons.js');
 const { SearchIcon, TrashIcon } = icons;
@@ -13229,6 +13230,23 @@ await it('DateField\'s Escape closes its calendar alone, inside a Dialog too, an
     assert.ok(field.button.disabled && field.input.disabled);
     assert.ok(field.$('input[type="hidden"]').disabled, 'a disabled field is submitted');
   });
+});
+
+// --- Loading ----------------------------------------------------------------
+
+await it('Loading says what is being loaded in a status, and keeps its placeholder rows unread', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(h(Loading, { label: 'Loading the studies', rows: 4 })));
+  const status = host.querySelector('[role="status"]');
+  assert.equal(status.textContent, 'Loading the studies');
+  assert.equal(status.querySelectorAll('.ekd-loading-row').length, 4);
+  assert.equal(status.querySelector('.ekd-loading-rows').getAttribute('aria-hidden'), 'true');
+  await act(async () => root.render(h(Loading, { label: 'Loading the people', rows: 0 })));
+  assert.equal(host.querySelector('.ekd-loading-rows'), null);
+  await act(async () => root.unmount());
+  host.remove();
 });
 
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

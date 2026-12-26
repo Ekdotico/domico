@@ -1459,6 +1459,166 @@
   }
 }
 
+/* --- Nav tree ------------------------------------------------------------ */
+/* NavTree: the rows of a navigation that opens into itself. A row is its button
+   or the room for one, its link, and its actions. No rule sets `display` on a
+   list, which would show a closed one. Nothing transitions.
+
+   Each level is indented one step, five levels and no more: a tree of pages
+   nests without limit, and a drawer on a narrow phone does not (WCAG 1.4.10).
+
+   The current row takes Domico's frame and wash on every side. Its text is
+   --fg-1 and the second line --fg-2, which holds on every ground a row takes;
+   --fg-3 does not. Focus rings are drawn inside the row, since a sidebar that
+   scrolls clips one drawn outside.
+
+   A row's actions are drawn when the pointer is on the row, when focus is in it,
+   while one of them holds a list open, and always where there is no hover. They
+   are in the page and in the Tab order at all times, and take their room at all
+   times, so nothing moves. */
+.ekd-navtree,
+.ekd-navtree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ekd-navtree ul { padding-inline-start: var(--sp-4); }
+.ekd-navtree ul ul ul ul ul ul { padding-inline-start: 0; }
+.ekd-navtree-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  box-sizing: border-box;
+  min-block-size: calc(32px * var(--scale));
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--fg-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+.ekd-navtree-row:hover {
+  background: var(--bg-surface-2);
+  color: var(--fg-1);
+}
+.ekd-navtree-row[data-current] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--fg-1);
+}
+.ekd-navtree-toggle,
+.ekd-navtree-space {
+  flex: none;
+  inline-size: calc(28px * var(--scale));
+  block-size: calc(28px * var(--scale));
+}
+.ekd-navtree-toggle {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  color: var(--fg-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.ekd-navtree-toggle:hover { color: var(--fg-1); }
+.ekd-navtree-toggle:dir(rtl) > svg { scale: -1 1; }
+.ekd-navtree-toggle[aria-expanded="true"] > svg { rotate: 90deg; }
+.ekd-navtree-toggle[aria-expanded="true"]:dir(rtl) > svg { rotate: -90deg; }
+.ekd-navtree-link {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: var(--sp-2);
+  align-self: stretch;
+  /* Room for a few letters to a line at the least. A deep row in a narrow tree
+     has not got it beside its actions, which then take a line of their own
+     under it; never more than the row less the toggle. */
+  min-inline-size: min(5em, calc(100% - calc(44px * var(--scale)) - var(--sp-1)));
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.ekd-navtree-label { grid-column: 1; }
+.ekd-navtree-trailing {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+.ekd-navtree-meta {
+  grid-column: 1 / -1;
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+}
+.ekd-navtree-link:focus-visible,
+.ekd-navtree-toggle:focus-visible { outline-offset: -2px; }
+.ekd-navtree-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+  opacity: 0;
+}
+.ekd-navtree-row:hover > .ekd-navtree-actions,
+.ekd-navtree-row:focus-within > .ekd-navtree-actions,
+.ekd-navtree-actions:has([aria-expanded="true"]) { opacity: 1; }
+@media (hover: none), (pointer: coarse), (max-width: 759px) {
+  .ekd-navtree-actions { opacity: 1; }
+}
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-navtree-row { min-block-size: calc(44px * var(--scale)); }
+  .ekd-navtree-toggle,
+  .ekd-navtree-space {
+    inline-size: calc(44px * var(--scale));
+    block-size: calc(44px * var(--scale));
+  }
+  /* The row's border is outside the link, so the link asks for its own 44. */
+  .ekd-navtree-link { min-block-size: calc(44px * var(--scale)); }
+  .ekd-navtree-actions button {
+    min-inline-size: calc(44px * var(--scale));
+    min-block-size: calc(44px * var(--scale));
+  }
+}
+/* Where a dragged row would land: a line between two rows, or a dashed frame on
+   the row it would go under. */
+.ekd-navtree-row[data-drop="before"]::before,
+.ekd-navtree-row[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  block-size: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.ekd-navtree-row[data-drop="before"]::before { inset-block-start: -2px; }
+.ekd-navtree-row[data-drop="after"]::after { inset-block-end: -2px; }
+.ekd-navtree-row[data-drop="inside"] {
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent);
+}
+@media (forced-colors: active) {
+  /* A transparent border is inked here, which would frame every row. */
+  .ekd-navtree-row { border-color: Canvas; }
+  /* The wash and the inner line are gone here: the current row is the one with a
+     two pixel frame, in the text's colour: a frame in the focus ring's colour
+     reads as a focused row. The ring stands inside it, on the link. */
+  .ekd-navtree-row[data-current] {
+    border-color: CanvasText;
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+  .ekd-navtree-row[data-drop="inside"] { border-color: Highlight; }
+  .ekd-navtree-row[data-drop="before"]::before,
+  .ekd-navtree-row[data-drop="after"]::after { background: Highlight; }
+}
+
 /* --- Navigation shortcuts ------------------------------------------------ */
 /* The number `useNavShortcuts` gives a navigation item, shown while Shift is
    held. There is no class and no element: the helper sets `data-nav-shortcut`
@@ -4172,6 +4332,109 @@ dialog .ekd-field-numbers,
   .ekd-option[aria-selected="true"] .ekd-option-icon { color: HighlightText; }
   /* The ground behind the typed letters is forced away, so they are underlined. */
   .ekd-option-match { text-decoration: underline; }
+}
+
+/* --- Command dialog ------------------------------------------------------ */
+/* CommandDialog: the field and the rows of a quick find, in a native modal
+   dialog near the top of the window, where a long list grows downwards and the
+   field does not move. The rows are the option list's own (`.ekd-option`, in
+   the section above, which this entry carries), so a chosen row looks the same
+   in every list. It appears at once: nothing here moves.
+
+   `display` is set on the open dialog alone, so that a closed one stays shut.
+   By touch the box is held to half of the window, which an on-screen keyboard
+   covers the other half of. */
+.ekd-command {
+  box-sizing: border-box;
+  inline-size: calc(560px * var(--scale));
+  max-inline-size: calc(100% - 2 * var(--sp-4));
+  max-block-size: min(calc(480px * var(--scale)), calc(100% - 2 * var(--sp-4)));
+  margin-block: var(--sp-4) auto;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-raised);
+  color: var(--fg-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+}
+.ekd-command[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ekd-command::backdrop { background: var(--overlay-scrim); }
+@media (min-width: 760px) {
+  .ekd-command { margin-block-start: 12vh; }
+}
+@media (pointer: coarse) and (max-width: 759px) {
+  .ekd-command { max-block-size: 50dvh; }
+}
+.ekd-command-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border-block-end: 1px solid var(--rule);
+}
+.ekd-command-glyph {
+  flex: none;
+  color: var(--fg-2);
+}
+/* 17px: under 16px, iOS zooms the page to a field that takes focus. */
+.ekd-command-input {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: calc(40px * var(--scale));
+  padding: 0 var(--sp-2);
+  background: transparent;
+  color: var(--fg-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+}
+.ekd-command-input::placeholder { color: var(--fg-2); }
+.ekd-command-input:focus-visible { outline-offset: -2px; }
+.ekd-command-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: calc(40px * var(--scale));
+  block-size: calc(40px * var(--scale));
+  padding: 0;
+  background: transparent;
+  color: var(--fg-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.ekd-command-close:hover {
+  background: var(--bg-surface-2);
+  color: var(--fg-1);
+}
+.ekd-command-list { padding: var(--sp-1); }
+.ekd-command-group {
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+.ekd-command-footer {
+  flex: none;
+  padding: var(--sp-2) var(--sp-4);
+  border-block-start: 1px solid var(--rule);
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+}
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-command-input { min-block-size: calc(44px * var(--scale)); }
+  .ekd-command-close {
+    inline-size: calc(44px * var(--scale));
+    block-size: calc(44px * var(--scale));
+  }
 }
 
 /* --- Listbox ------------------------------------------------------------- */

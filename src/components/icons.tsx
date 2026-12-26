@@ -1127,3 +1127,61 @@ export function BallpenIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function GripIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <path d="M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+    </Icon>
+  );
+}
+
+export function FilterIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 4h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v7l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227" />
+    </Icon>
+  );
+}
+
+export function SortIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 9l4 -4l4 4m-4 -4v14" />
+      <path d="M21 15l-4 4l-4 -4m4 4v-14" />
+    </Icon>
+  );
+}
+
+export function BoardIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 4l6 0" />
+      <path d="M14 4l6 0" />
+      <path d="M4 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -8" />
+      <path d="M14 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+    </Icon>
+  );
+}
+
+export function PageIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+      <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2" />
+    </Icon>
+  );
+}
+
+export function StarIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245" />
+    </Icon>
+  );
+}

@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { ElementRef } from '../a11y/useModalSurface.js';
 import { XIcon } from './icons.js';
+import { useModalDialog } from './useModalDialog.js';
 
 /**
  * A modal dialog over the current page.
@@ -108,96 +109,42 @@ export function Dialog({
   /** The id of an element inside that describes the dialog. */
   'aria-describedby'?: string;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const Heading = `h${headingLevel}` as 'h2';
 
-  // Read when the dialog opens, not listed as a dependency: a ref written
-  // inline is a new object every render, and re-running the effect for it
-  // would close the dialog and open it again.
-  const focusRef = useRef(initialFocusRef);
+  // Read when the dialog opens: the point moves nothing else.
   const originRef = useRef(origin);
   useEffect(() => {
-    focusRef.current = initialFocusRef;
     originRef.current = origin;
   });
 
-  // close() fires its `close` event from a queued task, so the event arrives
-  // after the code that called it has moved on — after React has run the
-  // effect again under StrictMode, with `open` true once more. Counting the
-  // closes this component made is how the handler tells its own from the
-  // platform's. A count and not a flag: two can be queued at once.
-  const ownCloses = useRef(0);
-  // Bumped when the platform closed a dialog whose owner still says open, to
-  // run the effect again and show it.
-  const [shown, setShown] = useState(0);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog || !open) return;
-    const doc = dialog.ownerDocument;
-    // Captured before showModal() moves focus, so it is the element the reader left.
-    const opener = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+  const modal = useModalDialog(open, onClose, {
+    initialFocusRef,
     // Where it comes from, written for the entry's keyframes: a fiftieth of the way from the middle of the window
     // to the point, along the line, and above or below by the side of the middle the point is on. A custom
     // property the stylesheet sets for itself; without a point the stylesheet's own values, a rise from below,
     // stand. Before showModal(), so the first frame has them.
-    const from = originRef.current;
-    const view = doc.defaultView;
-    if (from && view) {
-      dialog.style.setProperty('--ekd-origin-x', `${(from.x - view.innerWidth / 2) * 0.02}px`);
-      dialog.style.setProperty('--ekd-origin-sign', String(Math.sign(from.y - view.innerHeight / 2) || 1));
-    } else {
-      dialog.style.removeProperty('--ekd-origin-x');
-      dialog.style.removeProperty('--ekd-origin-sign');
-    }
-    // Not inert while it is open. Set through the DOM and not as a prop: React 18 and 19 read `inert` differently.
-    dialog.toggleAttribute('inert', false);
-    if (!dialog.open) dialog.showModal();
-    focusRef.current?.current?.focus();
-
-    return () => {
-      if (dialog.open) {
-        ownCloses.current++;
-        dialog.close();
+    beforeShow: (dialog) => {
+      const from = originRef.current;
+      const view = dialog.ownerDocument.defaultView;
+      if (from && view) {
+        dialog.style.setProperty('--ekd-origin-x', `${(from.x - view.innerWidth / 2) * 0.02}px`);
+        dialog.style.setProperty('--ekd-origin-sign', String(Math.sign(from.y - view.innerHeight / 2) || 1));
+      } else {
+        dialog.style.removeProperty('--ekd-origin-x');
+        dialog.style.removeProperty('--ekd-origin-sign');
       }
-      const active = doc.activeElement;
-      const stranded = !active || active === doc.body || dialog.contains(active);
-      if (stranded && opener?.isConnected) opener.focus();
-      // Closed, it is inert, which matters for as long as an engine that holds the drawing of an exit still draws
-      // it: Tab cannot reach it and a screen reader does not find it. Focus is already on the opener.
-      dialog.toggleAttribute('inert', true);
-    };
-  }, [open, shown]);
+    },
+  });
 
   return (
     <dialog
-      ref={ref}
+      {...modal}
       id={id}
       className={['ekd-dialog', className].filter(Boolean).join(' ')}
       data-kind={kind === 'drawer' ? 'drawer' : undefined}
       aria-labelledby={titleId}
       aria-describedby={describedby}
-      onCancel={(event) => {
-        // `cancel` bubbles in some engines, from a file picker or a dialog
-        // nested inside. Only this dialog's own is its Escape.
-        if (event.target !== event.currentTarget) return;
-        // The application decides, so the platform's own close waits.
-        event.preventDefault();
-        onClose();
-      }}
-      onClose={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (ownCloses.current > 0) {
-          ownCloses.current--;
-          return;
-        }
-        if (!open) return;
-        // The platform closed it. Ask, and then follow `open` whatever the
-        // answer: if it is still true after this, the effect shows the dialog.
-        onClose();
-        setShown((count) => count + 1);
-      }}
     >
       <div className="ekd-dialog-header">
         <Heading id={titleId} className="ekd-dialog-title">

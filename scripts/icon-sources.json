@@ -167,5 +167,11 @@
   "FootnotesIcon": { "drawn": "drawn for this set: two lines of text, a note's mark after the first, a short note under them" },
   "FilesIcon": { "tabler": "files" },
   "LogOutIcon": { "tabler": "logout" },
-  "BallpenIcon": { "tabler": "ballpen" }
+  "BallpenIcon": { "tabler": "ballpen" },
+  "GripIcon": { "tabler": "grip-vertical" },
+  "FilterIcon": { "tabler": "filter" },
+  "SortIcon": { "tabler": "arrows-sort" },
+  "BoardIcon": { "tabler": "layout-kanban" },
+  "PageIcon": { "tabler": "file" },
+  "StarIcon": { "tabler": "star" }
 }

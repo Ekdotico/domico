@@ -2259,6 +2259,28 @@ a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active) {
   color: var(--fg-3);
   cursor: not-allowed;
 }
+/* A file field keeps the browser's chooser and its words, which no application
+   can set. Its button is drawn as a quiet button of the house. */
+.ekd-field-input[type="file"] { padding: var(--sp-1); }
+.ekd-field-input[type="file"]::file-selector-button {
+  margin-inline-end: var(--sp-3);
+  padding: var(--sp-1) var(--sp-3);
+  background: var(--bg-surface);
+  border: 1px solid var(--rule-control);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--fg-1);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-soft);
+}
+.ekd-field-input[type="file"]::file-selector-button:hover { background: var(--bg-surface-2); }
+.ekd-field-input[type="file"]::file-selector-button:active { background: var(--bg-inset); }
+.ekd-field-input[type="file"]:disabled::file-selector-button {
+  color: var(--fg-4);
+  cursor: not-allowed;
+}
 textarea.ekd-field-input {
   display: block;
   resize: vertical;
@@ -2511,6 +2533,7 @@ dialog .ekd-field-numbers,
 @media (prefers-reduced-motion: reduce) {
   .ekd-field-input,
   .ekd-field-toggle { transition: none; }
+  .ekd-field-input[type="file"]::file-selector-button { transition: none; }
 }
 
 /* --- Choices ------------------------------------------------------------- */
@@ -4302,6 +4325,198 @@ dialog .ekd-field-numbers,
   .ekd-listbox-list .ekd-option-list-options > .ekd-option[data-active] > .ekd-option-icon,
   .ekd-listbox-list .ekd-option-list-options > .ekd-option[data-active] > .ekd-listbox-tick { color: HighlightText; }
   .ekd-listbox-list .ekd-option-list-options > .ekd-option[aria-disabled="true"] { color: GrayText; }
+}
+
+/* --- Loading ------------------------------------------------------------- */
+/* Loading: the sentence that says what is being loaded, over rows standing where
+   the content will. The rows are still, with no sweep and no pulse. */
+.ekd-loading-label {
+  margin: 0 0 var(--sp-3);
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  color: var(--fg-2);
+}
+.ekd-loading-rows {
+  background: var(--bg-surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+}
+.ekd-loading-row {
+  display: block;
+  padding: var(--sp-4);
+  border-block-end: 1px solid var(--rule-soft);
+}
+.ekd-loading-row:last-child { border-block-end: 0; }
+.ekd-loading-row::before {
+  content: "";
+  display: block;
+  inline-size: 60%;
+  block-size: var(--sp-3);
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface-2);
+}
+.ekd-loading-row:nth-child(3n + 2)::before { inline-size: 45%; }
+.ekd-loading-row:nth-child(3n)::before { inline-size: 70%; }
+@media (forced-colors: active) {
+  .ekd-loading-row::before { border: 1px solid GrayText; }
+}
+
+/* --- Date field ---------------------------------------------------------- */
+/* DateField: the text field of form.css with its button beside it, and the
+   calendar. The button is the password toggle's box (.ekd-field-toggle) holding
+   a glyph. The calendar is a native modal dialog on the raised surface, with a
+   hairline and the lifted shadow: from 760px it stands by its field, where the
+   component places it (data-placement), and narrower in the middle of the
+   window over the scrim. A day is a 40px square, 44px by touch, and narrows
+   with the box on a window too small for seven of them. --bg-raised carries
+   --fg-1 and --fg-2 as text; the chosen day is the accent's fill, today a
+   hairline ring, and a day out of range is faint and says so to a screen
+   reader. */
+.ekd-date-trigger {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: calc(40px * var(--scale));
+  padding: var(--sp-1);
+}
+.ekd-date-trigger:disabled {
+  background: var(--bg-surface-2);
+  color: var(--fg-3);
+  cursor: not-allowed;
+}
+.ekd-date-dialog {
+  --ekd-date-day: calc(40px * var(--scale));
+  box-sizing: border-box;
+  inline-size: calc(7 * var(--ekd-date-day) + 2 * var(--sp-3) + 2px);
+  max-inline-size: calc(100% - 2 * var(--sp-4));
+  max-block-size: calc(100% - 2 * var(--sp-4));
+  padding: var(--sp-3);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-raised);
+  color: var(--fg-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+}
+.ekd-date-dialog::backdrop { background: var(--overlay-scrim); }
+.ekd-date-dialog[data-placement] {
+  inset: auto;
+  margin: 0;
+}
+.ekd-date-dialog[data-placement]::backdrop { background: transparent; }
+/* It comes in as the list box's list does, from 2px off over --dur-fast, and
+   goes at once. */
+.ekd-date-dialog[open] { animation: ekd-date-in var(--dur-fast) var(--ease-soft); }
+@keyframes ekd-date-in {
+  from {
+    opacity: 0;
+    translate: 0 -2px;
+  }
+}
+.ekd-date-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.ekd-date-month {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-snug);
+  color: var(--fg-1);
+}
+.ekd-date-nav,
+.ekd-date-day {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  color: var(--fg-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-soft);
+}
+.ekd-date-nav {
+  inline-size: var(--ekd-date-day);
+  block-size: var(--ekd-date-day);
+  color: var(--fg-2);
+}
+.ekd-date-grid {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-block-start: var(--sp-2);
+}
+.ekd-date-grid th {
+  padding: 0 0 var(--sp-1);
+  font-family: var(--font-sans);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  color: var(--fg-2);
+  text-align: center;
+}
+.ekd-date-grid td {
+  block-size: var(--ekd-date-day);
+  padding: 0;
+  text-align: center;
+}
+.ekd-date-day {
+  inline-size: 100%;
+  block-size: var(--ekd-date-day);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+/* A day of the month before or after: there to fill its week, and to choose. It is pressable, so it is --fg-2
+   and not --fg-3, which is under 4.5:1 on this ground in sepia dark. */
+.ekd-date-day[data-beside] { color: var(--fg-2); }
+.ekd-date-nav:hover,
+.ekd-date-day:hover { background: var(--bg-surface-2); }
+.ekd-date-nav:active,
+.ekd-date-day:active { background: var(--accent-soft); }
+.ekd-date-day[aria-current="date"] { border-color: var(--rule-control); }
+.ekd-date-grid [aria-selected="true"] > .ekd-date-day {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.ekd-date-grid [aria-selected="true"] > .ekd-date-day:hover { background: var(--accent-hover); }
+.ekd-date-nav[aria-disabled="true"],
+.ekd-date-day[aria-disabled="true"] {
+  background: transparent;
+  color: var(--fg-4);
+  cursor: default;
+}
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-date-dialog { --ekd-date-day: calc(44px * var(--scale)); }
+  .ekd-date-trigger {
+    min-inline-size: calc(44px * var(--scale));
+    min-block-size: calc(44px * var(--scale));
+  }
+}
+@media (forced-colors: active) {
+  /* A transparent border is inked here, which would frame every day. */
+  .ekd-date-nav,
+  .ekd-date-day { border-color: Canvas; }
+  .ekd-date-day[aria-current="date"] { border-color: CanvasText; }
+  .ekd-date-grid [aria-selected="true"] > .ekd-date-day {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    /* Left to the theme, the focus ring is the accent on a system canvas, and can vanish on it. */
+    outline-color: CanvasText;
+  }
+  .ekd-date-nav[aria-disabled="true"],
+  .ekd-date-day[aria-disabled="true"] { color: GrayText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ekd-date-dialog[open] { animation: none; }
+  .ekd-date-nav,
+  .ekd-date-day { transition: none; }
 }
 
 /* --- Sync status --------------------------------------------------------- */

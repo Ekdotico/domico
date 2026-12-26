@@ -29,6 +29,12 @@
   "ChevronDownIcon": {
     "tabler": "chevron-down"
   },
+  "ChevronRightIcon": {
+    "tabler": "chevron-right"
+  },
+  "CalendarIcon": {
+    "tabler": "calendar"
+  },
   "DownloadIcon": {
     "tabler": "download"
   },

@@ -464,6 +464,8 @@ the platform's, and every attribute the native element takes passes through.
 | `Checkbox` | One native checkbox, inside its label | `styles/form.css` |
 | `Select` | The native select, for one choice from a list | `styles/form.css` |
 | `Listbox` | A button showing the chosen value, and a list of the package's own, for a toolbar or a panel | `styles/listbox.css`, with `styles/form.css` for the field and its label |
+| `DateField` | A field for one calendar date, typed or picked from a month grid | `styles/date-field.css`, with `styles/form.css` for the field and its label |
+| `Loading` | The sentence that says what is being loaded, over still rows that hold the room for it | `styles/loading.css` |
 | `FormFault` | The statement of a fault, at the head of a form or anywhere else on a page | `styles/form.css` |
 | `Dialog` | A modal dialog, on the native element | `styles/dialog.css` |
 | `Tooltip` | An explanation shown on hover and on focus | `styles/tooltip.css` |
@@ -716,6 +718,49 @@ every `data-page-bar` element, and is placed again on a scroll or a resize. In a
 
 **It submits nothing with a form**, and has no `required`. In a form, use
 `Select`.
+
+### The date field
+
+```tsx
+<DateField
+  id="consent-date" name="capturedAt" label="Date signed"
+  defaultValue="2026-12-26" max="2026-12-26"
+  pickerLabel="Choose the date signed"
+  previousMonthLabel="Previous month" nextMonthLabel="Next month"
+  invalidMessage="Enter a date on or before today, such as 26 December 2026."
+  error={state.fault.capturedAt}
+/>
+```
+
+In place of `<input type="date">`, which each browser draws its own way. It
+takes and gives the same ISO `YYYY-MM-DD` string (`defaultValue`, or `value`
+with `onChange`), with `name`, `min`, `max`, `required`, `disabled`, and
+`readOnly`, and it submits inside a plain `<form>` and follows the form's
+reset. The date is written in words, "26 December 2026", in `locale`, which is
+`en-GB` unless told.
+
+**Typed or picked.** The field reads ISO, figures in the locale's order with a
+four-figure year (`26/12/2026`), and the month in words. What it cannot read
+stays as typed and is submitted as typed, so the server says what is wrong with
+it. With `invalidMessage`, the browser also holds back a form without
+`noValidate` for such text, and for a day outside `min` to `max`. A `value` or
+`defaultValue` that is not ISO, such as the text a server hands back, is read
+the same way.
+
+**Before the script has run** what is typed into a server-rendered field is
+kept, and taken up when React attaches. Until then, and with no script at all,
+the typed text is not sent: the form carries the value the server rendered.
+
+**The calendar** is the Authoring Practices' date picker dialog, on a native
+`<dialog>`, so it stands over a `Dialog` the field is in. The week starts on
+Monday. The arrows move by a day and a week, Home and End to Monday and Sunday,
+Page Up and Page Down by a month, with Shift by a year, and Escape closes it and
+gives focus back to the button. From 760px it opens by the field; narrower, in
+the middle of the window.
+
+The package supplies no words but the names of months and days, which are the
+platform's: `label`, `pickerLabel`, `previousMonthLabel`, and `nextMonthLabel`
+are required.
 
 ### The width of a form
 

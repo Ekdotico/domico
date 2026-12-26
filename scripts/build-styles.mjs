@@ -2,7 +2,7 @@
 /**
  * Assemble the shipped stylesheets.
  *
- * Thirty-six entries, so a consumer can take as much or as little as it needs.
+ * Thirty-eight entries, so a consumer can take as much or as little as it needs.
  * Tokens are separate again, so the values can be had without any of the
  * opinions.
  *
@@ -32,6 +32,8 @@
  *   styles/opening-sequence.css
  *   styles/button.css
  *   styles/form.css           the fields, the select, the choices and the form fault together
+ *   styles/date-field.css     the date field's button and calendar; the field itself is form.css
+ *   styles/loading.css        the loading placeholder
  *   styles/dialog.css
  *   styles/tooltip.css
  *   styles/kbd.css            the key hint
@@ -220,6 +222,8 @@ const COMPONENTS = [
   // the label, the hint and the message, and a form that renders one of them
   // renders the others.
   ['form', ['Form fields', 'Choices', 'Form fault'], 'the form controls and the form fault'],
+  ['date-field', ['Date field'], 'the date field and its calendar'],
+  ['loading', ['Loading'], 'the loading placeholder'],
   // The dialog draws the double rule under its title, and the editor draws it round a table: both entries carry it, so
   // an application that imports one and not the other still has it.
   ['dialog', ['Double rule', 'Dialog'], 'the dialog and its double rule'],

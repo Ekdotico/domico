@@ -727,7 +727,7 @@ every `data-page-bar` element, and is placed again on a scroll or a resize. In a
   defaultValue="2026-12-26" max="2026-12-26"
   pickerLabel="Choose the date signed"
   previousMonthLabel="Previous month" nextMonthLabel="Next month"
-  invalidMessage="Enter a date on or before 26 December 2026."
+  invalidMessage="Enter a date on or before today, such as 26 December 2026."
   error={state.fault.capturedAt}
 />
 ```
@@ -743,7 +743,13 @@ reset. The date is written in words, "26 December 2026", in `locale`, which is
 four-figure year (`26/12/2026`), and the month in words. What it cannot read
 stays as typed and is submitted as typed, so the server says what is wrong with
 it. With `invalidMessage`, the browser also holds back a form without
-`noValidate` for such text, and for a day outside `min` to `max`.
+`noValidate` for such text, and for a day outside `min` to `max`. A `value` or
+`defaultValue` that is not ISO, such as the text a server hands back, is read
+the same way.
+
+**Before the script has run** what is typed into a server-rendered field is
+kept, and taken up when React attaches. Until then, and with no script at all,
+the typed text is not sent: the form carries the value the server rendered.
 
 **The calendar** is the Authoring Practices' date picker dialog, on a native
 `<dialog>`, so it stands over a `Dialog` the field is in. The week starts on

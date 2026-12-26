@@ -13041,11 +13041,17 @@ async function withDateField(element, run) {
   const proto = window.HTMLDialogElement.prototype;
   proto.showModal = function showModal() {
     this.setAttribute('open', '');
+    this.had = document.activeElement;
     this.querySelector('button')?.focus();
   };
+  // Closing gives focus back to what had it, as the platform does. A click focuses nothing here, as in Safari, so what
+  // had it is not the calendar's button unless the component focused the button itself.
   proto.close = function close() {
     if (!this.hasAttribute('open')) return;
     this.removeAttribute('open');
+    // Wherever focus is by now: React takes the calendar's buttons out before the effect that closes it.
+    document.activeElement?.blur();
+    this.had?.focus();
     setTimeout(() => this.dispatchEvent(new window.Event('close')), 0);
   };
   const view = await mount(element);
@@ -13085,6 +13091,8 @@ await it('parseDate reads ISO, figures in the locale\'s order and months in word
   for (const [text, iso] of [
     ['2027-01-03', '2027-01-03'], ['3/1/2027', '2027-01-03'], ['03.01.2027', '2027-01-03'], ['3 January 2027', '2027-01-03'],
     ['3 jan 2027', '2027-01-03'], ['January 3, 2027', '2027-01-03'], ['29 February 2028', '2028-02-29'], ['  ', ''],
+    // Engines cut September differently, so both cuts are read whichever this one writes.
+    ['3 Sep 2027', '2027-09-03'], ['3 Sept 2027', '2027-09-03'], ['3 sept. 2027', '2027-09-03'],
   ]) assert.equal(parseDate(text, 'en-GB'), iso, `"${text}"`);
   for (const text of ['31 February 2027', '29/2/2027', '3/1/27', '2027-13-01', 'soon', '3 Janus 2027']) {
     assert.equal(parseDate(text, 'en-GB'), null, `"${text}" was taken for a day`);
@@ -13214,10 +13222,12 @@ await it('DateField keeps the calendar between min and max', () =>
 await it('DateField\'s Escape closes its calendar alone, inside a Dialog too, and a read-only or disabled field opens none', async () => {
   let asked = 0;
   await withDateField(
-    h(Dialog, { open: true, onClose: () => asked++, title: 'Enrol' }, h(DateField, { id: 'd', label: 'Date', ...WORDS })),
+    h(Dialog, { open: true, onClose: () => asked++, title: 'Enrol' }, h('button', { type: 'button', className: 'first' }, 'First'), h(DateField, { id: 'd', label: 'Date', ...WORDS })),
     async (field) => {
       const outer = field.dialog;
       const inner = outer.querySelector('dialog');
+      const first = outer.querySelector('button.first');
+      first.focus();
       await field.click(field.button);
       const cancel = new window.Event('cancel', { cancelable: true });
       await act(async () => inner.dispatchEvent(cancel));
@@ -13227,6 +13237,11 @@ await it('DateField\'s Escape closes its calendar alone, inside a Dialog too, an
       assert.ok(outer.open, 'the dialog round the field closed with the calendar');
       assert.equal(asked, 0, 'the dialog round the field was asked to close');
       same(document.activeElement, field.button, 'focus did not return to the button');
+
+      first.focus();
+      await field.click(field.button);
+      await field.click(inner.querySelector('[data-date][tabindex="0"]'));
+      same(document.activeElement, field.button, 'choosing a day did not return focus to the button');
     },
   );
   await withDateField(h(DateField, { name: 'd', label: 'Date', readOnly: true, ...WORDS }), async (field) => {
@@ -13272,6 +13287,200 @@ await it('DateField keeps its text where the reset of its form is cancelled', ()
       await act(async () => field.$('form').reset());
       await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
       assert.equal(field.sent(), '2027-01-03');
+    },
+  ));
+
+await it('DateField focuses its button as it is pressed, and moving from February to March moves focus to another button', () =>
+  withDateField(h(DateField, { label: 'Date', defaultValue: '2027-02-10', ...WORDS }), async (field) => {
+    let focused = 0;
+    field.button.addEventListener('focus', () => focused++);
+    await field.click(field.button);
+    assert.equal(focused, 1, 'the button never had focus before the calendar opened');
+    // Both months start on a Monday, so 10 March stands in the very cell 10 February did.
+    const before = document.activeElement;
+    await field.press('PageDown');
+    assert.equal(field.on(), '2027-03-10');
+    assert.ok(document.activeElement !== before, 'the focused button was rewritten in place, which is not announced');
+  }));
+
+await it('DateField reads a value that is not ISO as typed text: the day it names, or else the text itself', async () => {
+  const changes = [];
+  const props = { name: 'd', label: 'Date', invalidMessage: 'Not a date.', onChange: (v) => changes.push(v), ...WORDS };
+  for (const given of ['3 January 2027', '3/1/2027']) {
+    await withDateField(h(DateField, { ...props, defaultValue: given }), async (field) => {
+      assert.equal(field.input.value, '3 January 2027', given);
+      assert.equal(field.sent(), '2027-01-03', given);
+      assert.equal(field.input.validationMessage, '', given);
+    });
+  }
+  for (const controlled of [false, true]) {
+    for (const given of ['31 February 2027', 'asdf']) {
+      await withDateField(h(DateField, { ...props, [controlled ? 'value' : 'defaultValue']: given }), async (field) => {
+        assert.equal(field.input.value, given, 'unreadable text is not shown');
+        assert.equal(field.sent(), given);
+        assert.equal(field.input.validationMessage, 'Not a date.');
+        await field.leave();
+        assert.equal(field.input.value, given);
+      });
+    }
+  }
+  assert.deepEqual(changes, [], 'onChange was called though nothing was changed');
+  await withDateField(h(DateField, { ...props, defaultValue: 'asdf' }), async (field) => {
+    await field.type('');
+    assert.equal(field.input.value, '', 'the cleared text came back');
+    assert.equal(field.sent(), '');
+    assert.equal(field.input.validationMessage, '');
+    assert.deepEqual(changes, ['']);
+  });
+});
+
+await it('DateField takes up what was typed before React attached, and says nothing where nothing was', async () => {
+  const server = await import('react-dom/server');
+  const { hydrateRoot } = await import('react-dom/client');
+  const write = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+  for (const [given, typed, shown, sent, told] of [
+    ['2026-12-16', null, '16 December 2026', '2026-12-16', []],
+    ['2026-12-16', '3 January 2027', '3 January 2027', '2027-01-03', ['2027-01-03']],
+    ['2026-12-16', '16/12/2026', '16/12/2026', '2026-12-16', []],
+    ['2026-12-16', 'asdf', 'asdf', 'asdf', ['']],
+    ['2026-12-16', '', '', '', ['']],
+    ['31 February 2027', null, '31 February 2027', '31 February 2027', []],
+    ['3 January 2027', null, '3 January 2027', '2027-01-03', []],
+  ]) {
+    const changes = [];
+    const element = h('form', null, h(DateField, { name: 'd', label: 'Date', defaultValue: given, onChange: (v) => changes.push(v), ...WORDS }));
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const errors = [];
+    const error = console.error;
+    // This process has a `window`, so the server render uses the layout effect and React 18 says so. A server has none.
+    console.error = (...args) => { if (!/useLayoutEffect does nothing on the server/.test(args[0])) errors.push(args.join(' ')); };
+    container.innerHTML = server.renderToString(element);
+    const input = container.querySelector('input.ekd-field-input');
+    if (typed != null) write.call(input, typed);
+    console.error = (...args) => errors.push(args.join(' '));
+    let root;
+    await act(async () => { root = hydrateRoot(container, element, { onRecoverableError: (e) => errors.push(e.message) }); });
+    console.error = error;
+    const what = `${given} with ${typed === null ? 'nothing' : `"${typed}"`} typed`;
+    assert.deepEqual(errors, [], `hydrating ${what} reported a mismatch`);
+    assert.equal(input.value, shown, what);
+    assert.equal(new window.FormData(container.querySelector('form')).get('d'), sent, what);
+    assert.deepEqual(changes, told, what);
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+await it('DateField\'s reset goes to the defaultValue it has when the reset runs, and drops what was typed', async () => {
+  for (const typed of [null, '5/1/2027', '31 February 2027']) {
+    let save;
+    function Saved() {
+      const [day, setDay] = React.useState('2026-12-16');
+      save = setDay;
+      return h('form', null, h(DateField, { name: 'd', label: 'Date', defaultValue: day, ...WORDS }));
+    }
+    await withDateField(h(Saved), async (field) => {
+      const reset = async (next) => {
+        await act(async () => {
+          if (next) save(next);
+          field.$('form').reset();
+        });
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      };
+      if (typed) await field.type(typed);
+      // The new default and the reset in one task, as a form action makes them.
+      await reset('2027-01-03');
+      assert.equal(field.input.value, '3 January 2027', `typed ${typed}`);
+      assert.equal(field.sent(), '2027-01-03', `typed ${typed}`);
+      await field.type('5/1/2027');
+      await reset();
+      assert.equal(field.sent(), '2027-01-03', 'a second reset left the typed day');
+      // A reset that runs before the new default is rendered still ends on it.
+      await act(async () => save('2027-03-09'));
+      assert.equal(field.input.value, '9 March 2027', 'a reset field stopped following its default');
+      assert.equal(field.sent(), '2027-03-09');
+    });
+  }
+  // Once the person has typed, even the day already there, a new default leaves the field alone.
+  let save;
+  function Saved() {
+    const [day, setDay] = React.useState('2026-12-16');
+    save = setDay;
+    return h(DateField, { name: 'd', label: 'Date', defaultValue: day, ...WORDS });
+  }
+  await withDateField(h(Saved), async (field) => {
+    await field.type('16/12/2026');
+    await field.leave();
+    await act(async () => save('2027-01-03'));
+    assert.equal(field.input.value, '16 December 2026', 'the field took a default over what was typed');
+    assert.equal(field.sent(), '2026-12-16');
+  });
+});
+
+await it('DateField shows its controlled value, over what was typed, when the value changes from outside', async () => {
+  let set;
+  const changes = [];
+  function Held() {
+    const [day, setDay] = React.useState('2026-12-16');
+    set = setDay;
+    return h(DateField, { name: 'd', label: 'Date', value: day, onChange: (v) => { changes.push(v); setDay(v); }, ...WORDS });
+  }
+  await withDateField(h(Held), async (field) => {
+    assert.equal(field.input.value, '16 December 2026');
+    await field.type('3/1/2027');
+    assert.equal(field.input.value, '3/1/2027');
+    assert.equal(field.sent(), '2027-01-03');
+    await act(async () => set('2027-02-05'));
+    assert.equal(field.input.value, '5 February 2027', 'the typed text stayed over the new value');
+    assert.equal(field.sent(), '2027-02-05');
+    await act(async () => set('31 February 2027'));
+    assert.equal(field.input.value, '31 February 2027');
+    assert.equal(field.sent(), '31 February 2027');
+    assert.deepEqual(changes, ['2027-01-03']);
+  });
+  // A parent that keeps its value keeps the field's.
+  await withDateField(h(DateField, { name: 'd', label: 'Date', value: '2026-12-16', onChange: () => {}, ...WORDS }), async (field) => {
+    await field.type('3/1/2027');
+    assert.equal(field.sent(), '2026-12-16', 'the field went its own way');
+    await field.leave();
+    assert.equal(field.input.value, '16 December 2026');
+  });
+});
+
+await it('DateField moves no day with the machine\'s time zone', async () => {
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ['Pacific/Pago_Pago', 'Pacific/Kiritimati']) {
+      process.env.TZ = tz;
+      await withDateField(h(DateField, { name: 'd', label: 'Date', defaultValue: '2026-12-16', ...WORDS }), async (field) => {
+        assert.equal(field.input.value, '16 December 2026', tz);
+        await field.click(field.button);
+        assert.equal(field.on(), '2026-12-16', tz);
+        await field.press('ArrowRight');
+        assert.equal(field.on(), '2026-12-17', tz);
+        await field.click(field.day('2026-12-17'));
+        assert.equal(field.sent(), '2026-12-17', tz);
+        await field.type('3/1/2027');
+        assert.equal(field.sent(), '2027-01-03', tz);
+      });
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+await it('DateField passes required to its input, and belongs to the form its form attribute names', () =>
+  withDateField(
+    h('div', null, h('form', { id: 'elsewhere' }), h(DateField, { form: 'elsewhere', name: 'd', label: 'Date', required: true, defaultValue: '2026-12-16', ...WORDS })),
+    async (field) => {
+      assert.ok(field.input.required, 'required never reaches the input');
+      assert.equal(new window.FormData(field.$('form')).get('d'), '2026-12-16');
+      await field.type('3/1/2027');
+      await act(async () => field.$('form').reset());
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      assert.equal(field.input.value, '16 December 2026');
     },
   ));
 

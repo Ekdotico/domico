@@ -2533,6 +2533,7 @@ dialog .ekd-field-numbers,
 @media (prefers-reduced-motion: reduce) {
   .ekd-field-input,
   .ekd-field-toggle { transition: none; }
+  .ekd-field-input[type="file"]::file-selector-button { transition: none; }
 }
 
 /* --- Choices ------------------------------------------------------------- */
@@ -4491,7 +4492,10 @@ dialog .ekd-field-numbers,
 }
 @media (pointer: coarse), (max-width: 759px) {
   .ekd-date-dialog { --ekd-date-day: calc(44px * var(--scale)); }
-  .ekd-date-trigger { min-inline-size: calc(44px * var(--scale)); }
+  .ekd-date-trigger {
+    min-inline-size: calc(44px * var(--scale));
+    min-block-size: calc(44px * var(--scale));
+  }
 }
 @media (forced-colors: active) {
   /* A transparent border is inked here, which would frame every day. */
@@ -4503,6 +4507,8 @@ dialog .ekd-field-numbers,
     background: Highlight;
     color: HighlightText;
     border-color: Highlight;
+    /* Left to the theme, the focus ring is the accent on a system canvas, and can vanish on it. */
+    outline-color: CanvasText;
   }
   .ekd-date-nav[aria-disabled="true"],
   .ekd-date-day[aria-disabled="true"] { color: GrayText; }

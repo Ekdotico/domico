@@ -62,7 +62,9 @@ export const longDate = (iso: string, locale: string) => formatDate(iso, locale,
 
 /** The number of the month a word names, in the locale: the long and the short name, as written in a date and alone. */
 function monthNamed(word: string, locale: string): number {
-  const wanted = word.toLocaleLowerCase(locale);
+  // September is cut to "Sep" by some engines and to "Sept" by others, and people write both.
+  const plain = (name: string) => name.toLocaleLowerCase(locale).replace(/\.$/, '').replace(/^sept$/, 'sep');
+  const wanted = plain(word);
   for (let month = 1; month <= 12; month++) {
     const iso = `2026-${pad(month)}-15`;
     for (const style of ['long', 'short'] as const) {
@@ -71,7 +73,7 @@ function monthNamed(word: string, locale: string): number {
         .formatToParts(fromIso(iso)!)
         .find((part) => part.type === 'month')!.value;
       for (const name of [alone, inDate]) {
-        if (name.toLocaleLowerCase(locale).replace(/\.$/, '') === wanted) return month;
+        if (plain(name) === wanted) return month;
       }
     }
   }

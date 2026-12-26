@@ -43,7 +43,13 @@ import { useBeforePaint } from './viewport.js';
  * says what is wrong with it and nothing is silently dropped. Where
  * `invalidMessage` is given, such text, and a day outside `min` to `max`, also
  * make the field invalid to the browser, which holds a form without
- * `noValidate` back as the native control does.
+ * `noValidate` back as the native control does. A `value` or `defaultValue`
+ * that is not ISO is read as typed text is: what names a day becomes that day,
+ * and what names none is shown and sent as it stands.
+ *
+ * **Before the script.** What is typed into a server-rendered field before React
+ * attaches is taken up when it does. Until then, and with no script at all, the
+ * typed text is not sent: the form carries the value the server rendered.
  *
  * **Typing.** See `parseDate`: ISO, figures in the locale's order with a
  * four-figure year, or the month in words. The text is rewritten in the long
@@ -83,7 +89,7 @@ export type DateFieldProps = FieldProps &
   > & {
     /** The chosen day, `YYYY-MM-DD`, or `''`. Give it with `onChange` to control the field. */
     value?: string;
-    /** The day the field starts with, and returns to when its form is reset. */
+    /** The day the field starts with, follows while untouched, and returns to when its form is reset. */
     defaultValue?: string;
     /** Called with the day, or `''` while the text names none. */
     onChange?: (value: string) => void;
@@ -137,29 +143,43 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const [own, setOwn] = useState(defaultValue);
-  const chosen = value ?? own;
+  // What the person made of the field. `null` while it is untouched, when it follows `defaultValue`, as a native one does.
+  const [own, setOwn] = useState<string | null>(null);
+  // The string the field was last given or set to: an ISO day, `''`, or a server's text that is neither.
+  const given = value ?? own ?? defaultValue;
+  const parsed = parseDate(given, locale);
+  const chosen = parsed ?? '';
   // What the person has typed and not left yet, or left and that names no day. `null`: the chosen day, written out.
   const [draft, setDraft] = useState<string | null>(null);
   const [seen, setSeen] = useState(value);
   if (value !== seen) {
     setSeen(value);
-    if (draft != null && (parseDate(draft, locale) ?? '') !== value) setDraft(null);
+    if (draft != null && (parseDate(draft, locale) ?? '') !== (value == null ? value : (parseDate(value, locale) ?? value))) setDraft(null);
   }
-  const read = draft == null ? chosen : parseDate(draft, locale);
+  const read = draft == null ? parsed : parseDate(draft, locale);
   // A bound that names no day is no bound, as in the native control.
   const first = min && fromIso(min) ? min : FIRST_DAY;
   const last = max && fromIso(max) ? max : LAST_DAY;
   const outside = (iso: string) => iso < first || iso > last;
   const inRange = (iso: string) => (iso < first ? first : iso > last ? last : iso);
-  const unread = draft != null && parseDate(draft, locale) == null ? draft : null;
+  const unread = read == null ? (draft ?? given) : null;
   const unfit = read == null || (read !== '' && outside(read));
 
   const set = (next: string) => {
-    if (next === chosen) return;
     setOwn(next);
-    onChange?.(next);
+    // Against the unreadable text itself where there is one, so that clearing the field drops it.
+    if (next !== (parsed ?? given)) onChange?.(next);
   };
+  const take = (text: string) => {
+    setDraft(text.trim() === '' ? null : text);
+    set(parseDate(text, locale) ?? '');
+  };
+
+  // Text typed before React attached is in the field and in no state. An untouched field's value is its default.
+  useBeforePaint(() => {
+    const node = inputRef.current!;
+    if (node.value !== node.defaultValue) take(node.value);
+  }, []);
 
   useEffect(() => {
     inputRef.current?.setCustomValidity(unfit && invalidMessage ? invalidMessage : '');
@@ -175,7 +195,8 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
       later = setTimeout(() => {
         if (event.defaultPrevented) return;
         setDraft(null);
-        setOwn(defaultValue);
+        // Untouched again, so whichever `defaultValue` there is by now or comes next: a form action brings one.
+        setOwn(null);
       });
     };
     owner.addEventListener('reset', reset);
@@ -183,7 +204,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
       clearTimeout(later);
       owner.removeEventListener('reset', reset);
     };
-  }, [defaultValue, form]);
+  }, [form]);
 
   const [open, setOpen] = useState(false);
   // The day the grid's one tab stop is on. Its month is the month shown.
@@ -315,16 +336,12 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
           id={fieldId}
           form={form}
           className="ekd-field-input"
-          value={draft ?? longDate(chosen, locale)}
+          value={draft ?? unread ?? longDate(chosen, locale)}
           disabled={disabled}
           readOnly={readOnly}
           aria-invalid={error != null || undefined}
           aria-describedby={describedBy(hint != null && hintId(fieldId), error != null && errorId(fieldId), describedby)}
-          onChange={(event) => {
-            const text = event.target.value;
-            setDraft(text.trim() === '' ? null : text);
-            set(parseDate(text, locale) ?? '');
-          }}
+          onChange={(event) => take(event.target.value)}
           onBlur={(event) => {
             if (draft != null && parseDate(draft, locale) != null) setDraft(null);
             onBlur?.(event);
@@ -339,7 +356,12 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
             aria-haspopup="dialog"
             aria-expanded={open}
             disabled={disabled}
-            onClick={openCalendar}
+            onClick={(event) => {
+              // Safari gives a pressed button no focus, and the platform gives focus back to what had it: a
+              // `Dialog` round the field, and not this button.
+              event.currentTarget.focus();
+              openCalendar();
+            }}
           >
             <CalendarIcon />
           </button>
@@ -426,9 +448,10 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
                       const iso = addDays(firstOfMonth, offset);
                       // Past the last day of 9999 there is no day, and the cell is empty.
                       if (addDays(iso, -offset) !== firstOfMonth) return <td key={n} />;
+                      // Keyed by the day, so that another month is another button, and focus moving to it is heard.
                       const beside = iso.slice(0, 7) !== cursor.slice(0, 7);
                       return (
-                        <td key={n} aria-selected={iso === read}>
+                        <td key={iso} aria-selected={iso === read}>
                           <button
                             type="button"
                             className="ekd-date-day"

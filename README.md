@@ -85,7 +85,7 @@ packages are being installed, and fatal when this one is.
 | `@ekdotico/domico/styles/appearance.css` | The appearance controls alone: the two switchers, the header row, and the menu |
 | `@ekdotico/domico/styles/primitives.css` | The layout primitives alone — Container, Stack, and Cluster |
 | `@ekdotico/domico/styles/frame.css` | The wide-screen frame: above 1920px the body is capped and centred on a slightly darker ground. Not in `styles.css`; taken by importing it |
-| `@ekdotico/domico/styles/badge.css` | One entry per component. The rest are `callout.css`, `figure.css`, `keyvalue.css`, `logo.css`, `section-rule.css`, `stat.css`, `table.css`, `margin-note.css`, `tabs.css`, `access-gate.css`, `nav-drawer.css`, `nav-shortcuts.css`, `on-this-page.css`, `doc-meta.css`, `opening-sequence.css`, `button.css`, `form.css`, `dialog.css`, `tooltip.css`, `kbd.css`, `page-heading.css`, `toolbar.css`, `menu.css`, `option-list.css`, `sync-status.css`, `avatar.css`, `editor.css`, and `code.css` |
+| `@ekdotico/domico/styles/badge.css` | One entry per component. The rest are `callout.css`, `figure.css`, `keyvalue.css`, `logo.css`, `section-rule.css`, `stat.css`, `table.css`, `margin-note.css`, `tabs.css`, `access-gate.css`, `nav-drawer.css`, `nav-shortcuts.css`, `nav-tree.css`, `command-dialog.css`, `on-this-page.css`, `doc-meta.css`, `opening-sequence.css`, `button.css`, `form.css`, `dialog.css`, `tooltip.css`, `kbd.css`, `page-heading.css`, `toolbar.css`, `menu.css`, `option-list.css`, `sync-status.css`, `avatar.css`, `editor.css`, and `code.css` |
 | `@ekdotico/domico/components` | The shared React components |
 | `@ekdotico/domico/icons` | The icon set: domico's own, built on Tabler, vendored, at the house stroke weight |
 | `@ekdotico/domico/theme` | Theme and mode switching, and the first-paint init script |
@@ -1218,6 +1218,60 @@ body scrolls the dialog, or the drawer, as a whole, footer included, and the
 footer follows the body: the prototype's does the same in both, and the drawer
 is a block, as the prototype's is, so its double rule keeps its height under a
 long body.
+
+### The command dialog
+
+`CommandDialog` is a quick find: a field and rows of named groups in a native
+modal dialog near the top of the window. The application gives the rows that
+match and matches them itself, so what is searched, and where the typed words
+go, stay its own.
+
+```tsx
+import { CommandDialog } from '@ekdotico/domico/components';
+import '@ekdotico/domico/styles/command-dialog.css';
+
+const opener = useRef<HTMLElement | null>(null);
+
+<Button onClick={(event) => { opener.current = event.currentTarget; setOpen(true); }}>
+  Search
+</Button>
+<CommandDialog
+  open={open}
+  onClose={() => setOpen(false)}
+  returnFocusRef={opener}
+  label="Quick find"
+  inputLabel="Search studies and pages"
+  closeLabel="Close"
+  query={query}
+  onQueryChange={setQuery}
+  groups={[{ id: 'go', label: 'Go to', items: match(pages, query) }]}
+  onSelect={(id) => { setOpen(false); go(id); }}
+  empty="Nothing found"
+  status={`${count} results`}
+/>
+```
+
+Focus stays in the field. Down and Up move through the rows of every group and
+stop at the ends, Page Up and Page Down move by eight, Enter chooses, and Escape,
+the close button and a press outside call `onClose`. The first row is the one
+Enter would choose until the reader moves, and only while they are moving does
+the field name a row to a screen reader, as `OptionList` does. So that Enter
+never chooses a row unheard, what is announced once the typing has stopped is
+`status` followed by the label of that row: "3 results. My work". So do not name
+the row in `status` as well, and give it words that read well before it, with no
+full stop of their own. An arrow pressed before then names the row itself, and
+the count is said alone. `footer` is a
+line saying which keys do what, and is not drawn on a narrow screen, so put
+nothing there a reader needs. A control in it takes focus when pressed; a press
+anywhere else in the dialog leaves focus in the field.
+
+Give `returnFocusRef` the control that opened it, taken from the press as above,
+which also serves two controls that open the same dialog. Focus goes back to
+whatever held it on opening, and Safari focuses nothing when a button is pressed,
+so without the ref a Safari reader is left at the top of the page. Where Safari
+focuses a container instead, such as a `<main tabIndex={-1}>` round the trigger,
+the ref is used too. The shortcut that opens it is the application's:
+`isShortcut` reads it and `shortcutAria` names it on the control.
 
 ### The tooltip
 
@@ -3912,6 +3966,47 @@ swipe back across it closes it. `open` and `onOpenChange` put it under outside
 control, for a shortcut that opens it on its search field, which
 `initialFocusRef` then names. The trigger renders where the component is
 placed, shows at 920px and below, and is the application's to position.
+
+### The navigation tree
+
+`NavTree` is the rows of a navigation that opens into itself: studies and their
+sections, pages and the pages under them. The application gives the rows, holds
+which are open, and draws its own router's link.
+
+```tsx
+import { NavTree } from '@ekdotico/domico/components';
+import '@ekdotico/domico/styles/nav-tree.css';
+
+<nav aria-label="Praktico">
+  <h2 id="yours">Your studies</h2>
+  <NavTree
+    aria-labelledby="yours"
+    items={[{ id: study.id, label: study.title, href: study.href, meta: 'Open', current, children: sections }]}
+    open={open}
+    onToggle={(id, next) => remember(id, next)}
+    toggleLabel={(item) => `Sections of ${item.label}`}
+    renderLink={(props) => <Link {...props} />}
+  />
+</nav>
+```
+
+It is a list of links with a button on each row that has rows under it, and not
+an ARIA `tree`: Tab moves through every link and button. Each level is indented
+one step, to five levels, so a deep tree still fits a narrow drawer. Put a
+`MenuButton` in a row's `actions`, or a button that adds a page, and give a menu
+`align="end"`, so that it opens inwards: a sidebar that scrolls clips a list
+that runs out of its side. By mouse in a wide window the actions take no room:
+they lie over the end of the row while the pointer is on it or one of them has
+focus. Where there is no hover, or the window is narrow, they are always drawn,
+beside the title or, where that would break its words, under it. A branch closed
+while focus is inside it hands focus to the row's button.
+
+For drag and drop, `rowProps` adds a ref and attributes to each row. A row holds
+a link and buttons, so it takes no `role`, `tabIndex` or name from them: what a
+drag library asks for belongs on a handle among the `actions`. `drop`
+draws where the dragged row would land: `before` or `after` a row, or `inside` it.
+The dragging itself is the application's, and a drag is never the only way: give
+the row an action that moves it.
 
 ### The on-this-page rail
 

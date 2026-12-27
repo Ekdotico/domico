@@ -210,7 +210,8 @@ CSS for what it renders, and two more ride on entries it already takes:
 locally is a defect, not a shortcut — and that includes the appearance control,
 which is one shared component and not three, and the skip link, which the three
 applications once wrote three different ways. It includes the chrome, too: the
-passcode page is `AccessGate`, the mobile drawer `NavDrawer`, the heading rail
+passcode page is `AccessGate`, the mobile drawer `NavDrawer`, the rows inside it
+`NavTree`, the quick find `CommandDialog`, the heading rail
 `OnThisPage`, and the intro `OpeningSequence`. Each takes its copy from you and
 imports no router, so pass the route as `closeKey` or `rescanKey` rather than
 writing a wrapper that reads it. `ekdotico-check discipline` reports a local

@@ -134,6 +134,10 @@ export {
   type OptionListTextAttributes,
 } from './optionListHelpers.js';
 
+// A field that finds things and begins them, in a modal dialog, with rows as
+// the option list draws them. The application matches the words itself.
+export { CommandDialog, type CommandDialogProps, type CommandGroup } from './CommandDialog.js';
+
 // A person as a picture, and the people who have a document open as a row of
 // them. Initials on the person's collaborator colour, with room for an image
 // later; the application passes every word a screen reader hears.
@@ -147,6 +151,16 @@ export { GateSubmitButton } from './GateSubmitButton.js';
 /** @supersedes MobileNav, ResearchMobileNav */
 export { NavDrawer } from './NavDrawer.js';
 export { OnThisPage } from './OnThisPage.js';
+// The rows of a navigation that opens into itself. The application gives the
+// rows, holds which are open, and draws its own router's link.
+export {
+  NavTree,
+  type NavTreeDrop,
+  type NavTreeItem,
+  type NavTreeLinkProps,
+  type NavTreeProps,
+  type NavTreeRowProps,
+} from './NavTree.js';
 export { InPageLinkDirection, type InPageLinkDirectionProps } from './InPageLinkDirection.js';
 /** @supersedes PageLoader */
 export { OpeningSequence } from './OpeningSequence.js';

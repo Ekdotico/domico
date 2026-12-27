@@ -1,0 +1,262 @@
+'use client';
+
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { ElementRef } from '../a11y/useModalSurface.js';
+import { SearchIcon, XIcon } from './icons.js';
+import { optionListKey, optionListNavigating, optionListOptionId, type OptionListItem } from './optionListHelpers.js';
+import { OptionRow, showRow } from './optionRow.js';
+import { useModalDialog } from './useModalDialog.js';
+import { useBeforePaint } from './viewport.js';
+
+export interface CommandGroup {
+  /** Part of an element id, so it holds no white space, and it is unique in the list. */
+  id: string;
+  /** What the rows under it are: "Go to". It names the group. */
+  label: string;
+  /** A group with no rows is not drawn. A row's `id` is unique across every group. */
+  items: readonly OptionListItem[];
+}
+
+export interface CommandDialogProps {
+  /** Whether the dialog is open. The application holds this. */
+  open: boolean;
+  /** Called on Escape, the close button and a press outside. Set `open` to false in it. */
+  onClose: () => void;
+  /** The dialog's name and the list's: "Quick find". */
+  label: string;
+  /** The field's name: "Search studies and pages". */
+  inputLabel: string;
+  placeholder?: string;
+  /** The close button's name. It is the way out on a phone, which has no Escape. */
+  closeLabel: string;
+  /** What has been typed. The application holds it, and matches it. */
+  query: string;
+  onQueryChange: (query: string) => void;
+  /** The rows that match, already matched and ordered. Nothing is filtered here. */
+  groups: readonly CommandGroup[];
+  /** A row was chosen. The application acts, and closes the dialog. */
+  onSelect: (id: string) => void;
+  /** Shown, and announced, where there are no rows. */
+  empty: string;
+  /**
+   * The count of rows in words: "3 results". It is announced once it has stood,
+   * followed by the row Enter would choose: "3 results. My work".
+   */
+  status: string;
+  /**
+   * The control that opens the dialog. Focus goes back to whatever held it on
+   * opening, and to this where nothing did: Safari does not focus a button that
+   * is pressed.
+   */
+  returnFocusRef?: ElementRef<HTMLElement>;
+  /** A line under the list saying which keys do what. It is not drawn on a narrow screen. */
+  footer?: ReactNode;
+  className?: string;
+}
+
+/** How long the count waits for the typing to stop, in milliseconds, as `OptionList`'s does. */
+const ANNOUNCE_AFTER_MS = 500;
+
+/**
+ * A field that finds things and begins them, over the current page.
+ *
+ *   const trigger = useRef<HTMLButtonElement>(null);
+ *
+ *   <button ref={trigger} onClick={() => setOpen(true)}>Search</button>
+ *   <CommandDialog open={open} onClose={() => setOpen(false)} returnFocusRef={trigger}
+ *     label="Quick find" inputLabel="Search studies and pages" closeLabel="Close"
+ *     query={query} onQueryChange={setQuery} groups={match(all, query)}
+ *     onSelect={go} empty="Nothing found" status="3 results" />
+ *
+ * A native modal `<dialog>` holding a combobox and a list box of named groups.
+ * Focus stays in the field. Down and Up move through the rows of every group,
+ * stopping at the ends, Page Up and Page Down by eight, Enter chooses, and Home
+ * and End stay the field's. The first row is the one Enter would choose until
+ * the reader moves; only while they are moving does the field name a row to a
+ * screen reader, as `OptionList` does, so that typing is not read over. Until
+ * then the announced count carries the row Enter would choose, and a count still
+ * waiting when they start is said without it.
+ *
+ * It matches nothing and ranks nothing: the application gives the rows that
+ * match, so what is searched, and where the typed words go, stay its own.
+ *
+ * Unlike `Dialog`, a press outside closes it: nothing typed here is work lost.
+ *
+ * The keyboard shortcut that opens it is the application's.
+ *
+ * Styles ship in `@ekdotico/domico/styles/command-dialog.css`.
+ */
+export function CommandDialog({
+  open,
+  onClose,
+  label,
+  inputLabel,
+  placeholder,
+  closeLabel,
+  query,
+  onQueryChange,
+  groups,
+  onSelect,
+  empty,
+  status,
+  returnFocusRef,
+  footer,
+  className,
+}: CommandDialogProps) {
+  const base = useId();
+  const listId = `${base}-list`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const modal = useModalDialog(open, onClose, { initialFocusRef: inputRef, returnFocusRef });
+
+  // The row the reader moved to, kept while it is among the rows given, and the
+  // first row otherwise.
+  const options = groups.flatMap((group) => group.items);
+  const [cursor, setCursor] = useState<{ id: string | null; navigating: boolean }>({ id: null, navigating: false });
+  const activeId = options.some((option) => option.id === cursor.id) ? cursor.id : (options[0]?.id ?? null);
+
+  useEffect(() => {
+    if (!open) setCursor({ id: null, navigating: false });
+  }, [open]);
+
+  // Again when the words or the rows change, which can move a row that kept its id out of sight.
+  const order = options.map((option) => option.id).join(' ');
+  useBeforePaint(() => {
+    if (open && activeId != null && listRef.current) showRow(listRef.current, optionListOptionId(listId, activeId));
+  }, [open, activeId, query, order]);
+
+  // One region, filled after the dialog is up and after the typing has stopped.
+  // What Enter would choose goes with the count. While the arrows name the rows themselves nothing new is said, but a
+  // count still waiting goes alone: the row it was about to name is one the reader has left.
+  const active = options.find((option) => option.id === activeId);
+  const text = !active ? empty : cursor.navigating ? null : `${status}. ${active.label}`;
+  const [said, setSaid] = useState('');
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!open) setSaid('');
+    else if (text === null && timer.current === undefined) return;
+    clearTimeout(timer.current);
+    timer.current = !open
+      ? undefined
+      : setTimeout(() => {
+          timer.current = undefined;
+          setSaid(text ?? status);
+        }, ANNOUNCE_AFTER_MS);
+  }, [open, text, status]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  // A press that began on the backdrop: a selection dragged out of the field ends there too.
+  const pressedOutside = useRef(false);
+  // Where the pointer last was. WebKit reports a move to the row a scroll has brought under a pointer at rest, and
+  // that row is not the reader's: only a pointer seen somewhere else has moved.
+  const pointer = useRef<string | null>(null);
+
+  return (
+    <dialog
+      {...modal}
+      className={['ekd-command', className].filter(Boolean).join(' ')}
+      aria-label={label}
+      // A press anywhere but the field would take focus out of it. What the application put in the footer to take
+      // focus may have it.
+      onMouseDown={(event) => {
+        const target = event.target as Element;
+        const control = target.closest('button, a, input, select, textarea, label, [tabindex]');
+        if (target !== inputRef.current && !control?.closest('.ekd-command-footer')) event.preventDefault();
+      }}
+      onPointerDown={(event) => {
+        pressedOutside.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (pressedOutside.current && event.target === event.currentTarget) onClose();
+        pressedOutside.current = false;
+      }}
+    >
+      <div className="ekd-command-bar">
+        <SearchIcon className="ekd-command-glyph" size={18} />
+        <input
+          ref={inputRef}
+          className="ekd-command-input"
+          type="text"
+          role="combobox"
+          aria-label={inputLabel}
+          aria-expanded={options.length > 0}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={cursor.navigating && activeId != null ? optionListOptionId(listId, activeId) : undefined}
+          placeholder={placeholder}
+          value={query}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          onChange={(event) => {
+            setCursor({ id: null, navigating: false });
+            onQueryChange(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            // Never a form round the dialog's to submit, with a row to choose or none; a composition's Enter is its own.
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault();
+            const result = optionListKey(event, { options, activeId });
+            const navigating = optionListNavigating(event, result, cursor.navigating);
+            // Escape is the dialog's own, which the platform brings as `cancel`.
+            if (!result || 'dismiss' in result) {
+              if (navigating !== cursor.navigating) setCursor({ id: activeId, navigating });
+              return;
+            }
+            event.preventDefault();
+            if ('activeId' in result) setCursor({ id: result.activeId, navigating });
+            // A key held down chooses nothing: not the first row as the dialog opens under it, nor a row twice.
+            else if (!event.repeat) onSelect(result.select);
+          }}
+        />
+        <button type="button" className="ekd-command-close" aria-label={closeLabel} onClick={onClose}>
+          <XIcon size={18} />
+        </button>
+      </div>
+      <div
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        aria-label={label}
+        hidden={options.length === 0}
+        // Not a Tab stop: a box that scrolls is one of its own accord in Chromium and Firefox.
+        tabIndex={-1}
+        className="ekd-option-list-options ekd-command-list"
+      >
+        {groups.map((group) =>
+          group.items.length === 0 ? null : (
+            <div key={group.id} role="group" aria-labelledby={`${base}-group-${group.id}`}>
+              <div id={`${base}-group-${group.id}`} role="presentation" className="ekd-command-group">
+                {group.label}
+              </div>
+              {group.items.map((option) => (
+                <OptionRow
+                  key={option.id}
+                  id={optionListOptionId(listId, option.id)}
+                  role="option"
+                  aria-selected={option.id === activeId}
+                  icon={option.icon}
+                  label={option.label}
+                  detail={option.detail}
+                  onPointerMove={({ clientX, clientY }) => {
+                    const at = `${clientX},${clientY}`;
+                    const moved = pointer.current !== null && pointer.current !== at;
+                    pointer.current = at;
+                    if (moved && option.id !== activeId) setCursor({ id: option.id, navigating: false });
+                  }}
+                  onClick={() => onSelect(option.id)}
+                />
+              ))}
+            </div>
+          ),
+        )}
+      </div>
+      {options.length === 0 && <p className="ekd-option-list-empty">{empty}</p>}
+      {footer != null && <div className="ekd-command-footer">{footer}</div>}
+      <span className="ekd-option-list-announce" role="status">
+        {said}
+      </span>
+    </dialog>
+  );
+}

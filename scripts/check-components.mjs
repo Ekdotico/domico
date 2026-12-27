@@ -2738,6 +2738,12 @@ await it('Dialog takes a footer, an origin and a drawer, and keeps its name, its
   await view.rerender(page(false, { kind: 'drawer' }));
   await settle();
   assert.ok(document.activeElement === opener, 'focus did not return from the drawer to its opener');
+  // Full is the same element too.
+  await view.rerender(page(true, { kind: 'full' }));
+  assert.equal(dialog.getAttribute('data-kind'), 'full', 'a full dialog is not marked as one');
+  await view.rerender(page(false, { kind: 'full' }));
+  await settle();
+  assert.ok(document.activeElement === opener, 'focus did not return from the full dialog to its opener');
   await view.unmount();
   delete proto.showModal;
   delete proto.close;
@@ -6672,6 +6678,17 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   assert.equal(inside(REDUCED, '.ekd-dialog[open]', 'animation'), 'none', 'reduced motion still plays the dialog\'s entry');
   assert.equal(inside(REDUCED, '.ekd-dialog[data-kind="drawer"][open]', 'animation'), 'none', 'reduced motion still slides the drawer');
   assert.equal(inside(REDUCED, '.ekd-dialog[open]::backdrop', 'animation'), 'none');
+  // Full: the window less 16px, the header and footer fixed and the body scrolling. It is laid out as a column only
+  // while open, or a closed one would be drawn.
+  const FULL = '.ekd-dialog[data-kind="full"]';
+  assert.equal(val(FULL, 'inline-size'), 'calc(100% - 2 * var(--sp-4))');
+  assert.equal(val(FULL, 'block-size'), 'calc(100% - 2 * var(--sp-4))');
+  assert.equal(val(FULL, 'max-inline-size'), 'none', 'the dialog\'s 100% less 32px still bounds a full one');
+  assert.equal(val(FULL, 'display'), undefined, 'a closed full dialog is displayed');
+  assert.equal(val(`${FULL}[open]`, 'display'), 'flex');
+  assert.equal(val(`${FULL} > .ekd-dialog-body`, 'overflow'), 'auto', 'a long document has nothing to scroll it');
+  assert.equal(val(`${FULL} > .ekd-dialog-body`, 'min-block-size'), '0', 'the body cannot be shorter than what it holds');
+  assert.equal(inside('@media (max-width: 759px)', FULL, 'block-size'), '100dvh', 'a narrow window leaves the page round a full dialog');
   // The exit: the component closes at once and the engine holds the drawing, for --dur-fast, with display and overlay
   // transitions on the closed state, only where overlay is known; the closed dialog takes no press, and the drawer
   // slides out as it came. Nothing waits on a timer or on transitionend.

@@ -6697,7 +6697,7 @@ await it('The button\'s danger variants, the menu\'s rows and hairline, and the 
   assert.equal(val(FULL, 'display'), undefined, 'a closed full dialog is displayed');
   assert.equal(val(`${FULL}[open]`, 'display'), 'flex');
   assert.equal(val(`${FULL} > .ekd-dialog-body`, 'overflow'), 'auto', 'a long document has nothing to scroll it');
-  assert.equal(val(`${FULL} > .ekd-dialog-body`, 'min-block-size'), '0', 'the body cannot be shorter than what it holds');
+  assert.equal(val(`${FULL} > .ekd-dialog-body`, 'min-block-size'), '96px', 'a short window squeezes the body to nothing');
   assert.equal(inside('@media (max-width: 759px)', FULL, 'block-size'), '100dvh', 'a narrow window leaves the page round a full dialog');
   // The exit: the component closes at once and the engine holds the drawing, for --dur-fast, with display and overlay
   // transitions on the closed state, only where overlay is known; the closed dialog takes no press, and the drawer

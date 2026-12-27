@@ -1186,7 +1186,12 @@ length, such as a document opened inside an application. It fills the window but
 for 16px on each side, and the whole window below 760px. The heading row and the
 footer stay where they are and the body scrolls. The body is a column there and
 not the grid, so a child that takes `flex: 1` and `min-block-size: 0` fills the
-height that is left.
+height that is left. In a window too short for the heading, the footer and a
+few lines of body, the whole dialog scrolls instead.
+
+A body that scrolls and holds nothing Tab reaches takes a tab stop itself,
+named by the title, so that a keyboard can scroll it. A child of yours that
+scrolls by itself needs the same from you: `tabIndex={0}`, a role and a name.
 
 `footer` holds the actions, under a hairline that runs the width of the dialog,
 at its end edge, in the order written: the way out first, the way forward last

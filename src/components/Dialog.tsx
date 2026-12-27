@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
-import type { ElementRef } from '../a11y/useModalSurface.js';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { tabbableWithin, type ElementRef } from '../a11y/useModalSurface.js';
 import { XIcon } from './icons.js';
 import { useModalDialog } from './useModalDialog.js';
 
@@ -54,6 +54,10 @@ import { useModalDialog } from './useModalDialog.js';
  *
  * Nothing here closes on a press outside. A press that misses the dialog by a
  * few pixels would discard what was typed into it.
+ *
+ * A body that scrolls and holds nothing Tab reaches takes a tab stop and the
+ * dialog's name itself, or no key could scroll it. A part of the body that
+ * scrolls by itself owes the same, and the application writes it.
  *
  * Styles ship in `@ekdotico/domico/styles/dialog.css`.
  */
@@ -155,6 +159,37 @@ export function Dialog({
     },
   });
 
+  // Focus lands on the close button, outside the body, and no key pressed there reaches a body that scrolls: in
+  // WebKit a full dialog holding only text could not be read past its first screen from a keyboard. Where Tab has
+  // nothing to land on inside, the body is that thing. Measured while open, after focus has been placed, and again
+  // whenever what it holds or the room it has changes.
+  const body = useRef<HTMLDivElement>(null);
+  const [reach, setReach] = useState(false);
+  useEffect(() => {
+    const element = body.current;
+    const view = element?.ownerDocument.defaultView;
+    if (!open || !element || !view?.ResizeObserver) return;
+    const look = () =>
+      setReach(
+        element.scrollHeight > element.clientHeight &&
+          view.getComputedStyle(element).overflowY === 'auto' &&
+          tabbableWithin(element).length === 0,
+      );
+    const sized = new view.ResizeObserver(look);
+    const measure = () => {
+      sized.disconnect();
+      for (const part of [element, ...element.children]) sized.observe(part);
+      look();
+    };
+    const changed = new view.MutationObserver(measure);
+    changed.observe(element, { childList: true, subtree: true, characterData: true, attributes: true });
+    measure();
+    return () => {
+      sized.disconnect();
+      changed.disconnect();
+    };
+  }, [open]);
+
   return (
     <dialog
       {...modal}
@@ -176,7 +211,13 @@ export function Dialog({
         ) : null}
       </div>
       <hr className="ekd-double-rule ekd-dialog-rule" aria-hidden="true" />
-      <div className="ekd-dialog-body">{children}</div>
+      <div
+        ref={body}
+        className="ekd-dialog-body"
+        {...(reach ? { tabIndex: 0, role: 'group', 'aria-labelledby': titleId } : {})}
+      >
+        {children}
+      </div>
       {footer != null ? <div className="ekd-dialog-footer">{footer}</div> : null}
     </dialog>
   );

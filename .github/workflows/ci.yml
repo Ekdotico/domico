@@ -128,6 +128,15 @@ jobs:
       - name: Components behave as specified
         run: pnpm check:components
 
+      # Whether a keyboard can scroll is a question for an engine that lays out,
+      # and Safari's is the one that answered it differently. One Node line is
+      # enough: what is asked is about the browser.
+      - name: A keyboard can scroll a dialog, in WebKit
+        if: matrix.node == 26
+        run: |
+          pnpm exec playwright install --with-deps webkit
+          pnpm check:browser
+
       # A document that bans a pattern must not contain it.
       - name: Visual ruleset passes its own rules
         run: pnpm check:ruleset

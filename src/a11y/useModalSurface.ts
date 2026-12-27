@@ -169,8 +169,10 @@ export function useModalSurface({
       // A native modal dialog above this surface, or inside it, has the keyboard:
       // the browser keeps Tab in it and closes it on Escape. Cycling here would
       // cancel the key and then try a stop the dialog has made inert.
-      const dialog = doc.activeElement?.closest('dialog');
-      if (dialog && !dialog.contains(surface) && dialog.matches(':modal')) return;
+      // The document is asked, not the focused element: focus can be on the body
+      // while such a dialog is up, as when the focused control is removed.
+      const dialogs = [...doc.querySelectorAll('dialog[open]')];
+      if (dialogs.some((dialog) => !dialog.contains(surface) && dialog.matches(':modal'))) return;
       if (event.key === 'Escape') {
         // An input method is composing, and Escape cancels its candidate.
         // 229 is what a keydown reports in engines that fire it before

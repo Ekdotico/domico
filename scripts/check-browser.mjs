@@ -212,6 +212,21 @@ await it('a dialog opened over the drawer keeps its own Tab and Escape', async (
   assert.equal(await focused(), 'second', 'Tab does not move in the dialog');
   await page.keyboard.press('Shift+Tab');
   assert.equal(await focused(), 'first', 'Shift+Tab does not move in the dialog');
+  // Focus can fall to the body under the dialog, as when the focused control is removed.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Tab');
+  assert.ok(
+    await page.evaluate(() => Boolean(document.activeElement.closest('dialog'))),
+    'Tab from the body does not reach the dialog',
+  );
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Escape');
+  await page.locator('#first').waitFor({ state: 'detached' });
+  assert.notEqual(await page.evaluate(() => window.drawerAsked), false, 'Escape from the body closed the drawer');
+  // Asked for again, to see the same from inside the dialog.
+  await page.locator('#ask').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#first').focus();
   await page.keyboard.press('Escape');
   await page.locator('#first').waitFor({ state: 'detached' });
   assert.notEqual(await page.evaluate(() => window.drawerAsked), false, 'the same Escape closed the drawer');

@@ -49,6 +49,12 @@ export interface CommandDialogProps {
    * is pressed.
    */
   returnFocusRef?: ElementRef<HTMLElement>;
+  /**
+   * A line between the field and the rows about the list itself: that some of it is still loading, or could not be
+   * loaded. It is seen with other rows listed, where a row at the end of them would not be. It is not a live region:
+   * say the same in `status`, which is.
+   */
+  notice?: string;
   /** A line under the list saying which keys do what. It is not drawn on a narrow screen. */
   footer?: ReactNode;
   className?: string;
@@ -100,6 +106,7 @@ export function CommandDialog({
   empty,
   status,
   returnFocusRef,
+  notice,
   footer,
   className,
 }: CommandDialogProps) {
@@ -131,6 +138,8 @@ export function CommandDialog({
   const active = options.find((option) => option.id === activeId);
   const text = !active ? empty : cursor.navigating ? null : `${status}. ${active.label}`;
   const [said, setSaid] = useState('');
+  // Counts the rows chosen, so that what follows one is waited for and said afresh.
+  const [chosen, setChosen] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (!open) setSaid('');
@@ -142,8 +151,17 @@ export function CommandDialog({
           timer.current = undefined;
           setSaid(text ?? status);
         }, ANNOUNCE_AFTER_MS);
-  }, [open, text, status]);
+  }, [open, text, status, chosen]);
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // A chosen row may leave the dialog open and change the list, as a row that loads again does. The arrows are then no
+  // longer naming rows, so the outcome is announced, and the region is emptied first so the same words are said again.
+  const choose = (id: string) => {
+    setCursor((was) => ({ id: was.id, navigating: false }));
+    setSaid('');
+    setChosen((n) => n + 1);
+    onSelect(id);
+  };
 
   // A press that began on the backdrop: a selection dragged out of the field ends there too.
   const pressedOutside = useRef(false);
@@ -207,13 +225,14 @@ export function CommandDialog({
             event.preventDefault();
             if ('activeId' in result) setCursor({ id: result.activeId, navigating });
             // A key held down chooses nothing: not the first row as the dialog opens under it, nor a row twice.
-            else if (!event.repeat) onSelect(result.select);
+            else if (!event.repeat) choose(result.select);
           }}
         />
         <button type="button" className="ekd-command-close" aria-label={closeLabel} onClick={onClose}>
           <XIcon size={18} />
         </button>
       </div>
+      {notice != null && <p className="ekd-command-notice">{notice}</p>}
       <div
         ref={listRef}
         id={listId}
@@ -239,13 +258,15 @@ export function CommandDialog({
                   icon={option.icon}
                   label={option.label}
                   detail={option.detail}
+                  detailHidden={option.detailHidden}
+                  meta={option.meta}
                   onPointerMove={({ clientX, clientY }) => {
                     const at = `${clientX},${clientY}`;
                     const moved = pointer.current !== null && pointer.current !== at;
                     pointer.current = at;
                     if (moved && option.id !== activeId) setCursor({ id: option.id, navigating: false });
                   }}
-                  onClick={() => onSelect(option.id)}
+                  onClick={() => choose(option.id)}
                 />
               ))}
             </div>

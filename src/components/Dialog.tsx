@@ -65,6 +65,7 @@ export function Dialog({
   closeLabel,
   headingLevel = 2,
   initialFocusRef,
+  returnFocusRef,
   footer,
   origin,
   kind = 'dialog',
@@ -84,6 +85,11 @@ export function Dialog({
   headingLevel?: 2 | 3 | 4;
   /** Where focus lands on opening. Defaults to the first control inside. */
   initialFocusRef?: ElementRef<HTMLElement>;
+  /**
+   * Where focus goes on closing where nothing held it on opening: Safari focuses no button that is pressed, so a
+   * dialog opened by one has nothing to give focus back to unless it is named here.
+   */
+  returnFocusRef?: ElementRef<HTMLElement>;
   /**
    * The actions, under a hairline at the foot of the dialog, at its end edge, in the order they are written: the
    * way out first and the way forward last, as `<Button>Cancel</Button><Button variant="primary">Save</Button>`.
@@ -120,6 +126,7 @@ export function Dialog({
 
   const modal = useModalDialog(open, onClose, {
     initialFocusRef,
+    returnFocusRef,
     // Where it comes from, written for the entry's keyframes: a fiftieth of the way from the middle of the window
     // to the point, along the line, and above or below by the side of the middle the point is on. A custom
     // property the stylesheet sets for itself; without a point the stylesheet's own values, a rise from below,

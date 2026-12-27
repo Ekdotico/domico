@@ -1560,6 +1560,17 @@
 }
 .ekd-navtree-link:focus-visible,
 .ekd-navtree-toggle:focus-visible { outline-offset: -2px; }
+/* `oneLine`: the whole name is the link's title, and a row the keyboard is on
+   shows all of it, since a title is for a pointer alone. */
+.ekd-navtree[data-one-line] .ekd-navtree-label,
+.ekd-navtree[data-one-line] .ekd-navtree-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ekd-navtree[data-one-line] .ekd-navtree-link:focus-visible :is(.ekd-navtree-label, .ekd-navtree-meta) {
+  white-space: normal;
+}
 /* The current row has a frame of its own, 2px of the ring's colour: the ring
    stands a pixel inside it, or focus would only thicken it. */
 /* A descendant and not a child: `renderLink` may wrap the link. */
@@ -1951,6 +1962,11 @@
   color: inherit;
   cursor: text;
   transition: border-color var(--dur-fast) var(--ease-soft);
+}
+/* --fg-2: it is read as the page's name, so it owes a text's contrast. */
+.ekd-editable-title-input::placeholder {
+  color: var(--fg-2);
+  opacity: 1;
 }
 .ekd-editable-title-input:hover { border-color: var(--rule-control); }
 .ekd-editable-title-input:focus-visible { border-color: var(--accent); }
@@ -4293,6 +4309,19 @@ dialog .ekd-field-numbers,
   font-feature-settings: "ss01", "cv11", "calt" 0;
   font-size: var(--fs-xs);
 }
+/* A second line of the row, under the label: the words around a match, say.
+   The row wraps for it alone, and the line takes the row's whole width. */
+.ekd-option:has(> .ekd-option-meta) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.ekd-option-meta {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  color: var(--fg-2);
+  font-size: var(--fs-xs);
+}
 /* The active option, which stands where a focus ring would if the list took
    focus. Two things, and neither is the hue: the
    boundary appears, in --accent, which is 4.42:1 at its least against the
@@ -4444,6 +4473,14 @@ dialog .ekd-field-numbers,
 .ekd-command-close:hover {
   background: var(--bg-surface-2);
   color: var(--fg-1);
+}
+.ekd-command-notice {
+  flex: none;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-block-end: 1px solid var(--rule);
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
 }
 .ekd-command-list { padding: var(--sp-1); }
 .ekd-command-group {
@@ -5290,6 +5327,94 @@ button.ekd-sync-control:hover {
 .ekd-editor :where(li)::marker {
   color: var(--fg-3);
   font-variant-numeric: oldstyle-nums tabular-nums;
+}
+
+/* A check list: each item's box, then its text. The box is the platform's own,
+   in the accent, so it is drawn and named as a checkbox everywhere. Its label
+   is the target, a full 44px by touch. A done item's text is quieter, and the
+   box already says that it is done. */
+.ekd-editor ul[data-type="taskList"] {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.ekd-editor ul[data-type="taskList"] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.ekd-editor ul[data-type="taskList"] > li > label {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: calc(24px * var(--scale));
+  block-size: 1lh;
+}
+.ekd-editor ul[data-type="taskList"] > li > label > input {
+  inline-size: calc(16px * var(--scale));
+  block-size: calc(16px * var(--scale));
+  margin: 0;
+  accent-color: var(--accent);
+}
+/* The text follows its label in the item and is not a second block of it, so it
+   takes no space above (the rule for blocks in a list item gives it some). */
+.ekd-editor ul[data-type="taskList"] > li > div {
+  flex: 1;
+  min-inline-size: 0;
+  margin-block-start: 0;
+}
+.ekd-editor li[data-checked="true"] > div { color: var(--fg-2); }
+
+/* A toggle: its button, then its summary and what the button shows and hides.
+   The editor draws `div[data-type="details"]` with the button first, sets the
+   button's `aria-expanded`, and hides `[data-details]` with `hidden`. A native
+   `details` opens at a press on its summary, which is text being typed. */
+.ekd-editor div[data-type="details"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--sp-1);
+}
+.ekd-editor div[data-type="details"] > button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: calc(24px * var(--scale));
+  block-size: 1lh;
+  padding: 0;
+  background: transparent;
+  color: var(--fg-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.ekd-editor div[data-type="details"] > button:dir(rtl) > svg { scale: -1 1; }
+.ekd-editor div[data-type="details"] > button[aria-expanded="true"] > svg { rotate: 90deg; }
+.ekd-editor div[data-type="details"] > button[aria-expanded="true"]:dir(rtl) > svg { rotate: -90deg; }
+.ekd-editor div[data-type="details"] > div { min-inline-size: 0; }
+.ekd-editor div[data-type="details"] > div > summary {
+  display: block;
+  font-weight: var(--fw-semi);
+}
+.ekd-editor div[data-type="details"] > div > * + * { margin-block-start: 0.7em; }
+/* A target of 44px by touch that stays on the first line of the text: it takes
+   back, above and below, what it has over the line. */
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-editor ul[data-type="taskList"] > li > label,
+  .ekd-editor div[data-type="details"] > button {
+    inline-size: calc(44px * var(--scale));
+    block-size: calc(44px * var(--scale));
+    margin-block: calc((1lh - calc(44px * var(--scale))) / 2);
+  }
+}
+
+/* A link to a page of the same collection, with its icon on the line. The icon
+   marks it, so it takes no link arrow as well. */
+.ekd-editor a[data-page-id]::after { content: none; }
+.ekd-editor [data-page-id] > svg {
+  display: inline;
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-end: 0.25em;
+  vertical-align: -0.125em;
 }
 
 /* A quotation from a source: the bare rule in the margin that rule 13 permits,

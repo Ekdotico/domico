@@ -12,6 +12,8 @@ export function OptionRow({
   label,
   detail,
   detailInName = true,
+  detailHidden,
+  meta,
   children,
   ...row
 }: Omit<HTMLAttributes<HTMLDivElement>, 'className'> & {
@@ -19,6 +21,8 @@ export function OptionRow({
   label: ReactNode;
   detail?: string;
   detailInName?: boolean;
+  detailHidden?: boolean;
+  meta?: ReactNode;
 }) {
   return (
     <div {...row} className="ekd-option">
@@ -29,10 +33,11 @@ export function OptionRow({
       )}
       <span className="ekd-option-label">{label}</span>
       {detail != null && (
-        <span className="ekd-option-detail" aria-hidden={detailInName ? undefined : true}>
+        <span className={detailHidden ? 'sr-only' : 'ekd-option-detail'} aria-hidden={detailInName ? undefined : true}>
           {detail}
         </span>
       )}
+      {meta != null && <span className="ekd-option-meta">{meta}</span>}
       {children}
     </div>
   );

@@ -14064,4 +14064,146 @@ await it('CommandDialog says the count alone where the arrows have named a row b
     }
   }));
 
+// --- Pages on screen (0.60.0) -------------------------------------------------
+await it('NavTree oneLine holds each row to one line and gives the whole name on hover', async () => {
+  const seen = [];
+  const tree = (extra) => h(NavTree, {
+    'aria-label': 'Your studies', items: NAV, open: new Set(['s1']), onToggle() {}, toggleLabel: pagesOf, ...extra,
+    renderLink: (props) => { seen.push(props.title); return h('a', props); },
+  });
+  const view = await mount(tree({}));
+  const list = () => view.container.firstElementChild;
+  assert.equal(list().hasAttribute('data-one-line'), false);
+  assert.equal(view.container.querySelector('a[title]'), null, 'a title nobody asked for');
+  seen.length = 0;
+  await view.rerender(tree({ oneLine: true }));
+  assert.ok(list().hasAttribute('data-one-line'), 'the list is not marked for the rule that holds a row to one line');
+  assert.equal(view.container.querySelector('a[href="/studies/interviews"]').getAttribute('title'), 'Study interviews');
+  assert.ok(seen.includes('Team'), 'the application\'s link is not given the name');
+  await view.unmount();
+
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../dist/styles/nav-tree.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = css.match(/\.ekd-navtree\[data-one-line\][^{]*\.ekd-navtree-label[^{]*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /white-space:\s*nowrap/);
+  assert.match(rule, /text-overflow:\s*ellipsis/);
+  assert.match(css, /\[data-one-line\][^{]*:focus-visible[^{]*\{[^}]*white-space:\s*normal/, 'the keyboard cannot read a name that was cut');
+});
+
+await it('CommandDialog says what follows a row chosen with the arrows', () =>
+  withCommand(async (find) => {
+    const clock = fakeClock();
+    try {
+      const said = () => find.$('.ekd-command [role="status"]').textContent;
+      await find.set(true);
+      await find.press('ArrowDown');
+      await clock.tick(600);
+      await find.press('Enter');
+      assert.deepEqual(find.log, ['interviews']);
+      await find.give([{ id: 'do', label: 'Create', items: [{ id: 'task', label: 'New task' }] }]);
+      await clock.tick(600);
+      assert.equal(said(), '1 results. New task', 'the outcome of the chosen row is never said');
+      // The same words as before the choice are said again: the region was emptied by it.
+      await find.press('ArrowDown');
+      await find.press('Enter');
+      assert.equal(said(), '', 'the words from before the choice still stand, so the same words are not said again');
+      await clock.tick(600);
+      assert.equal(said(), '1 results. New task');
+    } finally {
+      clock.restore();
+    }
+  }));
+
+await it('CommandDialog shows a notice where one is given, and nothing where none is', async () => {
+  await withCommand(async (find) => {
+    await find.set(true);
+    assert.equal(find.$('.ekd-command-notice'), null);
+  });
+  await withCommand(async (find) => {
+    await find.set(true);
+    const notice = find.$('.ekd-command-notice');
+    assert.equal(notice?.textContent, 'Loading tasks');
+    assert.ok(!notice.closest('[role="listbox"]'), 'a notice among the options');
+    assert.ok(!notice.closest('[role="status"]') && !notice.hasAttribute('role'), 'a second voice beside the status region');
+  }, { notice: 'Loading tasks' });
+});
+
+await it('CommandDialog keeps a hidden detail in the row\'s name, and gives a row a second line', () =>
+  withCommand(async (find) => {
+    await find.set(true);
+    await find.give([{ id: 'go', label: 'Tasks in Interviews', items: [
+      { id: 'a', label: 'Team', detail: 'in Interviews', detailHidden: true },
+      { id: 'b', label: 'Guide', meta: h(React.Fragment, null, 'the ', h('mark', null, 'guide'), ' says') },
+    ] }]);
+    const [first, second] = find.options();
+    assert.equal(first.querySelector('.ekd-option-detail'), null, 'a hidden detail is drawn');
+    assert.equal(first.querySelector('.sr-only')?.textContent, 'in Interviews', 'a hidden detail is out of the name');
+    const meta = second.querySelector('.ekd-option-meta');
+    assert.equal(meta?.textContent, 'the guide says');
+    assert.ok(meta.querySelector('mark'));
+  }));
+
+await it('EditableTitle draws the application\'s placeholder while the title is empty, and names the heading by it', async () => {
+  const view = await mount(h(EditableTitle, { label: 'Page title', value: '', placeholder: 'Untitled', onSave() {} }));
+  const heading = view.container.querySelector('h1');
+  const field = heading.querySelector('textarea');
+  assert.equal(field.getAttribute('placeholder'), 'Untitled');
+  assert.equal(heading.getAttribute('aria-label'), 'Untitled', 'an empty field is an empty heading');
+  assert.equal(view.container.querySelector('.ekd-editable-title-box').getAttribute('data-value'), 'Untitled', 'the box is not the size of the placeholder');
+  await view.rerender(h(EditableTitle, { label: 'Page title', value: 'Plan', placeholder: 'Untitled', onSave() {} }));
+  assert.equal(heading.hasAttribute('aria-label'), false, 'the placeholder names a heading that has a title');
+  await view.rerender(h(EditableTitle, { label: 'Page title', value: '', placeholder: 'Untitled', readOnly: true, onSave() {} }));
+  assert.equal(view.container.querySelector('h1').textContent, 'Untitled');
+  await view.unmount();
+});
+
+await it('Dialog returns focus to the named control where nothing held it on opening', async () => {
+  const proto = window.HTMLDialogElement.prototype;
+  proto.showModal = function showModal() {
+    this.setAttribute('open', '');
+    this.querySelector('button')?.focus();
+  };
+  proto.close = function close() {
+    this.removeAttribute('open');
+    setTimeout(() => this.dispatchEvent(new window.Event('close')), 0);
+  };
+  const button = React.createRef();
+  const page = (open) => h('div', null,
+    h('button', { id: 'named', ref: button }, 'Restore'),
+    h(Dialog, { open, onClose() {}, title: 'Restore page', closeLabel: 'Close', returnFocusRef: button }, 'Text'));
+  const view = await mount(page(false));
+  document.activeElement?.blur();
+  await view.rerender(page(true));
+  await view.rerender(page(false));
+  same(document.activeElement, button.current, 'focus was lost on closing');
+  await view.unmount();
+  delete proto.showModal;
+  delete proto.close;
+});
+
+await it('TextArea and DateField keep a hidden label for a screen reader', async () => {
+  const view = await mount(h('div', null,
+    h(TextArea, { label: 'Description', labelHidden: true }),
+    h(DateField, { label: 'Start', labelHidden: true, pickerLabel: 'Choose a date', previousMonthLabel: 'Previous month', nextMonthLabel: 'Next month' })));
+  const labels = [...view.container.querySelectorAll('label')];
+  assert.equal(labels.length, 2);
+  for (const label of labels) {
+    assert.ok(label.classList.contains('sr-only'), `the ${label.textContent} label is drawn`);
+    assert.ok(document.getElementById(label.htmlFor));
+  }
+  assert.equal(view.container.querySelector('textarea').hasAttribute('labelhidden'), false);
+  await view.unmount();
+});
+
+await it('the editor stylesheet sets a check list and a toggle', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../dist/styles/editor.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\[data-type="taskList"\]/);
+  assert.match(css, /\[data-checked="true"\]/);
+  assert.match(css, /\[data-type="details"\]/);
+  assert.match(css, /aria-expanded="true"/);
+  assert.match(css, /li > div \{[^}]*margin-block-start:\s*0/, 'a check box stands a line above its text');
+  assert.match(css, /a\[data-page-id\]::after \{\s*content:\s*none/, 'a page link draws an arrow beside its icon');
+});
+
 console.log(`check:components — ${cases} cases: the a11y helpers, and the components' names, roles and focus, against jsdom`);

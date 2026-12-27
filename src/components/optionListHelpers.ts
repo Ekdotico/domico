@@ -26,6 +26,13 @@ export interface OptionListItem {
   /** A second, quieter text beside the label: the command that inserts it, "/h1". */
   detail?: string;
   /**
+   * Keeps `detail` in the row's name for a screen reader and takes it off the page: a study that the group's heading
+   * already names to a sighted reader.
+   */
+  detailHidden?: boolean;
+  /** A second line under the label, part of the row's name: the words around a match, with its own `<mark>`. */
+  meta?: ReactNode;
+  /**
    * What stands before the label: an icon, set at 18px with its own `size`, or a character, which the list sets
    * in the serif (a section sign, a pilcrow, a dagger). A picture of the option, hidden from a screen reader,
    * which hears the label.

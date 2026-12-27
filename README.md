@@ -3143,6 +3143,35 @@ warning, and `LightbulbIcon` for a tip.
 For the type of a callout and for the depth of a table of contents, three
 answers each, use a `RadioGroup`. A person sees all three at once.
 
+### The check list, the toggle, and a link to a page
+
+`styles/editor.css` styles the markup below. The application's editor draws it.
+
+```html
+<ul data-type="taskList">
+  <li data-checked="true">
+    <label contenteditable="false"><input type="checkbox" checked aria-label="Book the rooms" /></label>
+    <div><p>Book the rooms</p></div>
+  </li>
+</ul>
+
+<div data-type="details">
+  <button type="button" contenteditable="false" aria-expanded="false" aria-label="Show what is under Method">
+    <!-- ChevronRightIcon -->
+  </button>
+  <div>
+    <summary>Method</summary>
+    <div data-details hidden><p>Twelve interviews.</p></div>
+  </div>
+</div>
+
+<a data-page-id="…" href="…"><!-- PageIcon -->Interview guide</a>
+```
+
+The checkbox is named by the application, since its text is beside it and not
+in its label. A toggle is not a native `details`, whose summary opens at a
+press: the summary here is text being typed, and the button alone opens it.
+
 ### The code block
 
 ```tsx

@@ -632,6 +632,8 @@ export function OptionList({
               label={marked(option.label, query)}
               detail={option.detail}
               detailInName={detailInName}
+              detailHidden={option.detailHidden}
+              meta={option.meta}
               onPointerMove={() => {
                 if (option.id !== activeId) onActiveChange(option.id);
               }}

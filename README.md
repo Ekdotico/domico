@@ -1164,7 +1164,7 @@ wrapper. The prototype's values, by the owner's decision of 3 December 2026
 row, so the title and the rule stand where they do without one. The window
 keeps 16px at the dialog's sides, and 24px above and below from 760px wide.
 
-**The footer, the origin and the drawer.**
+**The footer, the origin, the drawer and the sizes.**
 
 ```tsx
 <Dialog
@@ -1175,7 +1175,23 @@ keeps 16px at the dialog's sides, and 24px above and below from 760px wide.
   <form id="rename">…</form>
 </Dialog>
 <Dialog kind="drawer" open={open} onClose={close} title="Settings" closeLabel="Close">…</Dialog>
+<Dialog kind="drawer" size="wide" open={open} onClose={close} title="Task" closeLabel="Close">…</Dialog>
+<Dialog size="full" open={open} onClose={close} title="Field notes.pdf" closeLabel="Close">…</Dialog>
 ```
+
+`size` gives a dialog or a drawer more room than its kind does; without it
+nothing changes. `wide` is 560px at most, and a wide drawer is never wider than
+the window: a record read beside its list. `full` is for something read at
+length, such as a document opened inside an application. It fills the window but
+for 16px on each side, and the whole window below 760px. The heading row and the
+footer stay where they are and the body scrolls. The body is a column there and
+not the grid, so a child that takes `flex: 1` and `min-block-size: 0` fills the
+height that is left. In a window too short for the heading, the footer and a
+few lines of body, the whole dialog scrolls instead.
+
+A body that scrolls and holds nothing Tab reaches takes a tab stop itself,
+named by the title, so that a keyboard can scroll it. A child of yours that
+scrolls by itself needs the same from you: `tabIndex={0}`, a role and a name.
 
 `footer` holds the actions, under a hairline that runs the width of the dialog,
 at its end edge, in the order written: the way out first, the way forward last

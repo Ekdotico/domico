@@ -3296,6 +3296,55 @@ dialog .ekd-field-numbers,
 @keyframes ekd-drawer-in-rtl {
   from { translate: -100% 0; }
 }
+/* The sizes, for a dialog or a drawer that needs more room than its kind gives.
+   They follow the drawer's rules and take their place where the two meet. */
+.ekd-dialog[data-size="wide"] {
+  inline-size: calc(560px * var(--scale));
+}
+.ekd-dialog[data-kind="drawer"][data-size="wide"] {
+  inline-size: min(calc(560px * var(--scale)), 100%);
+}
+/* Full: the window, for something read at length, such as a document opened
+   inside an application. 16px of the page shows round it from 760px wide, and
+   below that it takes the whole window. The heading row and the footer stay;
+   the body takes what is left and scrolls. The body is a column and not the
+   grid, so that one child can take the height that is left (`flex: 1` on a
+   child, with `min-block-size: 0`). Only while open: a closed dialog keeps the
+   platform's `display: none`. In a window too short for the heading, the
+   footer and 96px of body between them, the dialog scrolls whole, so that
+   the footer is never cut off. */
+.ekd-dialog[data-size="full"] {
+  inline-size: calc(100% - 2 * var(--sp-4));
+  max-inline-size: none;
+  block-size: calc(100% - 2 * var(--sp-4));
+  max-block-size: none;
+  margin: auto;
+}
+.ekd-dialog[data-size="full"][open] {
+  display: flex;
+  flex-direction: column;
+}
+.ekd-dialog[data-size="full"] > .ekd-dialog-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-block-size: calc(96px * var(--scale));
+  overflow: auto;
+}
+/* The body where it is itself the tab stop. Inside its own edge, which the
+   dialog would otherwise clip. */
+.ekd-dialog-body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (max-width: 759px) {
+  .ekd-dialog[data-size="full"] {
+    inline-size: 100%;
+    block-size: 100dvh;
+    border-width: 0;
+    border-radius: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .ekd-dialog[open],
   .ekd-dialog[data-kind="drawer"][open],

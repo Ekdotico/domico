@@ -1,0 +1,194 @@
+/**
+ * What only a real engine can say, asked of WebKit: whether a keyboard can
+ * scroll. `check:components` runs in jsdom, which lays nothing out and scrolls
+ * nothing, and a full dialog whose text no key could reach passed it.
+ *
+ * The built package is loaded in a page with React's own UMD build behind an
+ * import map, so no bundler is needed. Run after `pnpm build`, and once
+ * `pnpm exec playwright install webkit` has fetched the engine.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+import { webkit } from 'playwright';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const require = createRequire(import.meta.url);
+const installed = (name, file) => require.resolve(`${name}/package.json`).replace(/package\.json$/, file);
+const ORIGIN = 'http://domico.test';
+
+/** React's UMD build behind the names the compiled components import. */
+const SHIMS = {
+  'react.js': `const R = window.React;
+export default R;
+export const { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, createElement, Fragment } = R;`,
+  'jsx-runtime.js': `const R = window.React;
+export const Fragment = R.Fragment;
+export const jsx = (type, props, key) => R.createElement(type, key === undefined ? props : { ...props, key });
+export const jsxs = jsx;`,
+};
+
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dialog</title>
+<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/reset.css"><link rel="stylesheet" href="/dialog.css">
+<script src="/react.umd.js"></script><script src="/react-dom.umd.js"></script>
+<script type="importmap">{"imports":{"react":"/react.js","react/jsx-runtime":"/jsx-runtime.js"}}</script>
+</head><body><div id="root"></div><script type="module">
+import { Dialog } from '/dist/src/components/Dialog.js';
+const h = window.React.createElement;
+const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
+const app = window.ReactDOM.createRoot(document.getElementById('root'));
+window.show = ({ props, paragraphs, control, footer }) => app.render(h(Dialog,
+  { open: true, onClose: () => {}, title: 'Field notes', ...props,
+    footer: footer ? [h('button', { key: 'a', type: 'button' }, 'Cancel'), h('button', { key: 'b', type: 'button' }, 'Save')] : undefined },
+  control ? h('button', { type: 'button' }, 'In the body') : null, text(paragraphs)));
+window.ready = true;
+</script></body></html>`;
+
+const FILES = {
+  '/tokens.css': [`${root}tokens/generated/tokens.css`, 'text/css'],
+  '/reset.css': [`${root}dist/styles/reset-only.css`, 'text/css'],
+  '/dialog.css': [`${root}dist/styles/dialog.css`, 'text/css'],
+  '/react.umd.js': [installed('react', 'umd/react.production.min.js'), 'text/javascript'],
+  '/react-dom.umd.js': [installed('react-dom', 'umd/react-dom.production.min.js'), 'text/javascript'],
+};
+
+const browser = await webkit.launch();
+const faults = [];
+
+async function open(options, viewport = { width: 1000, height: 600 }) {
+  const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+  page.on('pageerror', (error) => faults.push(error.message));
+  await page.route(`${ORIGIN}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const shim = SHIMS[path.slice(1)];
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
+    if (shim) return route.fulfill({ contentType: 'text/javascript', body: shim });
+    const [file, contentType] = FILES[path] ?? (path.startsWith('/dist/') ? [root + path.slice(1), 'text/javascript'] : []);
+    return file ? route.fulfill({ contentType, body: readFileSync(file) }) : route.fulfill({ status: 404 });
+  });
+  await page.goto(`${ORIGIN}/`);
+  await page.waitForFunction(() => window.ready);
+  await page.evaluate((given) => window.show(given), options);
+  await page.locator('dialog[open]').waitFor();
+  return page;
+}
+
+/** How far anything in the dialog has been scrolled. */
+const scrolled = (page) =>
+  page.evaluate(() => {
+    const dialog = document.querySelector('dialog[open]');
+    return dialog.scrollTop + dialog.querySelector('.ekd-dialog-body').scrollTop;
+  });
+
+/** PageDown from where focus lands, then from each stop Tab reaches. Safari's Tab is Alt+Tab here. */
+async function scrollsByKeyboard(page) {
+  for (let stop = 0; stop < 5; stop++) {
+    await page.keyboard.press('PageDown');
+    try {
+      await page.waitForFunction(() => {
+        const dialog = document.querySelector('dialog[open]');
+        return dialog.scrollTop + dialog.querySelector('.ekd-dialog-body').scrollTop > 0;
+      }, null, { timeout: 600 });
+      return true;
+    } catch {
+      await page.keyboard.press('Alt+Tab');
+    }
+  }
+  return false;
+}
+
+const body = (page) =>
+  page.evaluate(() => {
+    const element = document.querySelector('dialog[open] .ekd-dialog-body');
+    const title = document.querySelector('dialog[open] .ekd-dialog-title');
+    return {
+      tabindex: element.getAttribute('tabindex'),
+      role: element.getAttribute('role'),
+      named: element.getAttribute('aria-labelledby') === title.id,
+    };
+  });
+
+const failures = [];
+async function it(name, run) {
+  try {
+    await run();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failures.push(name);
+    console.log(`FAIL ${name}\n     ${error.message.split('\n')[0]}`);
+  }
+}
+
+const SIZES = [
+  ['a dialog', {}],
+  ['a wide dialog', { size: 'wide' }],
+  ['a full dialog', { size: 'full' }],
+  ['a drawer', { kind: 'drawer' }],
+  ['a wide drawer', { kind: 'drawer', size: 'wide' }],
+  ['a full drawer', { kind: 'drawer', size: 'full' }],
+];
+
+for (const [name, size] of SIZES) {
+  for (const closeLabel of ['Close', undefined]) {
+    await it(`a keyboard scrolls ${name} that holds only text, ${closeLabel ? 'with' : 'without'} a close button`, async () => {
+      const page = await open({ props: { ...size, closeLabel }, paragraphs: 80 });
+      assert.equal(await scrolled(page), 0);
+      assert.ok(await scrollsByKeyboard(page), 'no key scrolls it');
+      await page.close();
+    });
+  }
+}
+
+await it('a full body that scrolls and holds no control is a tab stop with the dialog’s name', async () => {
+  const page = await open({ props: { size: 'full', closeLabel: 'Close' }, paragraphs: 80 });
+  await page.waitForFunction(() => document.querySelector('.ekd-dialog-body').hasAttribute('tabindex'), null, { timeout: 2000 });
+  assert.deepEqual(await body(page), { tabindex: '0', role: 'group', named: true });
+  await page.close();
+});
+
+for (const [name, options] of [
+  ['that holds a control', { paragraphs: 80, control: true }],
+  ['that does not scroll', { paragraphs: 2 }],
+]) {
+  await it(`a full body ${name} adds no tab stop`, async () => {
+    const page = await open({ props: { size: 'full', closeLabel: 'Close' }, ...options });
+    await page.waitForTimeout(300);
+    assert.deepEqual(await body(page), { tabindex: null, role: null, named: false });
+    await page.close();
+  });
+}
+
+await it('a body whose text arrives after it opened takes the stop then', async () => {
+  const given = { props: { size: 'full', closeLabel: 'Close' }, paragraphs: 1 };
+  const page = await open(given);
+  await page.evaluate((next) => window.show(next), { ...given, paragraphs: 80 });
+  await page.waitForFunction(() => document.querySelector('.ekd-dialog-body').getAttribute('tabindex') === '0', null, { timeout: 2000 });
+  await page.close();
+});
+
+await it('in a short window a long title leaves the body its room and the footer whole', async () => {
+  const title = 'Interview protocol for the longitudinal study of study habits and sleep among first year undergraduates, spring cohort, version four';
+  const page = await open({ props: { size: 'full', closeLabel: 'Close', title }, paragraphs: 40, footer: true }, { width: 320, height: 256 });
+  const found = await page.evaluate(() => {
+    const dialog = document.querySelector('dialog[open]');
+    dialog.scrollTop = dialog.scrollHeight;
+    const footer = dialog.querySelector('.ekd-dialog-footer').getBoundingClientRect();
+    return {
+      body: dialog.querySelector('.ekd-dialog-body').clientHeight,
+      under: Math.round(footer.bottom - dialog.getBoundingClientRect().bottom),
+    };
+  });
+  assert.ok(found.body >= 96, `the body is ${found.body}px`);
+  assert.ok(found.under <= 0, `${found.under}px of the footer cannot be reached`);
+  await page.close();
+});
+
+await browser.close();
+if (faults.length > 0) failures.push(`page errors: ${faults.join('; ')}`);
+if (failures.length > 0) {
+  console.error(`\n${failures.length} failed`);
+  process.exit(1);
+}

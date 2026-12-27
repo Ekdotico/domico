@@ -69,6 +69,7 @@ export function Dialog({
   footer,
   origin,
   kind = 'dialog',
+  size,
   id,
   className,
   'aria-describedby': describedby,
@@ -108,12 +109,18 @@ export function Dialog({
    * `drawer`: a dialog docked at the inline end of the window, full height and 320px wide at most, which slides in
    * from that edge. The same element, with the same focus, Escape and name; for a panel of settings or
    * a menu that a reader reads beside the page and not over the middle of it.
-   *
-   * `full`: a dialog filling the window, the whole of it below 760px, for something read at length, such as a
-   * document. The heading row and the footer stay and the body scrolls; the body is a column, so one child can take
-   * the height that is left.
    */
-  kind?: 'dialog' | 'drawer' | 'full';
+  kind?: 'dialog' | 'drawer';
+  /**
+   * More room than the kind gives by itself (440px for a dialog, 320px for a drawer).
+   *
+   * `wide`: 560px at most, and no more than the window: a drawer that holds a record beside its list.
+   *
+   * `full`: the window, all of it below 760px, for something read at length, such as a document. The heading
+   * row and the footer stay and the body scrolls; the body is a column, so one child can take the height that
+   * is left.
+   */
+  size?: 'wide' | 'full';
   id?: string;
   className?: string;
   /** The id of an element inside that describes the dialog. */
@@ -153,7 +160,8 @@ export function Dialog({
       {...modal}
       id={id}
       className={['ekd-dialog', className].filter(Boolean).join(' ')}
-      data-kind={kind === 'dialog' ? undefined : kind}
+      data-kind={kind === 'drawer' ? 'drawer' : undefined}
+      data-size={size}
       aria-labelledby={titleId}
       aria-describedby={describedby}
     >

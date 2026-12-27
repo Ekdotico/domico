@@ -564,7 +564,9 @@ counter's `count` measuring as the browser does.
 
 `TextField`, `PasswordField`, `OneTimeCodeField`, `TextArea`, and `Checkbox`
 each hand their native element to a `ref`. `Checkbox` takes `labelHidden`, for a
-box in a row of a table, described under The table below.
+box in a row of a table, described under The table below. `TextArea` and
+`DateField` take it too: the label stays the field's name for a screen reader
+and leaves the page, where what is round the field already says it.
 
 ```tsx
 <RadioGroup id="kind" name="kind" legend="Kind of feedback" required
@@ -932,7 +934,8 @@ ring and the danger border stay.
 | Prop | |
 |---|---|
 | `value` | The saved title. The component holds the draft; a new `value` replaces it. |
-| `label` | The accessible name. Required, with no default, and no placeholder or status text either. |
+| `label` | The accessible name. Required, with no default, and no status text either. |
+| `placeholder` | The application's words for a title nobody has given, such as "Untitled": drawn while the field is empty, and the heading's name then, which would otherwise be empty. It takes the title's `lang`. |
 | `onSave(value)` | On Enter and when focus leaves, only if the draft differs from `value`. May return a promise. |
 | `pending` | A save is in flight. Sets `aria-busy` and `aria-disabled`, ignores typing, Enter and Escape, and does not disable the field. |
 | `error` | The message, under the heading, named by `aria-describedby`, with `aria-invalid` on the field. The tie holds with no `id` given: the component makes one of its own. |
@@ -1131,7 +1134,9 @@ The native `<dialog>`, opened with `showModal()`. The platform makes the page
 behind it inert, keeps Tab inside, and returns focus to the control that opened
 it; the component adds no focus trap of its own and no `aria-modal`. It is named
 by its heading. WebKit does not focus a button on a click, so there a dialog
-opened with the pointer gives focus back to the body, as the platform does.
+opened with the pointer gives focus back to the body, as the platform does,
+unless `returnFocusRef` names the button. It is used only where nothing held
+focus on opening, and takes a ref to the button's element.
 
 The application holds `open`, and the dialog on screen follows it. Escape and
 the close button call `onClose`, and the dialog closes when `open` becomes
@@ -1264,6 +1269,13 @@ the count is said alone. `footer` is a
 line saying which keys do what, and is not drawn on a narrow screen, so put
 nothing there a reader needs. A control in it takes focus when pressed; a press
 anywhere else in the dialog leaves focus in the field.
+
+A chosen row may leave the dialog open, as a row that loads a list again does.
+What follows it is announced afresh, even where the words are the same as
+before. `notice` is a line between the field and the rows about the list itself,
+such as that some of it is still loading or could not be loaded. It is not a
+live region, so say the same in `status`, and while a search runs make `empty`
+say so too: an empty list is otherwise announced as nothing found.
 
 Give `returnFocusRef` the control that opened it, taken from the press as above,
 which also serves two controls that open the same dialog. Focus goes back to
@@ -2541,6 +2553,13 @@ the list. Each option is `{ id, label, detail }`. `detail` is optional, and is
 a second and quieter text at the end of the row, such as the command that
 inserts the block. An option's `id` becomes part of an element id, so it holds
 no white space and is unique in the list.
+
+Two more fields are optional, here and in `CommandDialog`'s rows.
+`detailHidden` keeps `detail` in the row's name and takes it off the page, for
+words a group's heading already shows: the study a row belongs to. `meta` is a
+second line under the label, part of the row's name, such as the words around a
+match, and may hold a `<mark>`, which the package leaves to the application to
+style.
 
 **The keys are the application's**, and `optionListKey` reads them the same way
 for every product. It returns one of four things and changes nothing by
@@ -4018,6 +4037,11 @@ import '@ekdotico/domico/styles/nav-tree.css';
   />
 </nav>
 ```
+
+`oneLine` holds each row to one line, however long its name, and cuts it with an
+ellipsis. The link's `title` then holds the whole name for a pointer, and the row
+with keyboard focus shows all of it. A touch screen has neither, so use it where
+the page a row leads to says the name in full.
 
 It is a list of links with a button on each row that has rows under it, and not
 an ARIA `tree`: Tab moves through every link and button. Each level is indented

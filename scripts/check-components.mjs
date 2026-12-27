@@ -14114,6 +14114,56 @@ await it('CommandDialog says what follows a row chosen with the arrows', () =>
     }
   }));
 
+await it('CommandDialog says the same words again after a row that left the list as it was', () =>
+  withCommand(async (find) => {
+    const clock = fakeClock();
+    try {
+      const said = () => find.$('.ekd-command [role="status"]').textContent;
+      await find.set(true);
+      await clock.tick(600);
+      const before = said();
+      assert.equal(before, '3 results. My work');
+      // No arrow, and nothing about the list changes: a retry that failed again.
+      await find.press('Enter');
+      assert.equal(said(), '', 'the words from before the choice still stand');
+      await clock.tick(600);
+      assert.equal(said(), before, 'a chosen row that changed nothing is never answered');
+    } finally {
+      clock.restore();
+    }
+  }));
+
+await it('CommandDialog says what follows a row chosen with the pointer after the arrows', () =>
+  withCommand(async (find) => {
+    const clock = fakeClock();
+    try {
+      const said = () => find.$('.ekd-command [role="status"]').textContent;
+      await find.set(true);
+      await find.press('ArrowDown');
+      await clock.tick(600);
+      await find.point(find.options()[1], 'click');
+      assert.deepEqual(find.log, ['interviews']);
+      await find.give([{ id: 'do', label: 'Create', items: [{ id: 'task', label: 'New task' }] }]);
+      await clock.tick(600);
+      assert.equal(said(), '1 results. New task', 'a pressed row leaves the arrows naming rows, and the outcome is never said');
+    } finally {
+      clock.restore();
+    }
+  }));
+
+await it('OptionList passes a hidden detail and a second line on to the row', async () => {
+  const view = await mount(h(OptionList, {
+    id: 'go', label: 'Pages', open: true, activeId: null, onActiveChange() {}, onSelect() {}, onDismiss() {},
+    anchor: { x: 0, y: 0, width: 1, height: 20 }, empty: 'None', status: '1 page',
+    options: [{ id: 'a', label: 'Team', detail: 'in Interviews', detailHidden: true, meta: 'the guide says' }],
+  }));
+  const option = view.container.querySelector('[role="option"]');
+  assert.ok(!option.querySelector('.ekd-option-detail'), 'a hidden detail is drawn');
+  assert.equal(option.querySelector('.sr-only')?.textContent, 'in Interviews', 'a hidden detail is out of the name');
+  assert.equal(option.querySelector('.ekd-option-meta')?.textContent, 'the guide says', 'the second line is dropped');
+  await view.unmount();
+});
+
 await it('CommandDialog shows a notice where one is given, and nothing where none is', async () => {
   await withCommand(async (find) => {
     await find.set(true);

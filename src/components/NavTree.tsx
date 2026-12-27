@@ -56,6 +56,12 @@ export interface NavTreeProps {
   /** Added to the row's element, for drag and drop. A row that is given these has a link that cannot be dragged. */
   rowProps?: (item: NavTreeItem) => NavTreeRowProps;
   drop?: NavTreeDrop | null;
+  /**
+   * One line for each row, however long its name, cut with an ellipsis. The link's `title` then holds the whole
+   * name for a pointer, and the row that has keyboard focus shows all of it. For a sidebar of long names, where the
+   * page the row leads to says the name in full.
+   */
+  oneLine?: boolean;
   /** The name of the list, where no heading names it. */
   'aria-label'?: string;
   'aria-labelledby'?: string;
@@ -88,7 +94,7 @@ export interface NavTreeProps {
  *
  * Styles ship in `@ekdotico/domico/styles/nav-tree.css`.
  */
-export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowProps, drop, className, ...name }: NavTreeProps) {
+export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowProps, drop, oneLine, className, ...name }: NavTreeProps) {
   const base = useId();
   const root = useRef<HTMLUListElement>(null);
 
@@ -114,6 +120,7 @@ export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowPro
         href: item.href,
         className: 'ekd-navtree-link',
         'aria-current': item.current ? 'page' : undefined,
+        ...(oneLine ? { title: item.label } : {}),
         ...(rowProps ? { draggable: false } : {}),
         children: (
           <>
@@ -168,7 +175,7 @@ export function NavTree({ items, open, onToggle, toggleLabel, renderLink, rowPro
 
   return (
     // `role="list"` because WebKit drops the list of a `ul` with no markers.
-    <ul {...name} ref={root} role="list" className={['ekd-navtree', className].filter(Boolean).join(' ')}>
+    <ul {...name} ref={root} role="list" data-one-line={oneLine ? '' : undefined} className={['ekd-navtree', className].filter(Boolean).join(' ')}>
       {list(items, 0)}
     </ul>
   );

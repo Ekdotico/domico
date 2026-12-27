@@ -99,13 +99,17 @@ const lineCount = (text: string) => text.split('\n').length;
 
 export const TextArea = forwardRef<
   HTMLTextAreaElement,
-  FieldProps &
+  FieldProps & {
+    /** Keeps the label for a screen reader and takes it off the page, where what is round the field already says it. */
+    labelHidden?: boolean;
+  } &
     CountProps &
     LineProps &
     Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'placeholder' | 'aria-invalid' | 'children'>
 >(function TextArea(
   {
     label,
+    labelHidden,
     hint,
     error,
     id,
@@ -175,7 +179,7 @@ export const TextArea = forwardRef<
   );
 
   return (
-    <FieldShell id={fieldId} label={label} hint={hint} error={error} className={className}>
+    <FieldShell id={fieldId} label={label} labelHidden={labelHidden} hint={hint} error={error} className={className}>
       {numbered ? (
         <div className="ekd-field-numbered">
           {/* Empty: the stylesheet's counter writes each number, so there is no text to select or copy. */}

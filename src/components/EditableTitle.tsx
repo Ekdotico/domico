@@ -38,7 +38,10 @@ import { PageHeading, containsGreek, setGreek } from './PageHeading.js';
  * draft is replaced by it.
  *
  * **There are no words of its own.** `label` is the accessible name and is
- * required, with no default; there is no placeholder and no status text.
+ * required, with no default; there is no status text. `placeholder` is the
+ * application's words for a title nobody has given ("Untitled"): it is drawn
+ * while the field is empty and names the heading then, which would otherwise be
+ * empty. It is not a label and says nothing the field needs to be filled in.
  * `error` is the application's message, drawn as a field message under the
  * heading and named by `aria-describedby`, with `aria-invalid` on the field.
  * It is not an alert: say it where the page announces its faults.
@@ -85,6 +88,8 @@ export interface EditableTitleProps {
   maxLength?: number;
   /** Draw a `PageHeading`: the title as text, with no field. */
   readOnly?: boolean;
+  /** What stands for a title that is empty, in the application's words: "Untitled". */
+  placeholder?: string;
   /**
    * The language of the title, as a BCP 47 tag (`"el"`, `"en-GB"`). It lands on the element whose text is the title:
    * the field, or the heading when `readOnly`. `""` is passed on as `lang=""`, which says the language is unknown and
@@ -97,7 +102,7 @@ export interface EditableTitleProps {
 }
 
 export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>(function EditableTitle(
-  { value, label, onSave, pending = false, error, maxLength, readOnly = false, lang, id, className },
+  { value, label, onSave, pending = false, error, maxLength, readOnly = false, placeholder, lang, id, className },
   ref,
 ) {
   // The message of a refusal is tied to the field by an id of its own where the caller gives none.
@@ -112,7 +117,7 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
   if (readOnly) {
     return (
       <PageHeading id={id} className={className} lang={lang}>
-        {value}
+        {value || placeholder || ''}
       </PageHeading>
     );
   }
@@ -143,10 +148,14 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
 
   return (
     <>
-      <h1 className={['ekd-page-heading', 'ekd-editable-title', className].filter(Boolean).join(' ')}>
+      <h1
+        className={['ekd-page-heading', 'ekd-editable-title', className].filter(Boolean).join(' ')}
+        // A heading is named by its field's value, so an empty one would have no name.
+        aria-label={draft === '' ? placeholder : undefined}
+      >
         <span
           className="ekd-editable-title-box"
-          data-value={draft}
+          data-value={draft || placeholder || ''}
           // While the field is edited it has one face: the sans where the title holds a Greek letter, by the heading's
           // own test. At rest the field shows the heading's look, a Greek run in the sans, through the view below.
           data-greek={greek || undefined}
@@ -157,6 +166,7 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
             className="ekd-editable-title-input"
             rows={1}
             value={draft}
+            placeholder={placeholder}
             maxLength={maxLength}
             lang={lang}
             aria-label={label}

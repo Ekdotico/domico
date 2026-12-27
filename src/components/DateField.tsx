@@ -104,11 +104,14 @@ export type DateFieldProps = FieldProps &
     invalidMessage?: string;
     /** The language and order the date is written and read in. */
     locale?: string;
+    /** Keeps the label for a screen reader and takes it off the page, where what is round the field already says it. */
+    labelHidden?: boolean;
   };
 
 export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function DateField(
   {
     label,
+    labelHidden,
     hint,
     error,
     id,
@@ -325,7 +328,7 @@ export const DateField = forwardRef<HTMLInputElement, DateFieldProps>(function D
   const today = isoOf(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
 
   return (
-    <FieldShell id={fieldId} label={label} hint={hint} error={error} className={className}>
+    <FieldShell id={fieldId} label={label} labelHidden={labelHidden} hint={hint} error={error} className={className}>
       <div ref={rowRef} className="ekd-field-row">
         <input
           autoComplete="off"

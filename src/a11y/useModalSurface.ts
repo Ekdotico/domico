@@ -32,6 +32,8 @@ import { inertOutside } from './inertOutside.js';
  *      one key then closes one thing. `MenuButton` does this. An Escape
  *      pressed while an input method is composing is not the surface's
  *      either: it cancels the composition, and the next one closes.
+ *      Neither Tab nor Escape is the surface's while a native modal dialog
+ *      holds focus: that dialog keeps both.
  *   4. On close, the page is released first and focus returns to the trigger
  *      second — in that order, because an inert element cannot take focus.
  *
@@ -164,6 +166,13 @@ export function useModalSurface({
     (initialFocusRef?.current ?? tabbableWithin(surface)[0] ?? surface).focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // A native modal dialog above this surface, or inside it, has the keyboard:
+      // the browser keeps Tab in it and closes it on Escape. Cycling here would
+      // cancel the key and then try a stop the dialog has made inert.
+      // The document is asked, not the focused element: focus can be on the body
+      // while such a dialog is up, as when the focused control is removed.
+      const dialogs = [...doc.querySelectorAll('dialog[open]')];
+      if (dialogs.some((dialog) => !dialog.contains(surface) && dialog.matches(':modal'))) return;
       if (event.key === 'Escape') {
         // An input method is composing, and Escape cancels its candidate.
         // 229 is what a keydown reports in engines that fire it before

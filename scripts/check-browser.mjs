@@ -32,11 +32,12 @@ export const jsxs = jsx;`,
 };
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dialog</title>
-<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/reset.css"><link rel="stylesheet" href="/dialog.css">
+<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/reset.css"><link rel="stylesheet" href="/dialog.css"><link rel="stylesheet" href="/nav-drawer.css">
 <script src="/react.umd.js"></script><script src="/react-dom.umd.js"></script>
 <script type="importmap">{"imports":{"react":"/react.js","react/jsx-runtime":"/jsx-runtime.js"}}</script>
 </head><body><div id="root"></div><script type="module">
 import { Dialog } from '/dist/src/components/Dialog.js';
+import { NavDrawer } from '/dist/src/components/NavDrawer.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
 const app = window.ReactDOM.createRoot(document.getElementById('root'));
@@ -44,6 +45,16 @@ window.show = ({ props, paragraphs, control, footer }) => app.render(h(Dialog,
   { open: true, onClose: () => {}, title: 'Field notes', ...props,
     footer: footer ? [h('button', { key: 'a', type: 'button' }, 'Cancel'), h('button', { key: 'b', type: 'button' }, 'Save')] : undefined },
   control ? h('button', { type: 'button' }, 'In the body') : null, text(paragraphs)));
+// A drawer that is open, and a dialog asked for from inside it, mounted on asking.
+const Stack = () => {
+  const [asking, setAsking] = window.React.useState(false);
+  return h('div', null,
+    h(NavDrawer, { label: 'Menu', open: true, onOpenChange: (open) => { window.drawerAsked = open; } },
+      h('button', { type: 'button', id: 'ask', onClick: () => setAsking(true) }, 'Leave page')),
+    asking ? h(Dialog, { open: true, onClose: () => setAsking(false), title: 'Leave?', closeLabel: 'Close' },
+      h('input', { id: 'first', 'aria-label': 'First' }), h('input', { id: 'second', 'aria-label': 'Second' })) : null);
+};
+window.stack = () => app.render(h(Stack));
 window.ready = true;
 </script></body></html>`;
 
@@ -51,6 +62,7 @@ const FILES = {
   '/tokens.css': [`${root}tokens/generated/tokens.css`, 'text/css'],
   '/reset.css': [`${root}dist/styles/reset-only.css`, 'text/css'],
   '/dialog.css': [`${root}dist/styles/dialog.css`, 'text/css'],
+  '/nav-drawer.css': [`${root}dist/styles/nav-drawer.css`, 'text/css'],
   '/react.umd.js': [installed('react', 'umd/react.production.min.js'), 'text/javascript'],
   '/react-dom.umd.js': [installed('react-dom', 'umd/react-dom.production.min.js'), 'text/javascript'],
 };
@@ -183,6 +195,45 @@ await it('in a short window a long title leaves the body its room and the footer
   });
   assert.ok(found.body >= 96, `the body is ${found.body}px`);
   assert.ok(found.under <= 0, `${found.under}px of the footer cannot be reached`);
+  await page.close();
+});
+
+// A native dialog over the drawer is the browser's: the drawer's own handler, which
+// listens on the document, used to cancel Tab there and try a stop the dialog had inerted.
+await it('a dialog opened over the drawer keeps its own Tab and Escape', async () => {
+  const page = await open({ props: {}, paragraphs: 1 }, { width: 375, height: 700 });
+  await page.evaluate(() => window.stack());
+  // By keyboard, as who is stuck: WebKit focuses no button on a click.
+  await page.locator('#ask').focus();
+  await page.keyboard.press('Enter');
+  const focused = () => page.evaluate(() => document.activeElement.id || document.activeElement.className);
+  await page.locator('#first').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'second', 'Tab does not move in the dialog');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await focused(), 'first', 'Shift+Tab does not move in the dialog');
+  // Focus can fall to the body under the dialog, as when the focused control is removed.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Tab');
+  assert.ok(
+    await page.evaluate(() => Boolean(document.activeElement.closest('dialog'))),
+    'Tab from the body does not reach the dialog',
+  );
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Escape');
+  await page.locator('#first').waitFor({ state: 'detached' });
+  assert.notEqual(await page.evaluate(() => window.drawerAsked), false, 'Escape from the body closed the drawer');
+  // Asked for again, to see the same from inside the dialog.
+  await page.locator('#ask').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#first').focus();
+  await page.keyboard.press('Escape');
+  await page.locator('#first').waitFor({ state: 'detached' });
+  assert.notEqual(await page.evaluate(() => window.drawerAsked), false, 'the same Escape closed the drawer');
+  assert.equal(await focused(), 'ask', 'focus is not back on what opened the dialog');
+  // The drawer keeps Tab inside itself again: from its last stop to its first.
+  await page.keyboard.press('Tab');
+  assert.equal(await focused(), 'mobile-nav-close');
   await page.close();
 });
 

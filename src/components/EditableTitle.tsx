@@ -21,6 +21,10 @@ import { PageHeading, containsGreek, setGreek } from './PageHeading.js';
  * A hairline appears on hover, the focus ring on focus, and a danger hairline
  * when `error` is set; each is a border, so each survives forced colours.
  *
+ * **Where the title is not the page's main one**, as on a record opened beside
+ * a list, `level` writes an `<h2>` or an `<h3>` in its place, as on
+ * `PageHeading`. The look does not change.
+ *
  * **The field is a `<textarea>`, not an `<input>`.** An input is one line and
  * scrolls sideways, so a long title would be cut off at the edge of the column
  * where `PageHeading` wraps it. The textarea is as tall as its text and grows
@@ -97,14 +101,17 @@ export interface EditableTitleProps {
    * page's, as before.
    */
   lang?: string;
+  /** The heading's level in the document. The size is the same at each. */
+  level?: 1 | 2 | 3;
   id?: string;
   className?: string;
 }
 
 export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>(function EditableTitle(
-  { value, label, onSave, pending = false, error, maxLength, readOnly = false, placeholder, lang, id, className },
+  { value, label, onSave, pending = false, error, maxLength, readOnly = false, placeholder, lang, level = 1, id, className },
   ref,
 ) {
+  const Heading = `h${level}` as 'h1';
   // The message of a refusal is tied to the field by an id of its own where the caller gives none.
   const ownId = useId();
   const [draft, setDraft] = useState(value);
@@ -116,7 +123,7 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
 
   if (readOnly) {
     return (
-      <PageHeading id={id} className={className} lang={lang}>
+      <PageHeading level={level} id={id} className={className} lang={lang}>
         {value || placeholder || ''}
       </PageHeading>
     );
@@ -148,7 +155,7 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
 
   return (
     <>
-      <h1
+      <Heading
         className={['ekd-page-heading', 'ekd-editable-title', className].filter(Boolean).join(' ')}
         // A heading is named by its field's value, so an empty one would have no name.
         aria-label={draft === '' ? placeholder : undefined}
@@ -185,7 +192,7 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
             </span>
           ) : null}
         </span>
-      </h1>
+      </Heading>
       {hasError ? (
         <p id={messageId} className="ekd-field-error ekd-editable-title-error">
           {error}

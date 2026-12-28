@@ -1,5 +1,11 @@
 # @ekdotico/domico
 
+## 0.61.1
+
+### Patch Changes
+
+- 185981a: `useModalSurface`, and so `NavDrawer`: a native modal dialog opened over the surface keeps its own Tab and Escape. Before, Tab stayed on the dialog's first stop in Chromium and Firefox, so its buttons could not be reached by keyboard, and one Escape also closed the drawer.
+
 ## 0.61.0
 
 ### Minor Changes

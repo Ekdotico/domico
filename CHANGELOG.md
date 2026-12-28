@@ -1,5 +1,12 @@
 # @ekdotico/domico
 
+## 0.62.0
+
+### Minor Changes
+
+- 3e51461: `EditableTitle` takes `level` (1, 2, or 3, default 1), as `PageHeading` does, for
+  a title that is not the page's main heading. Left out, it is the `h1` it was.
+
 ## 0.61.1
 
 ### Patch Changes

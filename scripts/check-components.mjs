@@ -612,6 +612,83 @@ await it('Table', async () => {
   await view.unmount();
 });
 
+await it('Table scroll is a named region that a keyboard reaches', async () => {
+  const body = h(TableHead, null, h(TableRow, null, h(TableHeaderCell, null, 'Name')));
+  const view = await mount(
+    h('div', null,
+      h(Table, { scroll: true, label: 'Rows' }, body),
+      h(Table, { scroll: true, caption: 'Risk register' }, body),
+      h(Table, { label: 'Plain' }, body)),
+  );
+  const [labelled, captioned, plain] = view.container.querySelectorAll('.tbl-wrap');
+  assert.equal(labelled.getAttribute('role'), 'region');
+  assert.equal(labelled.getAttribute('tabindex'), '0');
+  assert.equal(labelled.getAttribute('aria-label'), 'Rows');
+  assert.ok(labelled.classList.contains('tbl-scroll'));
+  const ref = captioned.getAttribute('aria-labelledby');
+  assert.equal(document.getElementById(ref)?.textContent, 'Risk register');
+  // Without `scroll` nothing changes.
+  assert.equal(plain.getAttribute('role'), 'group');
+  assert.equal(plain.className, 'tbl-wrap');
+  assert.ok(!labelled.querySelector('table').hasAttribute('scroll'), 'the prop reached the table');
+  await view.unmount();
+});
+
+await it('Table scroll moves with the left and right arrows, and leaves them elsewhere alone', async () => {
+  const view = await mount(
+    h(Table, { scroll: true, label: 'Rows' },
+      h(TableBody, null, h(TableRow, null, h(TableCell, null, h('input', { 'aria-label': 'Value' }))))),
+  );
+  const box = view.container.querySelector('.tbl-wrap');
+  let room = 900;
+  let at = 0;
+  Object.defineProperties(box, {
+    scrollWidth: { get: () => room },
+    clientWidth: { get: () => 300 },
+    scrollLeft: { get: () => at, set: (next) => { at = next; } },
+  });
+  const press = (target, init) => key(target, init).defaultPrevented;
+
+  assert.ok(press(box, { key: 'ArrowRight' }));
+  assert.equal(at, 40);
+  // Visual, not logical: left is left in either direction of writing.
+  box.setAttribute('dir', 'rtl');
+  assert.ok(press(box, { key: 'ArrowLeft' }));
+  assert.equal(at, 0);
+  assert.ok(press(box, { key: 'ArrowLeft' }));
+  assert.equal(at, -40);
+
+  for (const held of ['altKey', 'ctrlKey', 'metaKey']) {
+    assert.ok(!press(box, { key: 'ArrowRight', [held]: true }), `${held} was taken from the browser`);
+  }
+  assert.ok(!press(box, { key: 'ArrowDown' }));
+  assert.ok(!press(box.querySelector('input'), { key: 'ArrowRight' }), 'the arrows were taken from a control');
+  room = 300;
+  assert.ok(!press(box, { key: 'ArrowRight' }), 'a table that fits kept the key from the page');
+  assert.equal(at, -40);
+  await view.unmount();
+});
+
+await it('Table scroll draws its frame, shadow, and ring on the box that scrolls', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = unscaleCss(readFileSync(new URL('../dist/styles/table.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const box = '.tbl-wrap.tbl-scroll:not(.tbl-sticky-clone)';
+  // At the top level: at every width, not inside a media query.
+  const at = css.indexOf(`\n${box} {`);
+  assert.ok(at >= 0, 'table.css has no rule for a scrolling table');
+  const before = css.slice(0, at);
+  assert.equal(before.split('{').length, before.split('}').length, 'the rule is inside another rule');
+  const rule = /\{([^}]*)\}/.exec(css.slice(at))[1];
+  assert.match(rule, /overflow-x:\s*auto/);
+  assert.match(rule, /--ekd-margin-gutter:\s*off/, 'a note in the gutter would lie on another column');
+  assert.ok(css.includes(`${box} thead th { position: static; }`), 'a sticky header inside a scrolling box');
+  // The ring is the reset's and the shadow the wrapper's: nothing here takes
+  // either away, so forced colours keep the ring. A printed page has no shadow
+  // and clips nothing.
+  assert.ok(!/\.tbl-scroll[^{}]*\{[^}]*outline/.test(css), 'the ring was restyled');
+  assert.match(css, /@media print\s*\{\s*\.tbl-wrap\.tbl-scroll\s*\{[^}]*overflow:\s*visible[^}]*box-shadow:\s*none/);
+});
+
 // A row header: the same element as a column header, in the body. The scope
 // reaches the DOM, the cell types accept the attributes of their own element,
 // and the stylesheet draws a `th` in `tbody` as the header of its row.

@@ -167,6 +167,25 @@
   .tbl-wrap { overflow-x: auto; }
   .tbl-wrap thead th { position: static; }
 }
+/* `Table scroll`: a table that can be wider than its column on any screen, so
+   its wrapper scrolls at every width. The box that scrolls is the box that
+   draws the frame, the shadow, and the focus ring, so none of them is clipped.
+   Not the copy StickyTableHead makes, which carries the same classes. */
+.tbl-wrap.tbl-scroll:not(.tbl-sticky-clone) {
+  overflow-x: auto;
+  /* The margin is measured from the box, not from a table wider than it, so a
+     note moved there would lie on another column. It stays under its cell. */
+  --ekd-margin-gutter: off;
+}
+.tbl-wrap.tbl-scroll:not(.tbl-sticky-clone) thead th { position: static; }
+/* Columns keep their words whole and the table takes the width they need. A
+   run with no break in it widens its column; cap it on the content. */
+.tbl-wrap.tbl-scroll tbody :is(td, th) { overflow-wrap: break-word; }
+/* Paper does not scroll: the columns share the page, and nothing is clipped. */
+@media print {
+  .tbl-wrap.tbl-scroll { overflow: visible; box-shadow: none; }
+  .tbl-wrap.tbl-scroll tbody :is(td, th) { overflow-wrap: anywhere; }
+}
 /* The mirror StickyTableHead appends to <body> at narrow viewports. It carries
    the wrapper's own classes, so anything an application hangs on a table
    cascades to its header copy, and every rule here therefore has to come after

@@ -2428,6 +2428,13 @@ await it('EditableTitle saves on Enter and on blur when changed, reverts on Esca
   const plain = view.container.querySelector('h1');
   assert.equal(plain.outerHTML, '<h1 id="r" class="ekd-page-heading mine">Closed</h1>');
   assert.equal(view.container.querySelector('textarea'), null);
+  // Where the title is not the page's main one, `level` says which heading it is, edited or read.
+  await view.rerender(h(EditableTitle, { id: 't', label: 'Title', value: 'Other', onSave, level: 2, className: 'mine' }));
+  const lower = view.container.querySelector('h2.ekd-page-heading.ekd-editable-title.mine');
+  assert.ok(lower?.querySelector('textarea'), 'level 2 does not draw an h2 round the field');
+  assert.equal(view.container.querySelector('h1'), null);
+  await view.rerender(h(EditableTitle, { id: 'r', label: 'Title', value: 'Closed', onSave, level: 3, readOnly: true }));
+  assert.equal(view.container.innerHTML, '<h3 id="r" class="ekd-page-heading">Closed</h3>');
   await view.unmount();
 
   const { readFileSync } = await import('node:fs');

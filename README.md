@@ -935,6 +935,7 @@ ring and the danger border stay.
 |---|---|
 | `value` | The saved title. The component holds the draft; a new `value` replaces it. |
 | `label` | The accessible name. Required, with no default, and no status text either. |
+| `level` | The heading's level, 1 (default), 2, or 3, as on `PageHeading`: for a title that is not the page's main one. The size is the same at each. |
 | `placeholder` | The application's words for a title nobody has given, such as "Untitled": drawn while the field is empty, and the heading's name then, which would otherwise be empty. It takes the title's `lang`. |
 | `onSave(value)` | On Enter and when focus leaves, only if the draft differs from `value`. May return a promise. |
 | `pending` | A save is in flight. Sets `aria-busy` and `aria-disabled`, ignores typing, Enter and Escape, and does not disable the field. |

@@ -270,7 +270,9 @@ const box = (page) =>
     const own = element.getBoundingClientRect();
     const column = element.parentElement.getBoundingClientRect();
     const note = element.querySelector('.ekd-margin-note').getBoundingClientRect();
-    const cell = element.querySelector('.ekd-margin-note').closest('td').getBoundingClientRect();
+    const holder = element.querySelector('.ekd-margin-note').closest('td');
+    const cell = holder.getBoundingClientRect();
+    const words = holder.querySelector('.tbl-noted-text');
     const style = getComputedStyle(element);
     return {
       edges: [own.left - column.left, own.right - column.right],
@@ -278,6 +280,7 @@ const box = (page) =>
       wider: element.scrollWidth - element.clientWidth,
       at: element.scrollLeft,
       noteInside: note.left >= cell.left - 0.5 && note.right <= cell.right + 0.5,
+      noteUnder: note.top >= words.getBoundingClientRect().bottom - 0.5,
       focused: document.activeElement === element,
       ring: style.outlineStyle,
       shadow: style.boxShadow !== 'none',
@@ -294,6 +297,7 @@ for (const viewport of [{ width: 1100, height: 600 }, { width: 640, height: 600 
       assert.equal(before.page, 0, 'the page scrolls sideways');
       assert.ok(before.wider > 100, 'the columns were squeezed, so there is nothing to scroll');
       assert.ok(before.noteInside, 'a note left its cell for a margin a scrolling box does not have');
+      assert.ok(before.noteUnder, 'a note lies on the words of its cell');
       assert.ok(before.shadow, 'the frame lost its shadow');
       assert.equal(before.header, 'static');
       // Safari's Tab is Alt+Tab here.
@@ -310,6 +314,17 @@ for (const viewport of [{ width: 1100, height: 600 }, { width: 640, height: 600 
     });
   }
 }
+
+await it('on paper the table with scroll neither scrolls nor casts a shadow', async () => {
+  const page = await openTable('ltr');
+  await page.emulateMedia({ media: 'print' });
+  const printed = await page.getByRole('region', { name: 'Rows' }).evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { overflow: style.overflowX, shadow: style.boxShadow };
+  });
+  assert.deepEqual(printed, { overflow: 'visible', shadow: 'none' });
+  await page.close();
+});
 
 await browser.close();
 if (faults.length > 0) failures.push(`page errors: ${faults.join('; ')}`);

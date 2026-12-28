@@ -686,7 +686,7 @@ await it('Table scroll draws its frame, shadow, and ring on the box that scrolls
   // either away, so forced colours keep the ring. A printed page has no shadow
   // and clips nothing.
   assert.ok(!/\.tbl-scroll[^{}]*\{[^}]*outline/.test(css), 'the ring was restyled');
-  assert.match(css, /@media print\s*\{\s*\.tbl-wrap\.tbl-scroll\s*\{[^}]*overflow:\s*visible[^}]*box-shadow:\s*none/);
+  assert.match(css, /@media print\s*\{\s*\.tbl-wrap\.tbl-scroll:not\(\.tbl-sticky-clone\)\s*\{[^}]*overflow:\s*visible[^}]*box-shadow:\s*none/);
 });
 
 // A row header: the same element as a column header, in the body. The scope

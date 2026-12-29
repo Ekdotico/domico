@@ -39,6 +39,9 @@ import { useBeforePaint } from './viewport.js';
  * beside each option, or a box the height of the line it sits in. `Select` is
  * the platform's own, with the phone's picker, the form value and `required`.
  *
+ * The quiet form is words among words, so its value wraps, and a word with no
+ * break in it breaks. The field and compact forms hold one line.
+ *
  * It is modelled on the Authoring Practices' select-only combobox:`role="combobox"` on
  * the button, `role="listbox"` on the list, and focus stays on the button
  * while `aria-activedescendant` names the highlighted option. Down, Up, Enter

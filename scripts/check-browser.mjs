@@ -69,10 +69,15 @@ window.table = (dir) => app.render(h('div', { dir, style: { width: '600px', marg
     h(TableBody, null, h(TableRow, null, Array.from({ length: 8 }, (_, i) => h(TableCell, { key: i, note: i === 7 ? h(MarginNote, null, 'A note') : undefined }, 'Alexandroupolis')))))));
 // A list with a row header, a long unbroken value, a cell the application
 // hides, an empty cell, and an action.
-window.stacked = ({ scroll, dir, sortable }) => app.render(h('div', { dir, style: { maxWidth: '900px', margin: '0 auto', padding: '0 16px' } },
-  h(Table, { stack: true, scroll, label: 'Team' },
+const controls = {
+  button: () => h('button', { type: 'button' }, 'Sort by name'),
+  input: () => h('input', { type: 'checkbox', 'aria-label': 'Select all' }),
+  select: () => h('select', { 'aria-label': 'Sort' }, h('option', null, 'Name')),
+};
+window.stacked = ({ scroll, dir, control, plain }) => app.render(h('div', { dir, style: { maxWidth: '900px', margin: '0 auto', padding: '0 16px' } },
+  h(Table, { stack: !plain, scroll, label: 'Team' },
     h(TableHead, null, h(TableRow, null,
-      h(TableHeaderCell, { scope: 'col' }, sortable ? h('button', { type: 'button' }, 'Sort by name') : 'Name'),
+      h(TableHeaderCell, { scope: 'col' }, control ? controls[control]() : 'Name'),
       ['Role', 'Address', 'Hash', 'Subject', 'Actions'].map((name) => h(TableHeaderCell, { key: name, scope: 'col', className: name === 'Hash' ? 'app-hidden' : undefined }, name)))),
     h(TableBody, null, ['a', 'b'].map((key) => h(TableRow, { key },
       h(TableHeaderCell, { scope: 'row' }, 'Ada'),
@@ -351,11 +356,12 @@ for (const viewport of [{ width: 1100, height: 600 }, { width: 640, height: 600 
 }
 
 /** A team list drawn with `stack`, with a long unbroken value in it. */
-async function openStacked(viewport, { scroll = false, dir = 'ltr', sortable = false } = {}) {
+async function openStacked(viewport, { scroll = false, dir = 'ltr', control, plain = false } = {}) {
   const page = await openTable(dir, viewport);
-  await page.addStyleTag({ content: '.app-hidden { display: none }' });
-  await page.evaluate((given) => window.stacked(given), { scroll, dir, sortable });
-  await page.locator('.tbl-stack > table').waitFor();
+  // What an application hangs on its own cells and rows: one class each.
+  await page.addStyleTag({ content: '.app-hidden { display: none } .app-tint { background-color: rgb(1, 2, 3) } .app-wide { inline-size: 40% }' });
+  await page.evaluate((given) => window.stacked(given), { scroll, dir, control, plain });
+  await page.locator(plain ? '.tbl-wrap:not(.tbl-scroll) > table' : '.tbl-stack > table').waitFor();
   return page;
 }
 
@@ -438,16 +444,169 @@ await it('stack leaves the table as it was above the breakpoint, and on paper', 
   await page.close();
 });
 
-await it('stack keeps a header row that holds a control', async () => {
-  const page = await openStacked({ width: 375, height: 700 }, { sortable: true });
-  // Asked of the pointer: a clipped control keeps its box, and is still not there.
-  const reached = await page.getByRole('button', { name: 'Sort by name' }).evaluate((button) => {
-    const box = button.getBoundingClientRect();
-    return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === button;
+for (const [control, role] of [['button', 'button'], ['input', 'checkbox'], ['select', 'combobox']]) {
+  await it(`stack keeps a header row that holds a ${control}`, async () => {
+    const page = await openStacked({ width: 375, height: 700 }, { control });
+    // Asked of the pointer: a clipped control keeps its box, and is still not there.
+    const reached = await page.locator('thead').getByRole(role).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === element;
+    });
+    assert.ok(reached, 'the control in the header cannot be seen or pressed');
+    await page.close();
   });
-  assert.ok(reached, 'the control in the header cannot be seen or pressed');
+}
+
+await it('stack is still a table from 921px, one pixel above the breakpoint', async () => {
+  const page = await openStacked({ width: 921, height: 700 });
+  assert.equal((await laid(page)).drawn, 'table');
   await page.close();
 });
+
+await it('stack sets values at body size, rules no line under the name, and no edge on any block', async () => {
+  const page = await openStacked({ width: 375, height: 700 });
+  const at = await page.locator('.tbl-stack > table').evaluate((table) => {
+    const style = (element) => getComputedStyle(element);
+    const cells = [...table.querySelectorAll('tbody td:not(.app-hidden), tbody th')];
+    return {
+      body: style(document.body).fontSize,
+      sizes: [...new Set(cells.map((cell) => style(cell).fontSize))],
+      edges: [...new Set(cells.flatMap((cell) => ['Top', 'Right', 'Bottom', 'Left'].map((side) => style(cell)[`border${side}Width`])))],
+      // Nor the rounded corner the wide table gives its last row.
+      corners: [...new Set(cells.flatMap((cell) => ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].map((at) => style(cell)[`border${at}Radius`])))],
+      // The header stays inside the box, so a scrolling panel round it keeps it.
+      held: table.querySelector('thead').offsetParent === table.parentElement,
+    };
+  });
+  assert.deepEqual(at.sizes, [at.body]);
+  assert.deepEqual(at.edges, ['0px']);
+  assert.deepEqual(at.corners, ['0px']);
+  assert.ok(at.held, 'the hidden header is placed against something outside the box');
+  await page.close();
+});
+
+await it('stack sets a column name on its value’s baseline, and a long one on no empty line', async () => {
+  const page = await openStacked({ width: 375, height: 700 });
+  const at = await page.locator('tbody td').first().evaluate((cell) => {
+    const name = cell.querySelector('.tbl-column');
+    const value = cell.lastChild;
+    // A box with no size sits on the baseline of the line it is put in.
+    const probes = [0, 1].map(() => Object.assign(document.createElement('span'), { style: 'display:inline-block;width:0;height:0' }));
+    name.prepend(probes[0]);
+    cell.insertBefore(probes[1], value);
+    const off = Math.abs(probes[0].getBoundingClientRect().bottom - probes[1].getBoundingClientRect().bottom);
+    probes.forEach((probe) => probe.remove());
+    // One word, wider than the name's column: it breaks where it stands.
+    name.textContent = 'Antidisestablishmentarianism';
+    const words = document.createRange();
+    words.selectNodeContents(name);
+    return { off, down: words.getClientRects()[0].top - name.getBoundingClientRect().top };
+  });
+  assert.ok(at.off < 0.5, `the baselines are ${at.off}px apart`);
+  assert.ok(at.down < 12, `the name begins ${at.down}px down`);
+  await page.close();
+});
+
+await it('stack leaves what an application hides hidden, at every level', async () => {
+  const page = await openStacked({ width: 375, height: 700 });
+  const drawn = await page.locator('.tbl-stack > table').evaluate((table) => {
+    const parts = {
+      table, head: table.tHead, headRow: table.tHead.rows[0],
+      body: table.tBodies[0], row: table.tBodies[0].rows[0], cell: table.tBodies[0].rows[0].cells[1],
+    };
+    return Object.entries(parts).flatMap(([name, element]) => {
+      const seen = [];
+      element.hidden = true;
+      if (getComputedStyle(element).display !== 'none') seen.push(`${name}[hidden]`);
+      element.hidden = false;
+      element.classList.add('app-hidden');
+      if (getComputedStyle(element).display !== 'none') seen.push(`${name} by a class`);
+      element.classList.remove('app-hidden');
+      // Read and not seen is not gone: the header row names the columns.
+      if (getComputedStyle(element).display === 'none') seen.push(`${name} is not there at all`);
+      return seen;
+    });
+  });
+  assert.deepEqual(drawn, []);
+  await page.close();
+});
+
+await it('stack keeps an application’s tint and drops its column width', async () => {
+  const page = await openStacked({ width: 375, height: 700 });
+  const at = await page.locator('.tbl-stack > table').evaluate((table) => {
+    const row = table.tBodies[0].rows[0];
+    const cell = row.cells[1];
+    row.classList.add('app-tint');
+    cell.classList.add('app-tint', 'app-wide');
+    return {
+      row: getComputedStyle(row).backgroundColor,
+      cell: getComputedStyle(cell).backgroundColor,
+      short: row.clientWidth - cell.getBoundingClientRect().width,
+    };
+  });
+  assert.equal(at.row, 'rgb(1, 2, 3)', 'the row lost its tint');
+  assert.equal(at.cell, 'rgb(1, 2, 3)', 'the cell lost its tint');
+  assert.ok(at.short < 1, 'the column width narrowed the cell in its block');
+  await page.close();
+});
+
+await it('stack washes a hovered block once, and not in forced colours', async () => {
+  const page = await openStacked({ width: 375, height: 700 });
+  const cell = page.locator('tbody td').first();
+  const washed = () => cell.evaluate((td) => [getComputedStyle(td.parentElement).backgroundImage !== 'none', getComputedStyle(td).backgroundColor]);
+  await cell.hover();
+  assert.deepEqual(await washed(), [true, 'rgba(0, 0, 0, 0)']);
+  await page.emulateMedia({ forcedColors: 'active' });
+  assert.equal((await washed())[0], false, 'a token colour was laid over the system’s');
+  await page.close();
+});
+
+await it('stack lets a link stretched over a row fill its block', async () => {
+  const page = await openStacked({ width: 375, height: 700 });
+  await page.addStyleTag({ content: 'tbody tr { position: relative } .app-link::after { content: ""; position: absolute; inset: 0 }' });
+  const reached = await page.locator('.tbl-stack > table').evaluate((table) => {
+    const row = table.tBodies[0].rows[0];
+    const link = Object.assign(document.createElement('a'), { className: 'app-link', href: '#', textContent: 'Open' });
+    row.cells[0].append(link);
+    // The block's last corner, far from the cell the link is written in.
+    const box = row.getBoundingClientRect();
+    return document.elementFromPoint(box.right - 8, box.bottom - 4) === link;
+  });
+  assert.ok(reached, 'a cell took the link away from the row');
+  await page.close();
+});
+
+await it('stack copies a value without its column name', async () => {
+  const page = await openStacked({ width: 375, height: 700 });
+  const copied = await page.locator('tbody td').first().evaluate((cell) => {
+    getSelection().selectAllChildren(cell);
+    return getSelection().toString().trim();
+  });
+  assert.equal(copied, 'Editor');
+  await page.close();
+});
+
+await it('stack leaves the caption of a plain table in a cell as it was', async () => {
+  const page = await openStacked({ width: 375, height: 700 });
+  const padding = await page.locator('.tbl-stack > table').evaluate((table) => {
+    const inner = document.createElement('div');
+    inner.className = 'tbl-wrap';
+    inner.innerHTML = '<div class="tbl-caption">Inner</div>';
+    table.tBodies[0].rows[0].cells[4].append(inner);
+    return getComputedStyle(inner.firstChild).paddingInlineStart;
+  });
+  assert.notEqual(padding, '0px');
+  await page.close();
+});
+
+for (const plain of [true, false]) {
+  await it(`a printed ${plain ? 'plain' : 'stacked'} table casts no shadow`, async () => {
+    const page = await openStacked({ width: 600, height: 700 }, { plain });
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('.tbl-wrap').evaluate((wrap) => getComputedStyle(wrap).boxShadow), 'none');
+    await page.close();
+  });
+}
 
 await it('on paper the table with scroll neither scrolls nor casts a shadow', async () => {
   const page = await openTable('ltr');

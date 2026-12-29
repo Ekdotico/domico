@@ -62,7 +62,10 @@ export function Table({
     return (
       <div className={boxClass}>
         {captionRow}
+        {/* The role is the element's own, said outright: drawn as blocks, a
+            table with no header cell is taken for layout by WebKit. */}
         <table
+          role="table"
           className={className}
           aria-label={name}
           aria-labelledby={name == null && caption != null ? captionId : undefined}
@@ -120,7 +123,12 @@ export function Table({
       {...labelling}
     >
       {captionRow}
-      <table className={className} aria-label={ariaLabel === named ? undefined : ariaLabel} {...rest}>
+      <table
+        role={stack ? 'table' : undefined}
+        className={className}
+        aria-label={ariaLabel === named ? undefined : ariaLabel}
+        {...rest}
+      >
         {children}
       </table>
     </Wrapper>
@@ -209,28 +217,30 @@ function holdsNothing(note: ReactNode): boolean {
 }
 
 export function TableCell({ note, column, children, ...rest }: TableCellProps) {
-  // A sibling of the content, never a wrapper round it: what an application
-  // selects as the cell's own child stays one.
-  const name = column ? (
-    <span className="tbl-column" aria-hidden="true">
-      {column}
-    </span>
-  ) : null;
-  if (holdsNothing(note)) {
-    return (
-      <td {...rest}>
-        {name}
-        {children}
-      </td>
-    );
-  }
+  const content = holdsNothing(note) ? (
+    children
+  ) : (
+    <div className="tbl-noted">
+      <div className="tbl-noted-text">{children}</div>
+      <div className="tbl-notes">{note}</div>
+    </div>
+  );
+  // The name is a sibling of the content, never a wrapper round it: what an
+  // application selects as the cell's own child stays one. With no name the cell
+  // hands React its content alone, since a list of two, even two empty values,
+  // is a child to React and it refuses one beside `dangerouslySetInnerHTML`.
   return (
     <td {...rest}>
-      {name}
-      <div className="tbl-noted">
-        <div className="tbl-noted-text">{children}</div>
-        <div className="tbl-notes">{note}</div>
-      </div>
+      {column ? (
+        <>
+          <span className="tbl-column" aria-hidden="true">
+            {column}
+          </span>
+          {content}
+        </>
+      ) : (
+        content
+      )}
     </td>
   );
 }

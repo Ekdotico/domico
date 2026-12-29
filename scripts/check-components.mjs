@@ -736,7 +736,21 @@ await it('Table stack names each value by its column, and drops the tab stop', a
   assert.equal(noted.firstElementChild.textContent, 'Subject');
   assert.ok(noted.querySelector(':scope > .tbl-noted'), 'a note was lost beside the column name');
   assert.ok(!action.querySelector('.tbl-column'), 'a cell without a column was given a name');
+  // Said outright, so that a table drawn as blocks is not taken for layout.
+  assert.equal(table.getAttribute('role'), 'table');
+  assert.equal(both.querySelector('table').getAttribute('role'), 'table');
+  assert.ok(!plain.querySelector('table').hasAttribute('role'), 'a table without stack was changed');
   await view.unmount();
+
+  const named = await mount(h(Table, { stack: true, 'aria-label': 'Rows' }, head));
+  assert.equal(named.container.querySelector('table').getAttribute('aria-label'), 'Rows');
+  await named.unmount();
+
+  // A cell with no column hands React one child, so HTML given as a string
+  // still draws, in a table with `stack` or without.
+  const raw = await mount(h(Table, { label: 'Raw' }, h(TableBody, null, h(TableRow, null, h(TableCell, { dangerouslySetInnerHTML: { __html: '<b>hi</b>' } })))));
+  assert.equal(raw.container.querySelector('td').innerHTML, '<b>hi</b>');
+  await raw.unmount();
 });
 
 // A row header: the same element as a column header, in the body. The scope

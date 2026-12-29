@@ -1545,28 +1545,53 @@ each column's name stands beside its value. Say the name on the cell:
 </Table>
 ```
 
+What you supply, and what breaks without it. Nothing warns in any of these.
+
+- **`label` or `caption`.** Without one the table has no name, and a screen reader
+  says only that there is a table. With `scroll` as well, its region is named
+  "Table".
+- **A header row, in `TableHead`, with `scope="col"` on each header.** It is what
+  names the columns to a screen reader. Without it there are no column names to
+  hear, only the values.
+- **A row header first in each row, `TableHeaderCell scope="row"`.** It names the
+  block, and is read with each cell as its row. Without it the blocks have no
+  names.
+- **`column` on every other cell that holds a value.** Without it a sighted reader
+  on a phone sees a value with no name. Give it the header's own words: sighted
+  readers get this one and screen reader users the header, and nothing compares
+  them. A cell with `column` takes its content as children, not as
+  `dangerouslySetInnerHTML`.
+- **A sentence for an empty list.** With no rows a phone shows the caption, if
+  there is one, and nothing else: not even the header.
+
+How it behaves:
+
 - **The switch is the prop, and the width is the package's**: the same 920px at
   which a table scrolls, a margin note leaves the gutter and `StickyTableHead`
   starts. It is CSS, so a server renders it and nothing moves focus when a phone
   turns. Above it, and in print, the table is as it was.
-- **The row header names the block.** Put it first. It has no column name.
 - **A cell without `column` has no name beside it.** That is for a cell that says
   what it is, such as one holding buttons. Put it last, and give each control a
   name that says whose row it is, because the block is not read out with it. An
   empty cell takes no line.
 - **It is still a table to a screen reader.** The same elements are drawn at
-  every width, so row and column headers are announced and table navigation
-  works. A list of labelled values would have been a second tree to keep in step
-  with the first. The drawn name is `aria-hidden`: the column header already
-  names the cell. It needs a header row, which `TableHead` gives: WebKit takes a
-  table with none, drawn as blocks, for layout.
-- **The header row is not drawn**, unless it holds a control, such as a sort: it
-  then stands above the blocks.
-- **There is no tab stop on the box**, as nothing in it scrolls, and `label` or
-  `caption` names the table itself. With `scroll` as well, the box stays the
-  scrolling region it is above 920px.
+  every width, so headers are announced and table navigation works. A list of
+  labelled values would have been a second tree to keep in step with the first.
+  The table also says `role="table"`, because WebKit takes a table with no header
+  cell, drawn as blocks, for layout. The drawn name is hidden from a screen
+  reader and left out of what is copied.
+- **Values are at body size**, not the table's smaller one, as each stands alone
+  beside its name.
+- **A tint you give a row or a cell is kept**, under the hover wash. A width you
+  give a cell for its column is not used in the block.
+- **Controls in the header row are not supported yet.** The header row is
+  otherwise not drawn. One that holds a control is drawn as it stands above the
+  blocks, unaligned, so that nothing a keyboard reaches is out of sight.
+- **There is no tab stop on the box**, as nothing in it scrolls. With `scroll` as
+  well, the box stays the scrolling region it is above 920px.
 - **A value breaks rather than widen its block.** What your own styles hold on
-  one line, with `white-space: nowrap`, still can.
+  one line, with `white-space: nowrap`, still can, and the page then scrolls
+  sideways.
 
 A header cell in `TableBody` is the header of its row. The stylesheet draws it
 as one: the padding, the rules and the hover wash of a body cell, at the

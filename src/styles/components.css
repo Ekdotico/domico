@@ -4718,18 +4718,18 @@ dialog .ekd-field-numbers,
   line-height: 1.4;
 }
 /* The words alone stand where text stood, so they wrap as text does: a name in
-   a table cell must not set the column's width. A grid, for the chevron: the
-   row is centred in the box's least height, and the chevron, a line high, stays
-   on the first line of two. */
+   a table cell must not set the column's width. Padding, and not centring, holds
+   one line in the middle of the box's least height, so that the chevron, a line
+   high, stands on the first line of two. A flex box and not a grid: a grid
+   drops words that may shrink from a column's least width, and splits them. */
 .ekd-listbox[data-variant="quiet"] {
-  display: inline-grid;
-  grid-auto-flow: column;
-  align-content: center;
-  align-items: center;
+  display: inline-flex;
+  align-items: flex-start;
   justify-content: center;
   gap: var(--sp-1);
+  max-inline-size: 100%;
   min-block-size: calc(24px * var(--scale));
-  padding: 0;
+  padding: calc((calc(24px * var(--scale)) - 1px - 1lh) / 2) 0;
   background: transparent;
   color: var(--fg-1);
   border: 0;
@@ -4756,16 +4756,19 @@ dialog .ekd-field-numbers,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* `anywhere` as a table's cells have it: only it counts in the least width. */
+/* `break-word`, as the cells of a table with `scroll` have it: a column keeps
+   its words whole, and a run with no space in it breaks where the box is held.
+   The value is centred against a glyph taller than its line. */
 .ekd-listbox[data-variant="quiet"] > .ekd-listbox-value {
+  align-self: center;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-align: start;
 }
-.ekd-listbox[data-variant="quiet"] > .ekd-listbox-chevron {
-  align-self: start;
-  block-size: 1lh;
-}
+.ekd-listbox[data-variant="quiet"] > .ekd-listbox-chevron { block-size: 1lh; }
+/* The reset caps every `svg` at its container, and WebKit and Firefox count a
+   capped one as nothing in a least width: the box came out an icon short. */
+.ekd-listbox[data-variant="quiet"] svg { max-inline-size: none; }
 .ekd-listbox-glyph {
   display: flex;
   align-items: center;
@@ -4823,6 +4826,7 @@ dialog .ekd-field-numbers,
     min-inline-size: calc(44px * var(--scale));
     min-block-size: calc(44px * var(--scale));
   }
+  .ekd-listbox[data-variant="quiet"] { padding-block: calc((calc(44px * var(--scale)) - 1px - 1lh) / 2); }
   .ekd-listbox-list .ekd-option-list-options > .ekd-option { min-block-size: calc(44px * var(--scale)); }
 }
 @media (forced-colors: active) {

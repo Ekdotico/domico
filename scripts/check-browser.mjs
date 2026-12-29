@@ -24,7 +24,7 @@ const ORIGIN = 'http://domico.test';
 const SHIMS = {
   'react.js': `const R = window.React;
 export default R;
-export const { Children, cloneElement, isValidElement, forwardRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, createElement, Fragment } = R;`,
+export const { Children, cloneElement, isValidElement, forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, createElement, Fragment } = R;`,
   'jsx-runtime.js': `const R = window.React;
 export const Fragment = R.Fragment;
 export const jsx = (type, props, key) => R.createElement(type, key === undefined ? props : { ...props, key });
@@ -34,6 +34,7 @@ export const jsxs = jsx;`,
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dialog</title>
 <link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/reset.css"><link rel="stylesheet" href="/dialog.css"><link rel="stylesheet" href="/nav-drawer.css">
 <link rel="stylesheet" href="/margin-note.css"><link rel="stylesheet" href="/table.css">
+<link rel="stylesheet" href="/listbox.css">
 <script src="/react.umd.js"></script><script src="/react-dom.umd.js"></script>
 <script type="importmap">{"imports":{"react":"/react.js","react/jsx-runtime":"/jsx-runtime.js"}}</script>
 </head><body><div id="root"></div><script type="module">
@@ -42,6 +43,7 @@ import { NavDrawer } from '/dist/src/components/NavDrawer.js';
 import { EditableTitle } from '/dist/src/components/EditableTitle.js';
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '/dist/src/components/Table.js';
 import { MarginNote } from '/dist/src/components/MarginNote.js';
+import { Listbox } from '/dist/src/components/Listbox.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
 const app = window.ReactDOM.createRoot(document.getElementById('root'));
@@ -86,6 +88,16 @@ window.stacked = ({ scroll, dir, control, plain }) => app.render(h('div', { dir,
       h(TableCell, { column: 'Hash', className: 'app-hidden' }, '3f9c'),
       h(TableCell, null),
       h(TableCell, null, h('button', { type: 'button' }, 'Revoke role'))))))));
+// A quiet box in a column too narrow for its value, and in a table cell.
+window.quiet = ({ words, width, table, glyph }) => {
+  const box = h(Listbox, { key: words, label: 'Assignee', labelHidden: true, variant: 'quiet', value: 'a', onChange: () => {},
+    valueAs: glyph ? 'icon' : undefined,
+    options: [{ value: 'a', label: words, icon: glyph ? h('svg', { width: 16, height: 16 }) : undefined }] });
+  app.render(h('div', { id: 'column', style: { width: width + 'px', fontSize: '13px' } },
+    table
+      ? h(Table, { label: 'Rows' }, h(TableBody, null, h(TableRow, null, h(TableCell, null, 'A title that takes the room'), h(TableCell, null, box))))
+      : box));
+};
 window.ready = true;
 </script></body></html>`;
 
@@ -96,6 +108,7 @@ const FILES = {
   '/nav-drawer.css': [`${root}dist/styles/nav-drawer.css`, 'text/css'],
   '/margin-note.css': [`${root}dist/styles/margin-note.css`, 'text/css'],
   '/table.css': [`${root}dist/styles/table.css`, 'text/css'],
+  '/listbox.css': [`${root}dist/styles/listbox.css`, 'text/css'],
   '/react.umd.js': [installed('react', 'umd/react.production.min.js'), 'text/javascript'],
   '/react-dom.umd.js': [installed('react-dom', 'umd/react-dom.production.min.js'), 'text/javascript'],
 };
@@ -617,6 +630,77 @@ await it('on paper the table with scroll neither scrolls nor casts a shadow', as
   });
   assert.deepEqual(printed, { overflow: 'visible', shadow: 'none' });
   await page.close();
+});
+
+/** The quiet box drawing `words`: its sizes, and where its chevron stands against its first line. */
+async function quiet(words, { width = 110, table = false, glyph = false } = {}) {
+  const page = await openTable('ltr');
+  await page.evaluate((given) => window.quiet(given), { words, width, table, glyph });
+  const button = page.getByRole('combobox', { name: 'Assignee' });
+  await button.waitFor();
+  const drawn = await button.evaluate((element) => {
+    const own = element.getBoundingClientRect();
+    const value = element.querySelector('.ekd-listbox-value');
+    const range = document.createRange();
+    range.selectNodeContents(value);
+    const lines = [...range.getClientRects()];
+    const chevron = element.querySelector('.ekd-listbox-chevron').getBoundingClientRect();
+    const column = document.getElementById('column').getBoundingClientRect();
+    return {
+      height: own.height,
+      over: own.right - column.right,
+      clipped: value.scrollWidth - value.clientWidth,
+      lines: lines.length,
+      offFirstLine: Math.abs(chevron.top + chevron.height / 2 - (lines[0].top + lines[0].height / 2)),
+      offCentre: Math.abs(chevron.top + chevron.height / 2 - (own.top + own.height / 2)),
+      align: getComputedStyle(value).textAlign,
+      glyphOffCentre: (() => {
+        const mark = element.querySelector('.ekd-listbox-glyph svg')?.getBoundingClientRect();
+        return mark && Math.abs(mark.top + mark.height / 2 - (own.top + own.height / 2));
+      })(),
+    };
+  });
+  // The list hangs from the whole box, one line or two.
+  await button.click();
+  drawn.listBelow = await button.evaluate((element) => document.querySelector('.ekd-listbox-list').getBoundingClientRect().top - element.getBoundingClientRect().bottom);
+  await page.close();
+  return drawn;
+}
+
+await it('a quiet list box with a short value is one line in its least height, the chevron centred', async () => {
+  const drawn = await quiet('To do');
+  assert.equal(drawn.lines, 1);
+  assert.equal(drawn.height, 24, 'the one-line box changed height');
+  assert.ok(Math.abs(drawn.listBelow - 4) <= 1, `the list is ${drawn.listBelow}px under the box`);
+  assert.ok(drawn.offCentre <= 1, `the chevron is ${drawn.offCentre}px off centre`);
+});
+
+await it('a quiet list box drawn as a glyph keeps the glyph and the chevron on the middle line', async () => {
+  const drawn = await quiet('Dashed', { glyph: true });
+  assert.equal(drawn.height, 24);
+  assert.ok(drawn.glyphOffCentre <= 0.5, `the glyph is ${drawn.glyphOffCentre}px off centre`);
+  assert.ok(drawn.offCentre <= 0.5, `the chevron is ${drawn.offCentre}px off centre`);
+});
+
+
+await it('a quiet list box wraps a long value, stays in its column, and keeps the chevron on the first line', async () => {
+  const drawn = await quiet('Eleni Papadopoulou');
+  assert.ok(drawn.over <= 0.5, `the box is ${drawn.over}px wider than its column`);
+  assert.ok(drawn.clipped <= 0, 'words are cut off');
+  assert.equal(drawn.lines, 2, 'the value did not wrap at its space');
+  assert.ok(drawn.height > 24, 'the box did not grow with its words');
+  assert.ok(drawn.offFirstLine <= 1.5, `the chevron is ${drawn.offFirstLine}px off the first line`);
+  assert.equal(drawn.align, 'start');
+  assert.ok(Math.abs(drawn.listBelow - 4) <= 1, `the list is ${drawn.listBelow}px under the box of two lines`);
+});
+
+await it('a quiet list box breaks a value with no space in it, in a block and in a table cell', async () => {
+  for (const table of [false, true]) {
+    // A table is never under 480px, so its column is wider than that.
+    const drawn = await quiet('a'.repeat(90) + '@example.org', { width: table ? 520 : 200, table });
+    assert.ok(drawn.over <= 0.5, `${table ? 'in a table' : 'in a block'} the box is ${drawn.over}px wider than its column`);
+    assert.ok(drawn.lines > 1, 'it did not break');
+  }
 });
 
 await browser.close();

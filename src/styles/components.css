@@ -4717,8 +4717,15 @@ dialog .ekd-field-numbers,
   font-size: var(--fs-sm);
   line-height: 1.4;
 }
+/* The words alone stand where text stood, so they wrap as text does: a name in
+   a table cell must not set the column's width. A grid, for the chevron: the
+   row is centred in the box's least height, and the chevron, a line high, stays
+   on the first line of two. */
 .ekd-listbox[data-variant="quiet"] {
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-content: center;
+  align-items: center;
   justify-content: center;
   gap: var(--sp-1);
   min-block-size: calc(24px * var(--scale));
@@ -4748,6 +4755,16 @@ dialog .ekd-field-numbers,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* `anywhere` as a table's cells have it: only it counts in the least width. */
+.ekd-listbox[data-variant="quiet"] > .ekd-listbox-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.ekd-listbox[data-variant="quiet"] > .ekd-listbox-chevron {
+  align-self: start;
+  block-size: 1lh;
 }
 .ekd-listbox-glyph {
   display: flex;

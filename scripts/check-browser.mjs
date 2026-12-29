@@ -24,7 +24,7 @@ const ORIGIN = 'http://domico.test';
 const SHIMS = {
   'react.js': `const R = window.React;
 export default R;
-export const { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, createElement, Fragment } = R;`,
+export const { Children, cloneElement, isValidElement, forwardRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, createElement, Fragment } = R;`,
   'jsx-runtime.js': `const R = window.React;
 export const Fragment = R.Fragment;
 export const jsx = (type, props, key) => R.createElement(type, key === undefined ? props : { ...props, key });
@@ -39,6 +39,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 </head><body><div id="root"></div><script type="module">
 import { Dialog } from '/dist/src/components/Dialog.js';
 import { NavDrawer } from '/dist/src/components/NavDrawer.js';
+import { EditableTitle } from '/dist/src/components/EditableTitle.js';
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '/dist/src/components/Table.js';
 import { MarginNote } from '/dist/src/components/MarginNote.js';
 const h = window.React.createElement;
@@ -58,6 +59,9 @@ const Stack = () => {
       h('input', { id: 'first', 'aria-label': 'First' }), h('input', { id: 'second', 'aria-label': 'Second' })) : null);
 };
 window.stack = () => app.render(h(Stack));
+// A title field inside a dialog: its Escape is the draft's first.
+window.titled = () => app.render(h(Dialog, { open: true, onClose: () => { window.closeAsked = true; }, title: 'Row', closeLabel: 'Close' },
+  h(EditableTitle, { label: 'Title', value: 'Notes', onSave: () => {} })));
 // Eight columns, wider than their 600px column, and a note on each row.
 window.table = (dir) => app.render(h('div', { dir, style: { width: '600px', margin: '0 auto', '--ekd-margin-gutter': 'on' } },
   h(Table, { scroll: true, label: 'Rows' },
@@ -244,6 +248,23 @@ await it('a dialog opened over the drawer keeps its own Tab and Escape', async (
   // The drawer keeps Tab inside itself again: from its last stop to its first.
   await page.keyboard.press('Tab');
   assert.equal(await focused(), 'mobile-nav-close');
+  await page.close();
+});
+
+// One key, one thing: with something typed, Escape puts the title back and the dialog stays.
+await it('Escape in a changed title reverts it and leaves the dialog open', async () => {
+  const page = await open({ props: {}, paragraphs: 1 }, { width: 375, height: 700 });
+  await page.evaluate(() => window.titled());
+  const field = page.getByRole('textbox', { name: 'Title' });
+  await field.focus();
+  await page.keyboard.type('!');
+  await page.keyboard.press('Escape');
+  assert.equal(await field.inputValue(), 'Notes', 'the title is not put back');
+  await page.waitForTimeout(100);
+  assert.notEqual(await page.evaluate(() => window.closeAsked), true, 'the same Escape asked the dialog to close');
+  // With nothing typed it is the dialog's key again.
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.closeAsked === true, null, { timeout: 2000 });
   await page.close();
 });
 

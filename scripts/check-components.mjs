@@ -2460,8 +2460,14 @@ await it('EditableTitle saves on Enter and on blur when changed, reverts on Esca
   // Escape puts the old title back, and the blur after it saves nothing.
   field.focus();
   await type(field, 'Changed');
-  await act(async () => { key(field, { key: 'Escape' }); });
+  let escape;
+  await act(async () => { escape = key(field, { key: 'Escape' }); });
   assert.equal(field.value, 'Notes');
+  // The draft took the key, so a dialog round the title does not close on it.
+  assert.ok(escape.defaultPrevented, 'the Escape that reverts is left to the dialog');
+  // With nothing to revert the key is not the title's.
+  await act(async () => { escape = key(field, { key: 'Escape' }); });
+  assert.equal(escape.defaultPrevented, false, 'an unchanged title takes Escape');
   await act(async () => field.blur());
   assert.equal(saved.length, 2);
 

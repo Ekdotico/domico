@@ -11,6 +11,7 @@ export const rowHeader = (
 );
 export const columnHeader = <TableHeaderCell scope="col">Rename</TableHeaderCell>;
 export const spanning = <TableCell colSpan={3} rowSpan={2} headers="a">None</TableCell>;
+export const stacked = <TableCell column="Role">Editor</TableCell>;
 export const hiddenLabel = <Checkbox name="rename" label="Editors can rename" labelHidden />;
 
 // The attribute is typed, not `any`: React types `scope` as a string.

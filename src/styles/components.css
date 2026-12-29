@@ -185,6 +185,109 @@
 @media print {
   .tbl-wrap.tbl-scroll:not(.tbl-sticky-clone) { overflow: visible; box-shadow: none; }
   .tbl-wrap.tbl-scroll tbody :is(td, th) { overflow-wrap: anywhere; }
+  /* And casts no shadow, stacked, plain, or scrolled. */
+  .tbl-wrap { box-shadow: none; }
+}
+/* `Table stack`: a list read on a phone. Where the table would scroll, each
+   body row is a block in the frame of a card, and each column's name stands
+   beside its value. The elements stay the table's own, so it is still a table
+   to a screen reader: WebKit 18.4 and Chromium keep its rows and headers when
+   it is drawn this way. Screen only, as paper has room for the columns.
+
+   Every `display` here has no specificity, so what an application hides, by
+   the attribute or by a class, stays hidden. */
+.tbl-column { display: none; }
+@media screen and (max-width: 920px) {
+  /* Nothing is wider than the box, and a box that clips would need a tab stop.
+     The box is what the hidden header is placed against: placed against nothing,
+     Firefox lets it stretch the page from inside a panel that scrolls. */
+  .tbl-wrap.tbl-stack:not(.tbl-sticky-clone) { position: relative; overflow: visible; box-shadow: none; }
+  :where(.tbl-stack > table:not([hidden])),
+  :where(.tbl-stack > table > tbody:not([hidden])) { display: block; }
+  .tbl-stack > table { min-width: 0; }
+  .tbl-wrap.tbl-stack > .tbl-caption {
+    padding: 0 0 var(--sp-2);
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  /* The header row is read and not seen. One that holds a control, a sort or a
+     select-all, is seen, because a control nobody can see cannot be pressed. */
+  :where(.tbl-stack > table > thead:not([hidden])) { display: block; }
+  :where(.tbl-stack > table > thead > tr:not([hidden])) { display: flex; }
+  .tbl-stack > table > thead { margin-bottom: var(--sp-2); }
+  .tbl-stack > table > thead > tr { flex-wrap: wrap; gap: var(--sp-2); }
+  .tbl-stack > table > thead:not(:has(a, button, input, select, textarea, [tabindex])) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  :where(.tbl-stack > table > tbody > tr:not([hidden])) { display: block; }
+  .tbl-stack > table > tbody > tr {
+    padding-block: var(--sp-2);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+  }
+  /* No specificity, so a tint an application gives a row is kept. */
+  :where(.tbl-stack > table > tbody > tr) { background-color: var(--bg-surface); }
+  .tbl-stack > table > tbody > tr + tr { margin-top: var(--sp-3); }
+  /* The wide table washes every body row, so the block is washed too: a layer
+     over the row's own colour, as the cells' wash is over it there. The cells'
+     own wash is taken off, or it would darken them a second time. */
+  @media (forced-colors: none) {
+    .tbl-stack > table > tbody > tr:hover {
+      background-image: linear-gradient(color-mix(in srgb, var(--bg-surface-2) 60%, transparent) 0 100%);
+    }
+  }
+  .tbl-wrap.tbl-stack > table > tbody > tr:hover > :is(td, th) { background: transparent; }
+  :where(.tbl-stack > table > tbody > tr) > :where(td:not([hidden]), th:not([hidden])) { display: flow-root; }
+  /* No cell is positioned: a row an application stretches a link over is still
+     the box the link fills. The `nth-child`s only outweigh the edges above, and
+     a width an application gives a cell for its column is not one for a block.
+     Values are at body size, as a value beside its name is elsewhere. */
+  .tbl-wrap.tbl-stack > table > tbody > tr:nth-child(n) > :is(td, th):nth-child(n) {
+    inline-size: auto;
+    padding: var(--sp-1) var(--sp-3);
+    border: 0;
+    border-radius: 0;
+    font-size: var(--fs-base);
+    overflow-wrap: anywhere;
+  }
+  .tbl-wrap.tbl-stack > table > tbody > tr:nth-child(n) > :is(td, th):empty { padding-block: 0; }
+  /* The name stands in the cell's own start padding and the content flows past
+     it, so nothing has to wrap the content. */
+  .tbl-wrap.tbl-stack > table > tbody > tr:nth-child(n) > td:nth-child(n):has(> .tbl-column) {
+    padding-inline-start: calc(var(--sp-3) * 2 + calc(112px * var(--scale)));
+  }
+  .tbl-stack > table > tbody > tr > td > .tbl-column {
+    display: block;
+    float: inline-start;
+    width: calc(112px * var(--scale));
+    margin-inline-start: calc(calc(-112px * var(--scale)) - var(--sp-3));
+    font-family: var(--font-sans);
+    font-size: var(--fs-2xs);
+    font-weight: var(--fw-semi);
+    letter-spacing: var(--tr-label);
+    color: var(--fg-3);
+    line-height: calc(var(--fs-base) * var(--lh-normal));
+    overflow-wrap: break-word;
+    /* Drawn for the eye: a value copied or selected comes without it. */
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* The name is smaller than its value, so in the same line box it would sit
+     higher. A word joiner at the value's size puts the first line on the value's
+     baseline, whatever the font. It has no width and, unlike a zero-width space,
+     offers no break, so a long word does not begin under an empty line. */
+  .tbl-stack > table > tbody > tr > td > .tbl-column::before {
+    content: "\2060";
+    font-size: var(--fs-base);
+    letter-spacing: 0;
+  }
 }
 /* The mirror StickyTableHead appends to <body> at narrow viewports. It carries
    the wrapper's own classes, so anything an application hangs on a table

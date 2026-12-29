@@ -689,6 +689,70 @@ await it('Table scroll draws its frame, shadow, and ring on the box that scrolls
   assert.match(css, /@media print\s*\{\s*\.tbl-wrap\.tbl-scroll:not\(\.tbl-sticky-clone\)\s*\{[^}]*overflow:\s*visible[^}]*box-shadow:\s*none/);
 });
 
+await it('Table stack names each value by its column, and drops the tab stop', async () => {
+  const head = h(TableHead, null, h(TableRow, null, h(TableHeaderCell, null, 'Name')));
+  const view = await mount(
+    h('div', null,
+      h(Table, { stack: true, label: 'Team' },
+        head,
+        h(TableBody, null, h(TableRow, null,
+          h(TableHeaderCell, { scope: 'row' }, 'Ada'),
+          h(TableCell, { column: 'Role' }, h('a', { href: '#' }, 'Editor')),
+          h(TableCell, { column: 'Subject', note: h(MarginNote, null, 'A note') }, 'Study'),
+          h(TableCell, null, h('button', { type: 'button' }, 'Revoke'))))),
+      h(Table, { stack: true, caption: 'Risk register' }, head),
+      h(Table, { stack: true, scroll: true, label: 'Both' }, head),
+      h(Table, { label: 'Plain' }, head)),
+  );
+  const [team, captioned, both, plain] = view.container.querySelectorAll('.tbl-wrap');
+
+  // Nothing here scrolls at any width, so the box is no tab stop and no group,
+  // and the name is the table's own.
+  assert.equal(team.className, 'tbl-wrap tbl-stack');
+  for (const name of ['tabindex', 'role', 'aria-label']) assert.ok(!team.hasAttribute(name), `the box kept ${name}`);
+  const table = team.querySelector('table');
+  assert.equal(table.getAttribute('aria-label'), 'Team');
+  assert.ok(!table.hasAttribute('stack'), 'the prop reached the table');
+  const ref = captioned.querySelector('table').getAttribute('aria-labelledby');
+  assert.equal(document.getElementById(ref)?.textContent, 'Risk register');
+  // With `scroll` it can be wider than its column above the breakpoint, so it
+  // stays the region a keyboard reaches.
+  assert.equal(both.className, 'tbl-wrap tbl-scroll tbl-stack');
+  assert.equal(both.getAttribute('tabindex'), '0');
+  assert.equal(both.getAttribute('role'), 'region');
+  assert.equal(plain.className, 'tbl-wrap');
+  assert.equal(plain.getAttribute('tabindex'), '0');
+
+  // The name is a sibling of the content, never a wrapper round it: a link
+  // stays the cell's own child, where a `.cell > a` rule finds it. The column
+  // header names the cell for a screen reader, so the drawn name is hidden.
+  const [role, noted, action] = team.querySelectorAll('tbody td');
+  const name = role.firstElementChild;
+  assert.equal(name.className, 'tbl-column');
+  assert.equal(name.getAttribute('aria-hidden'), 'true');
+  assert.equal(name.textContent, 'Role');
+  assert.ok(role.querySelector(':scope > a'), 'the content was wrapped');
+  assert.ok(!role.hasAttribute('column'), 'the prop reached the cell');
+  assert.equal(noted.firstElementChild.textContent, 'Subject');
+  assert.ok(noted.querySelector(':scope > .tbl-noted'), 'a note was lost beside the column name');
+  assert.ok(!action.querySelector('.tbl-column'), 'a cell without a column was given a name');
+  // Said outright, so that a table drawn as blocks is not taken for layout.
+  assert.equal(table.getAttribute('role'), 'table');
+  assert.equal(both.querySelector('table').getAttribute('role'), 'table');
+  assert.ok(!plain.querySelector('table').hasAttribute('role'), 'a table without stack was changed');
+  await view.unmount();
+
+  const named = await mount(h(Table, { stack: true, 'aria-label': 'Rows' }, head));
+  assert.equal(named.container.querySelector('table').getAttribute('aria-label'), 'Rows');
+  await named.unmount();
+
+  // A cell with no column hands React one child, so HTML given as a string
+  // still draws, in a table with `stack` or without.
+  const raw = await mount(h(Table, { label: 'Raw' }, h(TableBody, null, h(TableRow, null, h(TableCell, { dangerouslySetInnerHTML: { __html: '<b>hi</b>' } })))));
+  assert.equal(raw.container.querySelector('td').innerHTML, '<b>hi</b>');
+  await raw.unmount();
+});
+
 // A row header: the same element as a column header, in the body. The scope
 // reaches the DOM, the cell types accept the attributes of their own element,
 // and the stylesheet draws a `th` in `tbody` as the header of its row.
@@ -1425,6 +1489,17 @@ await it('StickyTableHead', async () => {
   assert.equal(clones().length, 2);
   await view.unmount();
   assert.equal(clones().length, 0, 'unmounting left mirrors in the document');
+
+  // A table drawn as blocks at this width has no header row to mirror.
+  const stacked = await mount(
+    h('div', null, h(StickyTableHead),
+      h(Table, { stack: true, label: 'Team' },
+        h(TableHead, null, h(TableRow, null, h(TableHeaderCell, null, 'Name'))),
+        h(TableBody, null, h(TableRow, null, h(TableCell, null, 'Value'))))),
+  );
+  await act(async () => {});
+  assert.equal(clones().length, 0, 'a stacked table was mirrored');
+  await stacked.unmount();
 });
 
 // --- AccessGate --------------------------------------------------------------

@@ -440,9 +440,12 @@ await it('stack leaves the table as it was above the breakpoint, and on paper', 
 
 await it('stack keeps a header row that holds a control', async () => {
   const page = await openStacked({ width: 375, height: 700 }, { sortable: true });
-  const button = page.getByRole('button', { name: 'Sort by name' });
-  const box = await button.boundingBox();
-  assert.ok(box.width > 24 && box.height >= 16, 'the control in the header cannot be seen');
+  // Asked of the pointer: a clipped control keeps its box, and is still not there.
+  const reached = await page.getByRole('button', { name: 'Sort by name' }).evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === button;
+  });
+  assert.ok(reached, 'the control in the header cannot be seen or pressed');
   await page.close();
 });
 

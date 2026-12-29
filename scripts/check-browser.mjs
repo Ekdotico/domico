@@ -33,11 +33,14 @@ export const jsxs = jsx;`,
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dialog</title>
 <link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/reset.css"><link rel="stylesheet" href="/dialog.css"><link rel="stylesheet" href="/nav-drawer.css">
+<link rel="stylesheet" href="/margin-note.css"><link rel="stylesheet" href="/table.css">
 <script src="/react.umd.js"></script><script src="/react-dom.umd.js"></script>
 <script type="importmap">{"imports":{"react":"/react.js","react/jsx-runtime":"/jsx-runtime.js"}}</script>
 </head><body><div id="root"></div><script type="module">
 import { Dialog } from '/dist/src/components/Dialog.js';
 import { NavDrawer } from '/dist/src/components/NavDrawer.js';
+import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '/dist/src/components/Table.js';
+import { MarginNote } from '/dist/src/components/MarginNote.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
 const app = window.ReactDOM.createRoot(document.getElementById('root'));
@@ -55,6 +58,11 @@ const Stack = () => {
       h('input', { id: 'first', 'aria-label': 'First' }), h('input', { id: 'second', 'aria-label': 'Second' })) : null);
 };
 window.stack = () => app.render(h(Stack));
+// Eight columns, wider than their 600px column, and a note on each row.
+window.table = (dir) => app.render(h('div', { dir, style: { width: '600px', margin: '0 auto', '--ekd-margin-gutter': 'on' } },
+  h(Table, { scroll: true, label: 'Rows' },
+    h(TableHead, null, h(TableRow, null, Array.from({ length: 8 }, (_, i) => h(TableHeaderCell, { key: i, scope: 'col' }, 'Column ' + i)))),
+    h(TableBody, null, h(TableRow, null, Array.from({ length: 8 }, (_, i) => h(TableCell, { key: i, note: i === 7 ? h(MarginNote, null, 'A note') : undefined }, 'Alexandroupolis')))))));
 window.ready = true;
 </script></body></html>`;
 
@@ -63,6 +71,8 @@ const FILES = {
   '/reset.css': [`${root}dist/styles/reset-only.css`, 'text/css'],
   '/dialog.css': [`${root}dist/styles/dialog.css`, 'text/css'],
   '/nav-drawer.css': [`${root}dist/styles/nav-drawer.css`, 'text/css'],
+  '/margin-note.css': [`${root}dist/styles/margin-note.css`, 'text/css'],
+  '/table.css': [`${root}dist/styles/table.css`, 'text/css'],
   '/react.umd.js': [installed('react', 'umd/react.production.min.js'), 'text/javascript'],
   '/react-dom.umd.js': [installed('react-dom', 'umd/react-dom.production.min.js'), 'text/javascript'],
 };
@@ -234,6 +244,85 @@ await it('a dialog opened over the drawer keeps its own Tab and Escape', async (
   // The drawer keeps Tab inside itself again: from its last stop to its first.
   await page.keyboard.press('Tab');
   assert.equal(await focused(), 'mobile-nav-close');
+  await page.close();
+});
+
+async function openTable(dir, viewport = { width: 1100, height: 600 }) {
+  const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+  page.on('pageerror', (error) => faults.push(error.message));
+  await page.route(`${ORIGIN}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const shim = SHIMS[path.slice(1)];
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
+    if (shim) return route.fulfill({ contentType: 'text/javascript', body: shim });
+    const [file, contentType] = FILES[path] ?? (path.startsWith('/dist/') ? [root + path.slice(1), 'text/javascript'] : []);
+    return file ? route.fulfill({ contentType, body: readFileSync(file) }) : route.fulfill({ status: 404 });
+  });
+  await page.goto(`${ORIGIN}/`);
+  await page.waitForFunction(() => window.ready);
+  await page.evaluate((given) => window.table(given), dir);
+  await page.getByRole('region', { name: 'Rows' }).waitFor();
+  return page;
+}
+
+const box = (page) =>
+  page.getByRole('region', { name: 'Rows' }).evaluate((element) => {
+    const own = element.getBoundingClientRect();
+    const column = element.parentElement.getBoundingClientRect();
+    const note = element.querySelector('.ekd-margin-note').getBoundingClientRect();
+    const holder = element.querySelector('.ekd-margin-note').closest('td');
+    const cell = holder.getBoundingClientRect();
+    const words = holder.querySelector('.tbl-noted-text');
+    const style = getComputedStyle(element);
+    return {
+      edges: [own.left - column.left, own.right - column.right],
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      wider: element.scrollWidth - element.clientWidth,
+      at: element.scrollLeft,
+      noteInside: note.left >= cell.left - 0.5 && note.right <= cell.right + 0.5,
+      noteUnder: note.top >= words.getBoundingClientRect().bottom - 0.5,
+      focused: document.activeElement === element,
+      ring: style.outlineStyle,
+      shadow: style.boxShadow !== 'none',
+      header: getComputedStyle(element.querySelector('thead th')).position,
+    };
+  });
+
+for (const viewport of [{ width: 1100, height: 600 }, { width: 640, height: 600 }]) {
+  for (const [dir, forward, back] of [['ltr', 'ArrowRight', 'ArrowLeft'], ['rtl', 'ArrowLeft', 'ArrowRight']]) {
+    await it(`a keyboard scrolls a wide table with scroll, ${dir}, at ${viewport.width}px`, async () => {
+      const page = await openTable(dir, viewport);
+      const before = await box(page);
+      assert.deepEqual(before.edges, [0, 0], 'the box is not on the column’s edges');
+      assert.equal(before.page, 0, 'the page scrolls sideways');
+      assert.ok(before.wider > 100, 'the columns were squeezed, so there is nothing to scroll');
+      assert.ok(before.noteInside, 'a note left its cell for a margin a scrolling box does not have');
+      assert.ok(before.noteUnder, 'a note lies on the words of its cell');
+      assert.ok(before.shadow, 'the frame lost its shadow');
+      assert.equal(before.header, 'static');
+      // Safari's Tab is Alt+Tab here.
+      await page.keyboard.press('Alt+Tab');
+      const focused = await box(page);
+      assert.ok(focused.focused, 'Tab does not reach the box');
+      assert.equal(focused.ring, 'solid', 'no focus ring');
+      await page.keyboard.press(forward);
+      const moved = await box(page);
+      assert.equal(Math.abs(moved.at), 40, 'the arrow toward the rest does not move it');
+      await page.keyboard.press(back);
+      assert.equal((await box(page)).at, 0, 'the other arrow does not move it back');
+      await page.close();
+    });
+  }
+}
+
+await it('on paper the table with scroll neither scrolls nor casts a shadow', async () => {
+  const page = await openTable('ltr');
+  await page.emulateMedia({ media: 'print' });
+  const printed = await page.getByRole('region', { name: 'Rows' }).evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { overflow: style.overflowX, shadow: style.boxShadow };
+  });
+  assert.deepEqual(printed, { overflow: 'visible', shadow: 'none' });
   await page.close();
 });
 

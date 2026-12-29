@@ -1501,6 +1501,25 @@ are the native elements in a card that scrolls at narrow widths, with the
 styles in `styles/table.css`. `Table` takes a `caption` or a `label`, which
 names the scroll area for a keyboard and a screen reader.
 
+`scroll` is for a table that can be wider than its column on any screen, such
+as one whose columns the reader chooses. Its wrapper then scrolls across at
+every width, not only below 920px, and is a named region. The left and right
+arrows move it while it holds focus; a control in a cell keeps its own. Cells
+keep their words whole, so the table takes the width its columns need. A run
+with no break in it widens its column: cap it on your own content.
+
+```tsx
+<Table scroll label="Rows">…</Table>
+```
+
+It gives up three things:
+
+- The header does not stick to the top of the window. Below 920px
+  `StickyTableHead` still copies it there, as for any table.
+- Margin notes stay under their cells, gutter or not.
+- Anything that hangs out of a cell is clipped by the box, as it already is
+  below 920px.
+
 A header cell in `TableBody` is the header of its row. The stylesheet draws it
 as one: the padding, the rules and the hover wash of a body cell, at the
 heavier weight and the stronger ink, and without the small label type of a

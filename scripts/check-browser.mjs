@@ -95,8 +95,16 @@ window.quiet = ({ words, width, table, glyph }) => {
     options: [{ value: 'a', label: words, icon: glyph ? h('svg', { width: 16, height: 16 }) : undefined }] });
   app.render(h('div', { id: 'column', style: { width: width + 'px', fontSize: '13px' } },
     table
-      ? h(Table, { label: 'Rows' }, h(TableBody, null, h(TableRow, null, h(TableCell, null, 'A title that takes the room'), h(TableCell, null, box))))
+      ? h(Table, { label: 'Rows' }, h(TableBody, null, h(TableRow, null, h(TableCell, null, 'A title that takes the room'),
+          h(TableCell, null, h('div', { style: { maxInlineSize: '200px' } }, box)))))
       : box));
+};
+// Two quiet boxes between two sentences that want all the room there is.
+window.squeezed = () => {
+  const long = 'Book the interview rooms and tell the department which afternoons they are taken, and for how long';
+  const box = (label, words) => h(Listbox, { label, labelHidden: true, variant: 'quiet', value: 'a', onChange: () => {}, options: [{ value: 'a', label: words }] });
+  app.render(h('div', { style: { width: '480px', fontSize: '13px' } }, h(Table, { label: 'Rows' }, h(TableBody, null, h(TableRow, null,
+    h(TableCell, null, long), h(TableCell, null, box('Priority', 'Urgent')), h(TableCell, null, box('Assignee', 'Eleni Papadopoulou')), h(TableCell, null, long))))));
 };
 window.ready = true;
 </script></body></html>`;
@@ -633,8 +641,8 @@ await it('on paper the table with scroll neither scrolls nor casts a shadow', as
 });
 
 /** The quiet box drawing `words`: its sizes, and where its chevron stands against its first line. */
-async function quiet(words, { width = 110, table = false, glyph = false } = {}) {
-  const page = await openTable('ltr');
+async function quiet(words, { width = 110, table = false, glyph = false, window: inner = 1100 } = {}) {
+  const page = await openTable('ltr', { width: inner, height: 600 });
   await page.evaluate((given) => window.quiet(given), { words, width, table, glyph });
   const button = page.getByRole('combobox', { name: 'Assignee' });
   await button.waitFor();
@@ -654,6 +662,7 @@ async function quiet(words, { width = 110, table = false, glyph = false } = {}) 
       offFirstLine: Math.abs(chevron.top + chevron.height / 2 - (lines[0].top + lines[0].height / 2)),
       offCentre: Math.abs(chevron.top + chevron.height / 2 - (own.top + own.height / 2)),
       align: getComputedStyle(value).textAlign,
+      wordsOffCentre: Math.abs(lines[0]?.top + lines[0]?.height / 2 - (own.top + own.height / 2)),
       glyphOffCentre: (() => {
         const mark = element.querySelector('.ekd-listbox-glyph svg')?.getBoundingClientRect();
         return mark && Math.abs(mark.top + mark.height / 2 - (own.top + own.height / 2));
@@ -671,8 +680,16 @@ await it('a quiet list box with a short value is one line in its least height, t
   const drawn = await quiet('To do');
   assert.equal(drawn.lines, 1);
   assert.equal(drawn.height, 24, 'the one-line box changed height');
+  assert.ok(drawn.wordsOffCentre <= 1, `the words are ${drawn.wordsOffCentre}px off centre`);
   assert.ok(Math.abs(drawn.listBelow - 4) <= 1, `the list is ${drawn.listBelow}px under the box`);
   assert.ok(drawn.offCentre <= 1, `the chevron is ${drawn.offCentre}px off centre`);
+});
+
+await it('a quiet list box in a narrow window is 44px, its line and chevron in the middle', async () => {
+  const drawn = await quiet('To do', { window: 640 });
+  assert.equal(drawn.height, 44);
+  assert.ok(drawn.offCentre <= 1, `the chevron is ${drawn.offCentre}px off centre`);
+  assert.ok(drawn.wordsOffCentre <= 1, `the words are ${drawn.wordsOffCentre}px off centre`);
 });
 
 await it('a quiet list box drawn as a glyph keeps the glyph and the chevron on the middle line', async () => {
@@ -694,7 +711,23 @@ await it('a quiet list box wraps a long value, stays in its column, and keeps th
   assert.ok(Math.abs(drawn.listBelow - 4) <= 1, `the list is ${drawn.listBelow}px under the box of two lines`);
 });
 
-await it('a quiet list box breaks a value with no space in it, in a block and in a table cell', async () => {
+await it('a quiet list box in a squeezed table never splits a word of its value', async () => {
+  const page = await openTable('ltr');
+  await page.evaluate(() => window.squeezed());
+  await page.getByRole('combobox', { name: 'Assignee' }).waitFor();
+  const split = await page.evaluate(() =>
+    [...document.querySelectorAll('.ekd-listbox-value')].flatMap((value) =>
+      [...value.textContent.matchAll(/\S+/g)].filter((word) => {
+        const range = document.createRange();
+        range.setStart(value.firstChild, word.index);
+        range.setEnd(value.firstChild, word.index + word[0].length);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+      }).map((word) => word[0])));
+  assert.deepEqual(split, []);
+  await page.close();
+});
+
+await it('a quiet list box breaks a value with no space in it, in a block and in a capped table cell', async () => {
   for (const table of [false, true]) {
     // A table is never under 480px, so its column is wider than that.
     const drawn = await quiet('a'.repeat(90) + '@example.org', { width: table ? 520 : 200, table });

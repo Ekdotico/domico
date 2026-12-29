@@ -6,6 +6,7 @@ import {
   type TdHTMLAttributes,
   type ThHTMLAttributes,
 } from 'react';
+import { TableScrollBox } from './TableScrollBox.js';
 
 export interface TableProps extends TableHTMLAttributes<HTMLTableElement> {
   /**
@@ -19,6 +20,13 @@ export interface TableProps extends TableHTMLAttributes<HTMLTableElement> {
    * Overrides the caption when both are given.
    */
   label?: string;
+  /**
+   * For a table that can be wider than its column on any screen: the wrapper
+   * scrolls across at every width, as a named region, and the left and right
+   * arrows move it while it holds focus. The header does not stick to the top
+   * of the window, and margin notes stay under their cells.
+   */
+  scroll?: boolean;
 }
 
 export function Table({
@@ -26,10 +34,12 @@ export function Table({
   className,
   caption,
   label,
+  scroll,
   'aria-label': ariaLabel,
   ...rest
 }: TableProps) {
   const captionId = useId();
+  const Wrapper = scroll ? TableScrollBox : 'div';
 
   // The wrapper's name, in order of preference: an explicit label, the
   // caption, an aria-label the caller put on the table, and only then the
@@ -67,8 +77,15 @@ export function Table({
     // name (WCAG 4.1.2). Without them a screen reader lands on the wrapper
     // and says nothing before the table itself is read. `group` rather than
     // `region`: a landmark per table would put eighty entries in the
-    // documentation site's landmark list, which is worse than none.
-    <div className="tbl-wrap" tabIndex={0} role="group" {...labelling}>
+    // documentation site's landmark list, which is worse than none. A table
+    // that asks for `scroll` is the exception: a box that scrolls is a region
+    // worth finding, and it is asked for one table at a time.
+    <Wrapper
+      className={scroll ? 'tbl-wrap tbl-scroll' : 'tbl-wrap'}
+      tabIndex={0}
+      role={scroll ? 'region' : 'group'}
+      {...labelling}
+    >
       {caption != null && (
         <div className="tbl-caption" id={captionId}>
           {caption}
@@ -77,7 +94,7 @@ export function Table({
       <table className={className} aria-label={ariaLabel === named ? undefined : ariaLabel} {...rest}>
         {children}
       </table>
-    </div>
+    </Wrapper>
   );
 }
 

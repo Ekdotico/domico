@@ -143,7 +143,9 @@ export const EditableTitle = forwardRef<HTMLTextAreaElement, EditableTitleProps>
       event.preventDefault();
       // Composing text confirms a candidate with Enter, which is not a save.
       if (!event.nativeEvent.isComposing) save();
-    } else if (event.key === 'Escape' && !pending) {
+    } else if (event.key === 'Escape' && !pending && draft !== value) {
+      // One key, one thing: the draft takes it, so a dialog round the title stays open.
+      event.preventDefault();
       setDraft(value);
     }
   };

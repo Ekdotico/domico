@@ -1520,6 +1520,54 @@ It gives up three things:
 - Anything that hangs out of a cell is clipped by the box, as it already is
   below 920px.
 
+`stack` is for a list that is read on a phone, such as a team or a log. At 920px
+and below, on a screen, each body row is a block in the frame of a card, and
+each column's name stands beside its value. Say the name on the cell:
+
+```tsx
+<Table stack label="Team">
+  <TableHead>
+    <TableRow>
+      <TableHeaderCell scope="col">Name</TableHeaderCell>
+      <TableHeaderCell scope="col">Role</TableHeaderCell>
+      <TableHeaderCell scope="col">Actions</TableHeaderCell>
+    </TableRow>
+  </TableHead>
+  <TableBody>
+    <TableRow>
+      <TableHeaderCell scope="row">Ada Lovelace</TableHeaderCell>
+      <TableCell column="Role">Analyst</TableCell>
+      <TableCell>
+        <Button size="small" aria-label="Revoke role: Ada Lovelace">Revoke role</Button>
+      </TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+```
+
+- **The switch is the prop, and the width is the package's**: the same 920px at
+  which a table scrolls, a margin note leaves the gutter and `StickyTableHead`
+  starts. It is CSS, so a server renders it and nothing moves focus when a phone
+  turns. Above it, and in print, the table is as it was.
+- **The row header names the block.** Put it first. It has no column name.
+- **A cell without `column` has no name beside it.** That is for a cell that says
+  what it is, such as one holding buttons. Put it last, and give each control a
+  name that says whose row it is, because the block is not read out with it. An
+  empty cell takes no line.
+- **It is still a table to a screen reader.** The same elements are drawn at
+  every width, so row and column headers are announced and table navigation
+  works. A list of labelled values would have been a second tree to keep in step
+  with the first. The drawn name is `aria-hidden`: the column header already
+  names the cell. It needs a header row, which `TableHead` gives: WebKit takes a
+  table with none, drawn as blocks, for layout.
+- **The header row is not drawn**, unless it holds a control, such as a sort: it
+  then stands above the blocks.
+- **There is no tab stop on the box**, as nothing in it scrolls, and `label` or
+  `caption` names the table itself. With `scroll` as well, the box stays the
+  scrolling region it is above 920px.
+- **A value breaks rather than widen its block.** What your own styles hold on
+  one line, with `white-space: nowrap`, still can.
+
 A header cell in `TableBody` is the header of its row. The stylesheet draws it
 as one: the padding, the rules and the hover wash of a body cell, at the
 heavier weight and the stronger ink, and without the small label type of a

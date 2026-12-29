@@ -66,11 +66,13 @@ export function StickyTableHead({ rescanKey }: { rescanKey?: unknown } = {}) {
       mirrors.delete(wrap);
     };
 
+    // A mirror carries the wrapper's classes, `.tbl-wrap` included, so it must
+    // never be mistaken for a table to mirror. A table with `stack` is blocks
+    // at these widths and has no header row to hold in view.
+    const mirrored = '.tbl-wrap:not(.tbl-sticky-clone):not(.tbl-stack)';
     const within = (root: HTMLElement, fn: (wrap: HTMLElement) => void) => {
-      // A mirror carries the wrapper's classes, `.tbl-wrap` included, so it
-      // must never be mistaken for a table to mirror.
-      if (root.matches('.tbl-wrap:not(.tbl-sticky-clone)')) fn(root);
-      root.querySelectorAll<HTMLElement>('.tbl-wrap:not(.tbl-sticky-clone)').forEach(fn);
+      if (root.matches(mirrored)) fn(root);
+      root.querySelectorAll<HTMLElement>(mirrored).forEach(fn);
     };
 
     const enable = () => {

@@ -27,6 +27,15 @@ export interface TableProps extends TableHTMLAttributes<HTMLTableElement> {
    * of the window, and margin notes stay under their cells.
    */
   scroll?: boolean;
+  /**
+   * For a list that is read on a phone: at 920px and below, on a screen, each
+   * body row is drawn as a block and each column's name stands beside its
+   * value. Say the name on the cell (`TableCell column`). The same elements at
+   * every width, so it stays a table to a screen reader. Without `scroll`
+   * there is nothing to scroll at any width: the box takes no tab stop, and
+   * `label` or `caption` names the table itself.
+   */
+  stack?: boolean;
 }
 
 export function Table({
@@ -35,11 +44,35 @@ export function Table({
   caption,
   label,
   scroll,
+  stack,
   'aria-label': ariaLabel,
   ...rest
 }: TableProps) {
   const captionId = useId();
   const Wrapper = scroll ? TableScrollBox : 'div';
+  const boxClass = ['tbl-wrap', scroll && 'tbl-scroll', stack && 'tbl-stack'].filter(Boolean).join(' ');
+  const captionRow = caption != null && (
+    <div className="tbl-caption" id={captionId}>
+      {caption}
+    </div>
+  );
+
+  if (stack && !scroll) {
+    const name = label ?? ariaLabel;
+    return (
+      <div className={boxClass}>
+        {captionRow}
+        <table
+          className={className}
+          aria-label={name}
+          aria-labelledby={name == null && caption != null ? captionId : undefined}
+          {...rest}
+        >
+          {children}
+        </table>
+      </div>
+    );
+  }
 
   // The wrapper's name, in order of preference: an explicit label, the
   // caption, an aria-label the caller put on the table, and only then the
@@ -81,16 +114,12 @@ export function Table({
     // that asks for `scroll` is the exception: a box that scrolls is a region
     // worth finding, and it is asked for one table at a time.
     <Wrapper
-      className={scroll ? 'tbl-wrap tbl-scroll' : 'tbl-wrap'}
+      className={boxClass}
       tabIndex={0}
       role={scroll ? 'region' : 'group'}
       {...labelling}
     >
-      {caption != null && (
-        <div className="tbl-caption" id={captionId}>
-          {caption}
-        </div>
-      )}
+      {captionRow}
       <table className={className} aria-label={ariaLabel === named ? undefined : ariaLabel} {...rest}>
         {children}
       </table>
@@ -135,6 +164,12 @@ export interface TableCellProps extends TdHTMLAttributes<HTMLTableCellElement> {
    * to the last cell of the row.
    */
   note?: ReactNode;
+  /**
+   * The name of this cell's column, drawn beside its value where a `Table` with
+   * `stack` is blocks. Hidden from a screen reader, which has the column header.
+   * Leave it off a cell that says what it is, such as one holding a button.
+   */
+  column?: string;
 }
 
 /**
@@ -173,10 +208,25 @@ function holdsNothing(note: ReactNode): boolean {
   return Array.isArray(note) && note.every(holdsNothing);
 }
 
-export function TableCell({ note, children, ...rest }: TableCellProps) {
-  if (holdsNothing(note)) return <td {...rest}>{children}</td>;
+export function TableCell({ note, column, children, ...rest }: TableCellProps) {
+  // A sibling of the content, never a wrapper round it: what an application
+  // selects as the cell's own child stays one.
+  const name = column ? (
+    <span className="tbl-column" aria-hidden="true">
+      {column}
+    </span>
+  ) : null;
+  if (holdsNothing(note)) {
+    return (
+      <td {...rest}>
+        {name}
+        {children}
+      </td>
+    );
+  }
   return (
     <td {...rest}>
+      {name}
       <div className="tbl-noted">
         <div className="tbl-noted-text">{children}</div>
         <div className="tbl-notes">{note}</div>

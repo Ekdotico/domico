@@ -67,6 +67,20 @@ window.table = (dir) => app.render(h('div', { dir, style: { width: '600px', marg
   h(Table, { scroll: true, label: 'Rows' },
     h(TableHead, null, h(TableRow, null, Array.from({ length: 8 }, (_, i) => h(TableHeaderCell, { key: i, scope: 'col' }, 'Column ' + i)))),
     h(TableBody, null, h(TableRow, null, Array.from({ length: 8 }, (_, i) => h(TableCell, { key: i, note: i === 7 ? h(MarginNote, null, 'A note') : undefined }, 'Alexandroupolis')))))));
+// A list with a row header, a long unbroken value, a cell the application
+// hides, an empty cell, and an action.
+window.stacked = ({ scroll, dir, sortable }) => app.render(h('div', { dir, style: { maxWidth: '900px', margin: '0 auto', padding: '0 16px' } },
+  h(Table, { stack: true, scroll, label: 'Team' },
+    h(TableHead, null, h(TableRow, null,
+      h(TableHeaderCell, { scope: 'col' }, sortable ? h('button', { type: 'button' }, 'Sort by name') : 'Name'),
+      ['Role', 'Address', 'Hash', 'Subject', 'Actions'].map((name) => h(TableHeaderCell, { key: name, scope: 'col', className: name === 'Hash' ? 'app-hidden' : undefined }, name)))),
+    h(TableBody, null, ['a', 'b'].map((key) => h(TableRow, { key },
+      h(TableHeaderCell, { scope: 'row' }, 'Ada'),
+      h(TableCell, { column: 'Role' }, 'Editor'),
+      h(TableCell, { column: 'Address' }, 'a'.repeat(90) + '@example.org'),
+      h(TableCell, { column: 'Hash', className: 'app-hidden' }, '3f9c'),
+      h(TableCell, null),
+      h(TableCell, null, h('button', { type: 'button' }, 'Revoke role'))))))));
 window.ready = true;
 </script></body></html>`;
 
@@ -335,6 +349,102 @@ for (const viewport of [{ width: 1100, height: 600 }, { width: 640, height: 600 
     });
   }
 }
+
+/** A team list drawn with `stack`, with a long unbroken value in it. */
+async function openStacked(viewport, { scroll = false, dir = 'ltr', sortable = false } = {}) {
+  const page = await openTable(dir, viewport);
+  await page.addStyleTag({ content: '.app-hidden { display: none }' });
+  await page.evaluate((given) => window.stacked(given), { scroll, dir, sortable });
+  await page.locator('.tbl-stack > table').waitFor();
+  return page;
+}
+
+/** Where the rows, the cells, and the column names of the stacked table stand. */
+const laid = (page) =>
+  page.locator('.tbl-stack > table').evaluate((table) => {
+    const rect = (element) => element.getBoundingClientRect();
+    const rows = [...table.querySelectorAll('tbody > tr')];
+    const cells = [...rows[0].children];
+    const role = cells[1];
+    const name = role.querySelector('.tbl-column');
+    const words = document.createRange();
+    words.selectNodeContents(role.lastChild);
+    const value = words.getBoundingClientRect();
+    const wrap = table.parentElement;
+    return {
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      wider: wrap.scrollWidth - wrap.clientWidth,
+      stop: wrap.tabIndex,
+      head: rect(table.querySelector('thead')).width,
+      // Each cell of a row begins where the one before it ended.
+      stacked: cells.slice(1).every((cell, i) => rect(cell).height === 0 || rect(cell).top >= rect(cells[i]).bottom - 0.5),
+      edges: new Set(cells.filter((cell) => rect(cell).width).map((cell) => Math.round(rect(cell).left))).size,
+      beside: name.getClientRects().length > 0 && Math.abs(rect(name).top - value.top) < 6 &&
+        (getComputedStyle(table).direction === 'rtl' ? rect(name).left >= value.right - 0.5 : rect(name).right <= value.left + 0.5),
+      named: name.getClientRects().length > 0,
+      apart: rect(rows[1]).top - rect(rows[0]).bottom,
+      border: getComputedStyle(rows[0]).borderTopWidth,
+      hidden: getComputedStyle(cells[3]).display,
+      empty: rect(cells[4]).height,
+      shadow: getComputedStyle(wrap).boxShadow,
+      drawn: getComputedStyle(table).display,
+    };
+  });
+
+for (const [width, dir] of [[320, 'ltr'], [768, 'ltr'], [768, 'rtl'], [920, 'ltr']]) {
+  await it(`stack draws each row as a block with its column names, ${dir}, at ${width}px`, async () => {
+    const page = await openStacked({ width, height: 700 }, { dir });
+    const at = await laid(page);
+    assert.equal(at.page, 0, 'the page scrolls sideways');
+    assert.equal(at.wider, 0, 'something is wider than the box');
+    assert.equal(at.stop, -1, 'a box with nothing to scroll is a tab stop');
+    assert.ok(at.head <= 1, 'the header row is still drawn');
+    assert.ok(at.stacked, 'two cells stand side by side');
+    assert.equal(at.edges, 1, 'the cells do not share a start edge');
+    assert.ok(at.beside, 'the column name is not beside its value');
+    assert.equal(at.apart, 12, 'the blocks are not apart');
+    assert.equal(at.border, '1px');
+    assert.equal(at.hidden, 'none', 'a cell the application hides was shown');
+    assert.equal(at.empty, 0, 'an empty cell took a line');
+    assert.equal(at.shadow, 'none');
+    // Safari's Tab is Alt+Tab here. The first stop is the row's own button.
+    await page.keyboard.press('Alt+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Revoke role');
+    await page.close();
+  });
+}
+
+await it('stack with scroll is blocks below the breakpoint, and breaks a long value', async () => {
+  const page = await openStacked({ width: 320, height: 700 }, { scroll: true });
+  const at = await laid(page);
+  assert.equal(at.page, 0, 'the page scrolls sideways');
+  assert.equal(at.wider, 0, 'the long value widened the box');
+  assert.ok(at.stacked, 'two cells stand side by side');
+  await page.close();
+});
+
+await it('stack leaves the table as it was above the breakpoint, and on paper', async () => {
+  const page = await openStacked({ width: 1280, height: 700 });
+  const wide = await laid(page);
+  assert.equal(wide.drawn, 'table');
+  assert.ok(wide.head > 500, 'the header row is gone');
+  assert.ok(!wide.named, 'a column name is drawn twice');
+  assert.ok(!wide.stacked, 'the cells are stacked on a wide screen');
+  await page.setViewportSize({ width: 600, height: 700 });
+  await page.emulateMedia({ media: 'print' });
+  const printed = await laid(page);
+  assert.equal(printed.drawn, 'table', 'paper was given the narrow form');
+  assert.ok(!printed.named, 'a column name is printed twice');
+  await page.close();
+});
+
+await it('stack keeps a header row that holds a control', async () => {
+  const page = await openStacked({ width: 375, height: 700 }, { sortable: true });
+  const button = page.getByRole('button', { name: 'Sort by name' });
+  const box = await button.boundingBox();
+  assert.ok(box.width > 24 && box.height >= 16, 'the control in the header cannot be seen');
+  await page.close();
+});
 
 await it('on paper the table with scroll neither scrolls nor casts a shadow', async () => {
   const page = await openTable('ltr');

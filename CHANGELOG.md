@@ -1,5 +1,19 @@
 # @ekdotico/domico
 
+## 0.63.0
+
+### Minor Changes
+
+- b63ddb4: `Table` takes `scroll`, for a table that can be wider than its column on any
+  screen. Its wrapper scrolls across at every width as a named region, the left
+  and right arrows move it while it holds focus, and cells keep their words
+  whole. With it the header does not stick above 920px and margin notes stay
+  under their cells. A table without `scroll` is unchanged.
+
+### Patch Changes
+
+- 6935aec: `EditableTitle`: Escape in a changed title puts the title back and does nothing else. It used to close a `Dialog` round the title as well. With nothing typed, Escape reaches the dialog as before.
+
 ## 0.62.0
 
 ### Minor Changes

@@ -152,10 +152,13 @@ const values = {
   link: h(ButtonLink, { href: '#' }, 'Open'),
   listbox: h(Listbox, { label: 'Role', labelHidden: true, variant: 'quiet', value: 'a', onChange: () => {}, options: [{ value: 'a', label: 'Editor' }] }),
   wrapped: h('span', { style: { display: 'inline-flex' } }, button({ size: 'small' })),
+  long: button({ size: 'small' }),
+  // As wide as a form's field, so a block: beside its name, and not on one line with it.
+  field: h(Listbox, { label: 'Role', labelHidden: true, value: 'a', onChange: () => {}, options: [{ value: 'a', label: 'Editor' }] }),
 };
 window.named = ({ dir, face }) => app.render(h('div', { dir, className: face, style: { padding: '0 16px' } }, h(Table, { stack: true, label: 'Team' },
   h(TableHead, null, h(TableRow, null, h(TableHeaderCell, { scope: 'col' }, 'Role'))),
-  h(TableBody, null, Object.entries(values).map(([kind, value]) => h(TableRow, { key: kind }, h(TableCell, { column: 'Role in the study', 'data-kind': kind }, value)))))));
+  h(TableBody, null, Object.entries(values).map(([kind, value]) => h(TableRow, { key: kind }, h(TableCell, { column: kind === 'long' ? 'Verantwortungsbereichsleitung' : 'Role in the study', 'data-kind': kind }, value)))))));
 window.ready = true;
 </script></body></html>`;
 
@@ -911,10 +914,20 @@ for (const type of [webkit, chromium, firefox]) {
         const start = (rect) => (rtl ? box.right - rect.right : rect.left - box.left);
         const control = cell.querySelector('button, a');
         const edge = control?.dataset.edge ? null : control && start(control.getBoundingClientRect());
-        return { kind: cell.dataset.kind, off: baseline(name) - baseline(cell), name: start(name.getBoundingClientRect()), edge };
+        const words = document.createRange();
+        words.selectNodeContents(name);
+        const beside = control ? {
+          under: control.getBoundingClientRect().top - name.getBoundingClientRect().top,
+          over: start(control.getBoundingClientRect()) - (rtl ? box.right - words.getBoundingClientRect().left : words.getBoundingClientRect().right - box.left),
+        } : null;
+        return { kind: cell.dataset.kind, beside, off: baseline(name) - baseline(cell), name: start(name.getBoundingClientRect()), edge };
       }));
-      for (const { kind, off, name, edge } of rows) {
-        assert.ok(Math.abs(off) < 0.5, `${kind}: the baselines are ${off}px apart`);
+      for (const { kind, off, name, edge, beside } of rows) {
+        if (beside) {
+          assert.ok(beside.under < 12, `${kind}: the control is ${beside.under}px under the top of its name`);
+          assert.ok(beside.over >= 0, `${kind}: the name runs ${-beside.over}px over the control`);
+        }
+        assert.ok(kind === 'field' || Math.abs(off) < 0.5, `${kind}: the baselines are ${off}px apart`);
         assert.equal(name, 12, `${kind}: the name is off its edge`);
         // The value's edge: the name's, its 112px, and the space after it.
         if (edge !== null) assert.equal(edge, 136, `${kind}: the control is off the values' edge`);

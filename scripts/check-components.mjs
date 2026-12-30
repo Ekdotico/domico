@@ -6313,8 +6313,10 @@ await it('OptionList renders on the server, hydrates without a mismatch, and sho
  */
 // The listbox draws the option list's surface and rows under its own class, with a shorter entry and two row states
 // where the option list has one. Its own case holds those, so the option list's readers pass over them.
+// So does a command dialog where several rows can be chosen, and so has it a case of its own.
 // Only the list and what is inside it: a sibling combinator reaches out to an option list that is not the listbox's.
-const ofTheListbox = (selector) => /^(?:\.ekd-option-list)?\.ekd-listbox-list/.test(selector)
+const ofTheListbox = (selector) => /^\.ekd-command-list\[aria-multiselectable="true"\] /.test(selector)
+  || /^(?:\.ekd-option-list)?\.ekd-listbox-list/.test(selector)
   && !/[~+]/.test(selector.replace(/\([^()]*\)|\[[^\]]*\]/g, ''));
 
 function cssRules(raw) {
@@ -14223,9 +14225,88 @@ await it('NavTree and CommandDialog hold in their stylesheets what jsdom cannot 
   assert.ok(tree.declared(within(tree, touch, '.ekd-navtree-link'), 'min-inline-size')?.startsWith('min(9em,'));
   const find = sheet('command-dialog');
   assert.ok(find.declared(within(find, '@media (min-width: 760px)', '.ekd-command'), 'max-block-size')?.includes('12vh'), 'quick find can run off the bottom of a short window');
+  // In forced colours one row of several has the highlight, the one the reader is on, and a chosen one at rest has the system's own ink.
+  const SEVERAL = '.ekd-command-list[aria-multiselectable="true"] .ekd-option';
+  const FORCED_COLOURS = '@media (forced-colors: active)';
+  assert.equal(find.declared(within(find, FORCED_COLOURS, `${SEVERAL}[data-active]`), 'background'), 'Highlight');
+  assert.equal(find.declared(within(find, FORCED_COLOURS, `${SEVERAL}[data-active]`), 'forced-color-adjust'), 'none');
+  assert.equal(find.declared(within(find, FORCED_COLOURS, `${SEVERAL}[aria-selected="true"]:not([data-active])`), 'forced-color-adjust'), 'auto');
+  assert.equal(find.declared(within(find, FORCED_COLOURS, `${SEVERAL}[aria-selected="true"]:not([data-active])`), 'color'), 'CanvasText');
   const small = '@media (pointer: coarse) and (max-width: 759px), (max-width: 359px)';
   assert.equal(find.declared(within(find, small, '.ekd-command-footer'), 'display'), 'none');
 });
+
+await it('CommandDialog with several chosen ticks a row, stays open on it, and says what was done', () => {
+  let ids = new Set(['task']);
+  // Read as each row is drawn, so the application's answer is in the same drawing.
+  const chosen = { get ids() { return ids; }, on: 'linked', off: 'not linked' };
+  const log = [];
+  let full = false;
+  const onSelect = (id) => {
+    log.push(id);
+    if (!full) ids = new Set(ids.has(id) ? [...ids].filter((other) => other !== id) : [...ids, id]);
+  };
+  return withCommand(async (find) => {
+    const clock = fakeClock();
+    try {
+      const said = () => find.$('.ekd-command [role="status"]').textContent;
+      const reader = () => find.$('[role="option"][data-active]')?.textContent;
+      const ticked = () => find.options().filter((o) => o.getAttribute('aria-selected') === 'true').map((o) => o.textContent);
+      await find.set(true);
+      assert.equal(find.$('[role="listbox"]').getAttribute('aria-multiselectable'), 'true');
+      assert.deepEqual(ticked(), ['New task'], 'the row Enter would choose is read out as chosen');
+      assert.equal(reader(), 'My work');
+      assert.equal(find.$('.ekd-command-tick').getAttribute('aria-hidden'), 'true');
+      same(find.$('.ekd-command-tick').closest('[role="option"]'), find.options()[2]);
+      await clock.tick(600);
+      assert.equal(said(), '3 results. My work, not linked');
+      await find.press('ArrowDown');
+      await find.press('Enter');
+      assert.deepEqual(ticked(), ['Study interviewsStudy', 'New task']);
+      assert.equal(reader(), 'Study interviewsStudy', 'choosing took the reader off their row');
+      assert.ok(find.dialog.hasAttribute('open'));
+      same(document.activeElement, find.input);
+      assert.equal(said(), '');
+      await clock.tick(600);
+      assert.equal(said(), 'Study interviews, linked. 3 results');
+      await find.press('Enter');
+      await clock.tick(600);
+      assert.equal(said(), 'Study interviews, not linked. 3 results');
+      assert.deepEqual(ticked(), ['New task']);
+      // By touch no pointer marks the row first: the reader is on the one they pressed.
+      await find.point(find.options()[2], 'click');
+      assert.equal(reader(), 'New task');
+      await clock.tick(600);
+      assert.equal(said(), 'New task, not linked. 3 results');
+      // Refused, and answered as what stands.
+      full = true;
+      await find.press('Enter');
+      await clock.tick(600);
+      assert.equal(said(), 'New task, not linked. 3 results');
+      // Typing begins again from the count, and a row that has gone is not said to be what was done.
+      await find.type('my');
+      await clock.tick(600);
+      assert.equal(said(), '1 results. My work, not linked');
+      await find.type('');
+      await find.point(find.options()[2], 'click');
+      await find.give([{ id: 'go', label: 'Go to', items: [{ id: 'work', label: 'My work' }] }]);
+      await clock.tick(600);
+      assert.equal(said(), '1 results. My work, not linked', 'the first row is said to be what was chosen');
+      assert.deepEqual(log, ['interviews', 'interviews', 'task', 'task', 'task']);
+      assert.deepEqual(find.log, [], 'choosing closed the dialog');
+    } finally {
+      clock.restore();
+    }
+  }, { chosen, onSelect });
+});
+
+await it('CommandDialog without `chosen` has no tick, no second mark and no list of several', () =>
+  withCommand(async (find) => {
+    await find.set(true);
+    assert.ok(!find.$('[role="listbox"]').hasAttribute('aria-multiselectable'));
+    assert.equal(find.$('.ekd-command-tick, .ekd-option[data-active]'), null);
+    assert.equal(find.input.getAttribute('enterkeyhint'), 'go');
+  }));
 
 await it('CommandDialog reaches the last row under a resting pointer, and submits no form where there is no row', () =>
   withCommand(async (find) => {

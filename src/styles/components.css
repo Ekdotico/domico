@@ -4675,11 +4675,61 @@ dialog .ekd-field-numbers,
   font-size: var(--fs-sm);
 }
 .ekd-command-list { padding: var(--sp-1); }
+/* The pixel is the rows' border, so that the name stands on the edge of their words. */
 .ekd-command-group {
-  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  padding: var(--sp-2) calc(var(--sp-3) + 1px) var(--sp-1);
   color: var(--fg-2);
   font-size: var(--fs-xs);
   font-weight: var(--fw-medium);
+}
+/* Where several rows can be chosen, `aria-selected` is a chosen row and a tick is
+   its mark, and the row the reader is on (`data-active`) takes the frame and the
+   wash that are the option list's for its selected one. The tick has a place at
+   the end of every row, so that what ends a row stands on one edge, chosen or
+   not. It is out of the row's flow: a row with a second line wraps, and a tick
+   in the flow would go under a long label. */
+.ekd-command-list[aria-multiselectable="true"] .ekd-option {
+  position: relative;
+  padding-inline-end: calc(var(--sp-3) + calc(14px * var(--scale)) + var(--sp-3));
+}
+.ekd-command-tick {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--sp-3);
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+}
+.ekd-command-list[aria-multiselectable="true"] .ekd-option[aria-selected="true"]:not([data-active]) {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ekd-command-list[aria-multiselectable="true"] .ekd-option:not([data-active]) + .ekd-option:not([data-active]) { border-block-start-color: var(--rule); }
+.ekd-command-list[aria-multiselectable="true"] .ekd-option[data-active] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ekd-command-list[aria-multiselectable="true"] .ekd-option[data-active] + .ekd-option { border-block-start-color: transparent; }
+.ekd-command-list[aria-multiselectable="true"] .ekd-option:not([data-active]) .ekd-option-icon { color: var(--fg-2); }
+.ekd-command-list[aria-multiselectable="true"] .ekd-option[data-active] .ekd-option-icon { color: var(--accent); }
+@media (forced-colors: active) {
+  .ekd-command-list[aria-multiselectable="true"] .ekd-option[aria-selected="true"]:not([data-active]) {
+    forced-color-adjust: auto;
+    color: CanvasText;
+  }
+  .ekd-command-list[aria-multiselectable="true"] .ekd-option[aria-selected="true"]:not([data-active]) .ekd-option-detail { color: CanvasText; }
+  .ekd-command-list[aria-multiselectable="true"] .ekd-option[data-active] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    box-shadow: none;
+  }
+  .ekd-command-list[aria-multiselectable="true"] .ekd-option[data-active] :is(.ekd-option-icon, .ekd-option-detail, .ekd-option-meta, .ekd-command-tick) { color: HighlightText; }
 }
 .ekd-command-footer {
   flex: none;

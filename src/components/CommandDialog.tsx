@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ElementRef } from '../a11y/useModalSurface.js';
-import { SearchIcon, XIcon } from './icons.js';
+import { CheckIcon, SearchIcon, XIcon } from './icons.js';
 import { optionListKey, optionListNavigating, optionListOptionId, type OptionListItem } from './optionListHelpers.js';
 import { OptionRow, showRow } from './optionRow.js';
 import { useModalDialog } from './useModalDialog.js';
@@ -34,8 +34,20 @@ export interface CommandDialogProps {
   onQueryChange: (query: string) => void;
   /** The rows that match, already matched and ordered. Nothing is filtered here. */
   groups: readonly CommandGroup[];
-  /** A row was chosen. The application acts, and closes the dialog. */
+  /** A row was chosen. The application acts, and closes the dialog; with `chosen`, it puts the row in or takes it out. */
   onSelect: (id: string) => void;
+  /**
+   * Several rows can be chosen. A chosen one has a tick, and choosing a row calls `onSelect` and leaves the dialog open.
+   * Keep a row in its place while it is put in or taken out: the next press would fall on another.
+   */
+  chosen?: {
+    /** The rows that are chosen, by `id`. The application holds them. One that is not listed is passed over. */
+    ids: ReadonlySet<string>;
+    /** What a chosen row is, said after its label: "linked". */
+    on: string;
+    /** What another is: "not linked". */
+    off: string;
+  };
   /** Shown, and announced, where there are no rows. */
   empty: string;
   /**
@@ -86,7 +98,18 @@ const ANNOUNCE_AFTER_MS = 500;
  * It matches nothing and ranks nothing: the application gives the rows that
  * match, so what is searched, and where the typed words go, stay its own.
  *
- * Unlike `Dialog`, a press outside closes it: nothing typed here is work lost.
+ * With `chosen` it is a picker of several: the rows chosen have a tick, Enter or
+ * a press puts a row in or takes it out, and the dialog stays. The row the
+ * reader is on is the one with the frame, chosen or not. What was done is
+ * announced with the count: "Pilot interview, linked. 13 of 100 linked". Where
+ * no more can be chosen the application changes nothing, and says why in
+ * `notice` and in `status`.
+ *
+ *   <CommandDialog … chosen={{ ids: linked, on: 'linked', off: 'not linked' }}
+ *     onSelect={(id) => setLinked(toggled(linked, id))} status="13 of 100 linked" />
+ *
+ * Unlike `Dialog`, a press outside closes it: nothing typed here is work lost,
+ * and the application has every choice as it is made.
  *
  * The keyboard shortcut that opens it is the application's.
  *
@@ -103,6 +126,7 @@ export function CommandDialog({
   onQueryChange,
   groups,
   onSelect,
+  chosen,
   empty,
   status,
   returnFocusRef,
@@ -119,7 +143,7 @@ export function CommandDialog({
   // The row the reader moved to, kept while it is among the rows given, and the
   // first row otherwise.
   const options = groups.flatMap((group) => group.items);
-  const [cursor, setCursor] = useState<{ id: string | null; navigating: boolean }>({ id: null, navigating: false });
+  const [cursor, setCursor] = useState<{ id: string | null; navigating: boolean; toggled?: boolean }>({ id: null, navigating: false });
   const activeId = options.some((option) => option.id === cursor.id) ? cursor.id : (options[0]?.id ?? null);
 
   useEffect(() => {
@@ -136,10 +160,13 @@ export function CommandDialog({
   // What Enter would choose goes with the count. While the arrows name the rows themselves nothing new is said, but a
   // count still waiting goes alone: the row it was about to name is one the reader has left.
   const active = options.find((option) => option.id === activeId);
-  const text = !active ? empty : cursor.navigating ? null : `${status}. ${active.label}`;
+  const named = active && (chosen ? `${active.label}, ${chosen.ids.has(active.id) ? chosen.on : chosen.off}` : active.label);
+  // What was just put in or taken out is said first, and what stands now after it.
+  const toggled = cursor.toggled && cursor.id === activeId;
+  const text = !active ? empty : cursor.navigating ? null : toggled ? `${named}. ${status}` : `${status}. ${named}`;
   const [said, setSaid] = useState('');
-  // Counts the rows chosen, so that what follows one is waited for and said afresh.
-  const [chosen, setChosen] = useState(0);
+  // Counts the choices, so that what follows one is waited for and said afresh.
+  const [choices, setChoices] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     if (!open) setSaid('');
@@ -151,15 +178,16 @@ export function CommandDialog({
           timer.current = undefined;
           setSaid(text ?? status);
         }, ANNOUNCE_AFTER_MS);
-  }, [open, text, status, chosen]);
+  }, [open, text, status, choices]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   // A chosen row may leave the dialog open and change the list, as a row that loads again does. The arrows are then no
   // longer naming rows, so the outcome is announced, and the region is emptied first so the same words are said again.
   const choose = (id: string) => {
-    setCursor((was) => ({ id: was.id, navigating: false }));
+    // Of several, the reader is on the row they pressed, which no pointer has marked by touch.
+    setCursor((was) => (chosen ? { id, navigating: false, toggled: true } : { id: was.id, navigating: false }));
     setSaid('');
-    setChosen((n) => n + 1);
+    setChoices((n) => n + 1);
     onSelect(id);
   };
 
@@ -207,7 +235,7 @@ export function CommandDialog({
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
-          enterKeyHint="go"
+          enterKeyHint={chosen ? 'enter' : 'go'}
           onChange={(event) => {
             setCursor({ id: null, navigating: false });
             onQueryChange(event.target.value);
@@ -238,6 +266,7 @@ export function CommandDialog({
         id={listId}
         role="listbox"
         aria-label={label}
+        aria-multiselectable={chosen ? true : undefined}
         hidden={options.length === 0}
         // Not a Tab stop: a box that scrolls is one of its own accord in Chromium and Firefox.
         tabIndex={-1}
@@ -254,7 +283,8 @@ export function CommandDialog({
                   key={option.id}
                   id={optionListOptionId(listId, option.id)}
                   role="option"
-                  aria-selected={option.id === activeId}
+                  aria-selected={chosen ? chosen.ids.has(option.id) : option.id === activeId}
+                  data-active={(chosen && option.id === activeId) || undefined}
                   icon={option.icon}
                   label={option.label}
                   detail={option.detail}
@@ -267,7 +297,13 @@ export function CommandDialog({
                     if (moved && option.id !== activeId) setCursor({ id: option.id, navigating: false });
                   }}
                   onClick={() => choose(option.id)}
-                />
+                >
+                  {chosen?.ids.has(option.id) ? (
+                    <span className="ekd-command-tick" aria-hidden="true">
+                      <CheckIcon size={14} />
+                    </span>
+                  ) : null}
+                </OptionRow>
               ))}
             </div>
           ),

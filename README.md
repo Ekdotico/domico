@@ -1301,6 +1301,29 @@ such as that some of it is still loading or could not be loaded. It is not a
 live region, so say the same in `status`, and while a search runs make `empty`
 say so too: an empty list is otherwise announced as nothing found.
 
+**To choose several**, give `chosen`: the `ids` that are chosen, and the words for
+a row that is and one that is not.
+
+```tsx
+<CommandDialog
+  …
+  chosen={{ ids: linked, on: 'linked', off: 'not linked' }}
+  onSelect={(id) => setLinked((was) => toggled(was, id))}
+  status={`${linked.size} of 100 linked`}
+  notice={linked.size === 100 ? 'This row has 100 links. Take one out to add another.' : undefined}
+/>
+```
+
+A chosen row has a tick and is `aria-selected`; the row the reader is on keeps the
+frame, chosen or not. Enter or a press calls `onSelect` and the dialog stays
+open. The change is announced with what stands after it: "Pilot interview,
+linked. 13 of 100 linked". Where no more can be chosen, change nothing and say so
+in `notice` and `status`. Keep each row in its place while it is put in or taken
+out, or the next press falls on another, and put the chosen ones first when the
+dialog is opened again. There is nothing to confirm: every way out keeps what was
+chosen. Every row given is drawn, so give a long list its first few hundred
+matches and say in `notice` how many there are.
+
 Give `returnFocusRef` the control that opened it, taken from the press as above,
 which also serves two controls that open the same dialog. Focus goes back to
 whatever held it on opening, and Safari focuses nothing when a button is pressed,

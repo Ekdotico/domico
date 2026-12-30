@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
+import { useBeforePaint } from './viewport.js';
 
 /**
  * The statement of a fault: at the head of a form, or anywhere else a page has
@@ -51,9 +52,11 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
  * rather than scrolling to it and leaving focus on the link, which is what a
  * fragment alone does in some engines.
  *
- * Focus moves to an assertive statement when it appears, and again whenever
+ * Focus moves to an assertive statement as it is drawn, and again whenever
  * `focusKey` changes — pass the attempt count, so a second failed submission
- * is met from the statement and not from wherever the button was. It is
+ * is met from the statement and not from wherever the button was. Not from a
+ * field the reader has gone on to while the answer was on its way: what they
+ * type there stays theirs, and the alert is still read. It is
  * `tabIndex={-1}`: a place focus is sent, not a stop in the Tab order.
  * `autoFocus={false}` leaves focus where it is, for a fault that arrives while
  * the reader is typing, or one stated beside a button that keeps focus. A
@@ -100,6 +103,26 @@ export type FormFaultTone = 'danger' | 'neutral';
 
 const ROLE = { assertive: 'alert', polite: 'status', off: undefined } as const;
 
+/** What takes typing or a choice, and so what a reader may have gone on to. A button only led here. */
+const FIELD =
+  'input:not([type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], [role="listbox"], [role="textbox"]';
+
+/**
+ * The field a form was last sent from, by Enter, until something is typed. A
+ * statement is drawn when the answer comes, too late to ask where the form was
+ * sent from, so the document is listened to from the start.
+ */
+let sentFrom: Element | null = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('submit', () => { sentFrom = document.activeElement; }, true);
+  document.addEventListener('input', () => { sentFrom = null; }, true);
+}
+
+/** Whether focus is in a field the reader went to, or went on typing in, after the form was sent. */
+function goneOn(active: Element | null): boolean {
+  return active !== null && active !== sentFrom && active.matches(FIELD);
+}
+
 export function FormFault({
   title,
   faults,
@@ -129,7 +152,7 @@ export function FormFault({
   tone?: FormFaultTone;
   /** Moves focus to the statement again whenever it changes. Pass the attempt. */
   focusKey?: unknown;
-  /** Whether focus moves to the statement. It does for an assertive one, unless this says otherwise. */
+  /** Whether focus moves to the statement, where the reader has not gone on to a field. It does for an assertive one, unless this says otherwise. */
   autoFocus?: boolean;
   id?: string;
   className?: string;
@@ -139,8 +162,10 @@ export function FormFault({
   const Heading = `h${headingLevel}` as 'h2';
   const role = ROLE[announce];
 
-  useEffect(() => {
-    if (autoFocus) ref.current?.focus();
+  // As it is drawn, so that no key lands between the drawing and the move.
+  useBeforePaint(() => {
+    const fault = ref.current;
+    if (autoFocus && fault && !goneOn(fault.ownerDocument.activeElement)) fault.focus();
   }, [autoFocus, focusKey]);
 
   return (

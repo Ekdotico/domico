@@ -288,6 +288,21 @@
     font-size: var(--fs-base);
     letter-spacing: 0;
   }
+  /* A control is taller than a line and its words stand lower in it, so there the
+     name is not beside the line but on it, and shares the baseline of the
+     control's words. Its margins leave it no width of its own, so the control
+     begins where any value does. The control is the cell's own child, or in a
+     `span`, a list box or a menu. One in a `div` of the application's is a block,
+     which nothing can share a line with, and there the name floats as before. */
+  .tbl-stack > table > tbody > tr > td:is(
+    :has(> .tbl-column + :is(button, input, select, .ekd-button)),
+    :has(> .tbl-column + :is(span, .ekd-listbox-bare, .ekd-menu) :is(button, input, select, .ekd-button))
+  ) > .tbl-column {
+    display: inline-flex;
+    align-items: baseline;
+    float: none;
+    margin-inline-end: var(--sp-3);
+  }
 }
 /* The mirror StickyTableHead appends to <body> at narrow viewports. It carries
    the wrapper's own classes, so anything an application hangs on a table
@@ -4903,8 +4918,16 @@ dialog .ekd-field-numbers,
   display: inline-grid;
   place-items: center;
   min-inline-size: calc(40px * var(--scale));
+  min-block-size: calc(40px * var(--scale));
   padding: var(--sp-1);
 }
+/* In a place too narrow for the longest date beside the button, "23 September
+   2027", the button goes under the field, so that the date is read whole. By the
+   room there is and not by what is typed, so the button never moves under a hand
+   that is typing. 9.5em is that date with a little over: 9.24em at most in the
+   house sans and in the system's. */
+.ekd-field-row:has(> .ekd-date-trigger) { flex-wrap: wrap; }
+.ekd-field-row:has(> .ekd-date-trigger) > :first-child { flex-basis: calc(9.5em + 2 * var(--sp-3) + 2px); }
 .ekd-date-trigger:disabled {
   background: var(--bg-surface-2);
   color: var(--fg-3);

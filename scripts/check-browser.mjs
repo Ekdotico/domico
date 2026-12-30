@@ -1,11 +1,13 @@
 /**
  * What only a real engine can say, asked of WebKit: whether a keyboard can
  * scroll. `check:components` runs in jsdom, which lays nothing out and scrolls
- * nothing, and a full dialog whose text no key could reach passed it.
+ * nothing, and a full dialog whose text no key could reach passed it. What the
+ * engines each decide for themselves, where focus goes, which dialog is on top
+ * and how wide a line is, is asked of Chromium and Firefox too, at the end.
  *
  * The built package is loaded in a page with React's own UMD build behind an
  * import map, so no bundler is needed. Run after `pnpm build`, and once
- * `pnpm exec playwright install webkit` has fetched the engine.
+ * `pnpm exec playwright install webkit chromium firefox` has fetched the engines.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,7 +15,7 @@ import { createRequire } from 'node:module';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -24,19 +26,20 @@ const ORIGIN = 'http://domico.test';
 const SHIMS = {
   'react.js': `const R = window.React;
 export default R;
-export const { Children, cloneElement, isValidElement, forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, createElement, Fragment } = R;`,
+export const { Children, cloneElement, isValidElement, forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, createElement, Fragment, createContext, useContext } = R;`,
   'jsx-runtime.js': `const R = window.React;
 export const Fragment = R.Fragment;
 export const jsx = (type, props, key) => R.createElement(type, key === undefined ? props : { ...props, key });
 export const jsxs = jsx;`,
+  'react-dom.js': 'export default window.ReactDOM; export const { createPortal, flushSync } = window.ReactDOM;',
 };
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dialog</title>
 <link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/reset.css"><link rel="stylesheet" href="/dialog.css"><link rel="stylesheet" href="/nav-drawer.css">
 <link rel="stylesheet" href="/margin-note.css"><link rel="stylesheet" href="/table.css">
-<link rel="stylesheet" href="/listbox.css">
+<link rel="stylesheet" href="/listbox.css"><link rel="stylesheet" href="/form.css"><link rel="stylesheet" href="/date-field.css"><link rel="stylesheet" href="/button.css">
 <script src="/react.umd.js"></script><script src="/react-dom.umd.js"></script>
-<script type="importmap">{"imports":{"react":"/react.js","react/jsx-runtime":"/jsx-runtime.js"}}</script>
+<script type="importmap">{"imports":{"react":"/react.js","react-dom":"/react-dom.js","react/jsx-runtime":"/jsx-runtime.js"}}</script>
 </head><body><div id="root"></div><script type="module">
 import { Dialog } from '/dist/src/components/Dialog.js';
 import { NavDrawer } from '/dist/src/components/NavDrawer.js';
@@ -44,6 +47,9 @@ import { EditableTitle } from '/dist/src/components/EditableTitle.js';
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '/dist/src/components/Table.js';
 import { MarginNote } from '/dist/src/components/MarginNote.js';
 import { Listbox } from '/dist/src/components/Listbox.js';
+import { FormFault } from '/dist/src/components/FormFault.js';
+import { DateField } from '/dist/src/components/DateField.js';
+import { Button, ButtonLink } from '/dist/src/components/Button.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
 const app = window.ReactDOM.createRoot(document.getElementById('root'));
@@ -106,6 +112,41 @@ window.squeezed = () => {
   app.render(h('div', { style: { width: '480px', fontSize: '13px' } }, h(Table, { label: 'Rows' }, h(TableBody, null, h(TableRow, null,
     h(TableCell, null, long), h(TableCell, null, box('Priority', 'Urgent')), h(TableCell, null, box('Assignee', 'Eleni Papadopoulou')), h(TableCell, null, long))))));
 };
+// A drawer that asks before it closes, and the question it asks.
+const Asking = () => {
+  const [asking, setAsking] = window.React.useState(false);
+  return h('div', null,
+    h(Dialog, { open: true, kind: 'drawer', title: 'Task', closeLabel: 'Close', onClose: () => setAsking(true) }, h('input', { id: 'words', 'aria-label': 'Words' })),
+    h(Dialog, { open: asking, title: 'Discard?', onClose: () => setAsking(false), footer: h('button', { id: 'keep', type: 'button' }, 'Keep editing') }, 'What was typed is lost.'));
+};
+window.asking = () => app.render(h(Asking));
+// A form whose answer is held until the page gives it.
+const Held = () => {
+  const [attempt, setAttempt] = window.React.useState(0);
+  window.answer = () => setAttempt((n) => n + 1);
+  // A parent's layout effect: after the fault's own, and before anything that waits for the paint.
+  window.React.useLayoutEffect(() => { window.drawn = document.activeElement.className; }, [attempt]);
+  return h('form', { onSubmit: (event) => event.preventDefault() },
+    attempt > 0 ? h(FormFault, { title: 'Not saved', focusKey: attempt }) : null,
+    h('input', { id: 'one', 'aria-label': 'One' }), h('input', { id: 'two', 'aria-label': 'Two' }), h('button', { id: 'send' }, 'Send'));
+};
+window.held = () => app.render(h(Held));
+window.dated = (width) => app.render(h('div', { id: 'column', style: { width: width + 'px' } },
+  h(DateField, { key: width, id: 'due', label: 'Due', defaultValue: '2027-09-23', pickerLabel: 'Choose', previousMonthLabel: 'Previous', nextMonthLabel: 'Next' })));
+// What can stand in a cell beside its column's name, each in a row of its own.
+const button = (props) => h(Button, props, 'Change');
+const values = {
+  words: 'Editor',
+  button: button({}),
+  small: button({ size: 'small' }),
+  quiet: button({ variant: 'quiet', size: 'small', edge: 'start' }),
+  link: h(ButtonLink, { href: '#' }, 'Open'),
+  listbox: h(Listbox, { label: 'Role', labelHidden: true, variant: 'quiet', value: 'a', onChange: () => {}, options: [{ value: 'a', label: 'Editor' }] }),
+  wrapped: h('span', { style: { display: 'inline-flex' } }, button({ size: 'small' })),
+};
+window.named = (dir) => app.render(h('div', { dir, style: { padding: '0 16px' } }, h(Table, { stack: true, label: 'Team' },
+  h(TableHead, null, h(TableRow, null, h(TableHeaderCell, { scope: 'col' }, 'Role'))),
+  h(TableBody, null, Object.entries(values).map(([kind, value]) => h(TableRow, { key: kind }, h(TableCell, { column: 'Role in the study', 'data-kind': kind }, value)))))));
 window.ready = true;
 </script></body></html>`;
 
@@ -117,6 +158,9 @@ const FILES = {
   '/margin-note.css': [`${root}dist/styles/margin-note.css`, 'text/css'],
   '/table.css': [`${root}dist/styles/table.css`, 'text/css'],
   '/listbox.css': [`${root}dist/styles/listbox.css`, 'text/css'],
+  '/form.css': [`${root}dist/styles/form.css`, 'text/css'],
+  '/date-field.css': [`${root}dist/styles/date-field.css`, 'text/css'],
+  '/button.css': [`${root}dist/styles/button.css`, 'text/css'],
   '/react.umd.js': [installed('react', 'umd/react.production.min.js'), 'text/javascript'],
   '/react-dom.umd.js': [installed('react-dom', 'umd/react-dom.production.min.js'), 'text/javascript'],
 };
@@ -124,8 +168,8 @@ const FILES = {
 const browser = await webkit.launch();
 const faults = [];
 
-async function open(options, viewport = { width: 1000, height: 600 }) {
-  const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+async function blank(viewport, engine = browser) {
+  const page = await engine.newPage({ viewport, reducedMotion: 'reduce' });
   page.on('pageerror', (error) => faults.push(error.message));
   await page.route(`${ORIGIN}/**`, (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -137,6 +181,11 @@ async function open(options, viewport = { width: 1000, height: 600 }) {
   });
   await page.goto(`${ORIGIN}/`);
   await page.waitForFunction(() => window.ready);
+  return page;
+}
+
+async function open(options, viewport = { width: 1000, height: 600 }) {
+  const page = await blank(viewport);
   await page.evaluate((given) => window.show(given), options);
   await page.locator('dialog[open]').waitFor();
   return page;
@@ -309,18 +358,7 @@ await it('Escape in a changed title reverts it and leaves the dialog open', asyn
 });
 
 async function openTable(dir, viewport = { width: 1100, height: 600 }) {
-  const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
-  page.on('pageerror', (error) => faults.push(error.message));
-  await page.route(`${ORIGIN}/**`, (route) => {
-    const path = new URL(route.request().url()).pathname;
-    const shim = SHIMS[path.slice(1)];
-    if (path === '/') return route.fulfill({ contentType: 'text/html', body: PAGE });
-    if (shim) return route.fulfill({ contentType: 'text/javascript', body: shim });
-    const [file, contentType] = FILES[path] ?? (path.startsWith('/dist/') ? [root + path.slice(1), 'text/javascript'] : []);
-    return file ? route.fulfill({ contentType, body: readFileSync(file) }) : route.fulfill({ status: 404 });
-  });
-  await page.goto(`${ORIGIN}/`);
-  await page.waitForFunction(() => window.ready);
+  const page = await blank(viewport);
   await page.evaluate((given) => window.table(given), dir);
   await page.getByRole('region', { name: 'Rows' }).waitFor();
   return page;
@@ -737,6 +775,136 @@ await it('a quiet list box breaks a value with no space in it, in a block and in
 });
 
 await browser.close();
+
+for (const type of [webkit, chromium, firefox]) {
+  const engine = await type.launch();
+  const inEach = (name, run, viewport = { width: 1000, height: 600 }) =>
+    it(`${type.name()}: ${name}`, async () => {
+      const page = await blank(viewport, engine);
+      await run(page);
+      await page.close();
+    });
+  /** The dialog on top: a press in the corner of the window lands on its backdrop. */
+  const onTop = (page) => page.evaluate(() => document.elementFromPoint(5, 5).closest('dialog')?.querySelector('h2').textContent);
+  const focused = (page) => page.evaluate(() => document.activeElement.id || document.activeElement.className || document.activeElement.tagName);
+
+  // The first Escape can be kept from closing a dialog. The next, with nothing pressed between, cannot: the platform
+  // closes it whatever the page says, and it is shown again.
+  await inEach('a question stays over the dialog that asked it, however often Escape is pressed', async (page) => {
+    await page.evaluate(() => window.asking());
+    await page.locator('#words').focus();
+    for (let press = 1; press <= 8; press++) {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+      const asked = press % 2 === 1;
+      assert.equal(await onTop(page), asked ? 'Discard?' : 'Task', `after ${press} presses`);
+      assert.equal(await focused(page), asked ? 'keep' : 'words', `focus after ${press} presses`);
+    }
+  });
+
+  await inEach('a dialog closed by the page and kept open by its owner comes back under the one opened after it', async (page) => {
+    await page.evaluate(() => window.asking());
+    await page.locator('#words').focus();
+    await page.keyboard.press('Escape');
+    await page.locator('#keep').waitFor();
+    await page.evaluate(() => document.getElementById('words').closest('dialog').close());
+    await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 2);
+    assert.equal(await onTop(page), 'Discard?');
+    assert.equal(await focused(page), 'keep');
+  });
+
+  await inEach('a fault that arrives while another field is typed in leaves the typing there', async (page) => {
+    await page.evaluate(() => window.held());
+    await page.locator('#one').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('#two').focus();
+    await page.keyboard.type('ab');
+    await page.evaluate(() => window.answer());
+    await page.getByRole('alert').waitFor();
+    await page.keyboard.type('cd');
+    assert.equal(await page.locator('#two').inputValue(), 'abcd');
+    // Nor from the field it was sent from, once typing goes on there.
+    await page.locator('#one').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('ab');
+    await page.evaluate(() => window.answer());
+    await page.waitForTimeout(50);
+    await page.keyboard.type('cd');
+    assert.equal(await page.locator('#one').inputValue(), 'abcd');
+  });
+
+  for (const [from, key] of [['one', 'Enter'], ['send', 'Enter'], ['send', null]]) {
+    await inEach(`a fault takes focus as it is drawn, from ${key ? `Enter in #${from}` : 'where nothing holds it'}`, async (page) => {
+      await page.evaluate(() => window.held());
+      await page.locator(`#${from}`).focus();
+      if (key) await page.keyboard.press(key);
+      else await page.evaluate(() => document.activeElement.blur());
+      await page.evaluate(() => window.answer());
+      await page.getByRole('alert').waitFor();
+      assert.equal(await page.evaluate(() => window.drawn), 'ekd-fault');
+    });
+  }
+
+  await inEach('a date field shows a long date whole in a narrow place, its button beside it where there is room', async (page) => {
+    for (const [width, beside] of [[166, false], [179, false], [200, false], [224, true], [320, true]]) {
+      await page.evaluate((given) => window.dated(given), width);
+      const at = await page.locator('#due').evaluate((input) => {
+        const field = input.getBoundingClientRect();
+        const button = input.nextElementSibling.getBoundingClientRect();
+        const column = document.getElementById('column').getBoundingClientRect();
+        return {
+          cut: input.scrollWidth - input.clientWidth,
+          over: Math.max(field.right, button.right) - column.right,
+          beside: button.top === field.top,
+          start: button.left - column.left,
+          least: Math.min(button.width, button.height),
+        };
+      });
+      assert.ok(at.cut <= 0, `${at.cut}px of the date are cut at ${width}px`);
+      assert.ok(at.over <= 0.5, `the field is ${at.over}px over its ${width}px`);
+      assert.equal(at.beside, beside, `at ${width}px`);
+      if (!beside) assert.equal(at.start, 0, 'the button under the field is off its edge');
+      assert.ok(at.least >= 40, `the button is ${at.least}px at ${width}px`);
+    }
+  });
+
+  for (const [width, dir] of [[375, 'ltr'], [800, 'ltr'], [375, 'rtl']]) {
+    await inEach(`stack sets a column name on the baseline of the words in a control, ${dir}, at ${width}px`, async (page) => {
+      await page.evaluate((given) => window.named(given), dir);
+      await page.locator('td').first().waitFor();
+      const rows = await page.locator('td').evaluateAll((cells) => cells.map((cell) => {
+        const name = cell.querySelector('.tbl-column');
+        /** The first words of `within`, in a span with a box of no size, which sits on their baseline. */
+        const baseline = (within) => {
+          const texts = document.createTreeWalker(within, NodeFilter.SHOW_TEXT);
+          let text = texts.nextNode();
+          while (within === cell && name.contains(text)) text = texts.nextNode();
+          const held = document.createElement('span');
+          text.replaceWith(held);
+          held.append(Object.assign(document.createElement('span'), { style: 'display:inline-block;width:0;height:0' }), text);
+          const at = held.firstChild.getBoundingClientRect().bottom;
+          held.replaceWith(text);
+          return at;
+        };
+        const rtl = getComputedStyle(cell).direction === 'rtl';
+        const box = cell.getBoundingClientRect();
+        const start = (rect) => (rtl ? box.right - rect.right : rect.left - box.left);
+        const control = cell.querySelector('button, a');
+        const edge = control?.dataset.edge ? null : control && start(control.getBoundingClientRect());
+        return { kind: cell.dataset.kind, off: baseline(name) - baseline(cell), name: start(name.getBoundingClientRect()), edge };
+      }));
+      for (const { kind, off, name, edge } of rows) {
+        assert.ok(Math.abs(off) < 0.5, `${kind}: the baselines are ${off}px apart`);
+        assert.equal(name, 12, `${kind}: the name is off its edge`);
+        // The value's edge: the name's, its 112px, and the space after it.
+        if (edge !== null) assert.equal(edge, 136, `${kind}: the control is off the values' edge`);
+      }
+    }, { width, height: 700 });
+  }
+
+  await engine.close();
+}
+
 if (faults.length > 0) failures.push(`page errors: ${faults.join('; ')}`);
 if (failures.length > 0) {
   console.error(`\n${failures.length} failed`);

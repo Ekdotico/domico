@@ -135,21 +135,74 @@ const Held = () => {
   window.answer = () => setAttempt((n) => n + 1);
   // A parent's layout effect: after the fault's own, and before anything that waits for the paint.
   window.React.useLayoutEffect(() => { window.drawn = document.activeElement.className; }, [attempt]);
-  return h('form', { onSubmit: (event) => event.preventDefault() },
+  const [chosen, choose] = window.React.useState('a');
+  return h('div', null, h('form', { onSubmit: (event) => event.preventDefault() },
     attempt > 0 ? h(FormFault, { title: 'Not saved', focusKey: attempt }) : null,
-    h('input', { id: 'one', 'aria-label': 'One' }), h('input', { id: 'two', 'aria-label': 'Two' }), h('button', { id: 'send' }, 'Send'));
+    h('input', { id: 'one', 'aria-label': 'One' }), h('input', { id: 'two', 'aria-label': 'Two' }), h('button', { id: 'send' }, 'Send')),
+    // Sent by a key handler, and by a choice: neither is a form.
+    h('input', { id: 'keyed', 'aria-label': 'Keyed' }),
+    h(Listbox, { label: 'Role', value: chosen, onChange: choose, options: [{ value: 'a', label: 'Editor' }, { value: 'b', label: 'Reader' }] }));
 };
 window.held = () => app.render(h(Held));
-// A dialog whose closing is said on the page behind it, in the same drawing.
-const Closing = () => {
+// A dialog or a drawer whose closing is said on the page behind it, in the same drawing. While it waits, what was
+// pressed in it is gone or disabled.
+const Closing = ({ kind, last, waiting }) => {
   const [state, set] = window.React.useState('shut');
   window.say = (next) => set(next);
+  const open = state === 'open' || state === 'waiting' || state === 'both';
+  const inside = [h('input', { key: 'field', id: 'inside', 'aria-label': 'Inside' }),
+    state === 'waiting' && waiting === 'gone' ? null : h('button', { key: 'button', id: 'act', type: 'button', disabled: state === 'waiting' }, 'Remove')];
+  const fault = state === 'said' || state === 'both' ? h(FormFault, { key: 'fault', title: 'Gone', announce: 'polite', autoFocus: true }) : null;
   return h('div', null,
     h('input', { id: 'opener', 'aria-label': 'Opener' }),
-    state === 'said' || state === 'both' ? h(FormFault, { title: 'Gone', announce: 'polite', autoFocus: true }) : null,
-    h(Dialog, { open: state === 'open' || state === 'both', title: 'Row', closeLabel: 'Close', onClose: () => set('shut') }, h('input', { id: 'inside', 'aria-label': 'Inside' })));
+    last ? null : fault,
+    kind === 'drawer'
+      ? h(NavDrawer, { label: 'Menu', open, onOpenChange: (next) => set(next ? 'open' : 'shut') }, inside)
+      : h(Dialog, { open, title: 'Row', closeLabel: 'Close', onClose: () => set('shut') }, inside),
+    last ? fault : null);
 };
-window.closing = () => app.render(h(Closing));
+window.closing = (props) => app.render(h(Closing, props));
+// A dialog over a drawer, and a fault stated in the dialog once both are up.
+const Over = () => {
+  const [stated, state] = window.React.useState(false);
+  window.React.useEffect(() => { setTimeout(() => state(true), 50); }, []);
+  return h('div', null, h(NavDrawer, { label: 'Menu', open: true, onOpenChange: () => {} }, 'Text'),
+    h(Dialog, { open: true, title: 'Leave?', onClose: () => {} }, stated ? h(FormFault, { title: 'Not left' }) : null, h('button', { type: 'button' }, 'Leave')));
+};
+window.over = () => app.render(h(Over));
+// A title sent by Enter, whose save asks for a code before it is refused.
+const Coded = () => {
+  const [state, set] = window.React.useState('');
+  window.refuse = () => set('refused');
+  const sends = (next) => (event) => { event.preventDefault(); event.stopPropagation(); set(next); };
+  return h('div', null,
+    h('form', { onSubmit: sends('asking') }, state === 'refused' ? h(FormFault, { title: 'Not saved' }) : null, h('input', { id: 'title', 'aria-label': 'Title' })),
+    h(Dialog, { open: state === 'asking', title: 'Enter the code', onClose: () => set('') },
+      h('form', { onSubmit: sends('sent') }, h('input', { id: 'code', 'aria-label': 'Code' }))));
+};
+window.coded = () => app.render(h(Coded));
+// A fault in a boundary that waits for something and returns.
+const Slow = ({ wait }) => { if (wait) throw wait; return null; };
+const Returning = () => {
+  const [wait, setWait] = window.React.useState(null);
+  window.suspend = () => { let done; const held = new Promise((resolve) => { done = resolve; }); window.resume = () => { setWait(null); done(); }; setWait(held); };
+  return h('div', null, h('button', { id: 'elsewhere', type: 'button' }, 'Elsewhere'),
+    h(window.React.Suspense, { fallback: h('p', { id: 'wait' }, 'Loading') }, h(FormFault, { title: 'Not saved' }), h(Slow, { wait })));
+};
+window.returning = () => app.render(h(Returning));
+// A drawer in a tree of its own.
+window.leftOpen = () => {
+  const place = document.body.appendChild(document.createElement('div'));
+  place.id = 'place';
+  window.ReactDOM.createRoot(place).render(h(NavDrawer, { label: 'Menu', open: true, onOpenChange: () => {} }, 'Text'));
+};
+// A dialog, and one opened after it in a tree that is taken out of the page and never unmounted.
+window.orphaned = () => {
+  const place = document.body.appendChild(document.createElement('div'));
+  place.id = 'place';
+  app.render(h(Dialog, { open: true, title: 'Under', onClose: () => {} }, h('input', { id: 'under', 'aria-label': 'Under' })));
+  setTimeout(() => window.ReactDOM.createRoot(place).render(h(Dialog, { open: true, title: 'Over', onClose: () => {} }, h('input', { id: 'over', 'aria-label': 'Over' }))), 50);
+};
 window.dated = (width) => app.render(h('div', { id: 'column', className: 'known', style: { width: width + 'px' } },
   h(DateField, { key: width, id: 'due', label: 'Due', defaultValue: '2027-09-23', pickerLabel: 'Choose', previousMonthLabel: 'Previous', nextMonthLabel: 'Next' })));
 // What can stand in a cell beside its column's name, each in a row of its own.
@@ -811,6 +864,12 @@ for (const type of [webkit, chromium, firefox]) {
   /** The dialog on top: a press in the corner of the window lands on its backdrop. */
   const onTop = (page) => page.evaluate(() => document.elementFromPoint(5, 5).closest('dialog')?.querySelector('h2').textContent);
   const focused = (page) => page.evaluate(() => document.activeElement.id || document.activeElement.className || document.activeElement.tagName);
+  /** Focus comes to rest there. The engines let go of a closing dialog's field at different moments, so it is waited for, and asked again. */
+  const rests = async (page, where) => {
+    await page.waitForFunction((name) => (document.activeElement.id || document.activeElement.className) === name, where, { timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(100);
+    assert.equal(await focused(page), where);
+  };
 
   // The first Escape can be kept from closing a dialog. The next, with nothing pressed between, cannot: the platform
   // closes it whatever the page says, and it is shown again.
@@ -857,7 +916,7 @@ for (const type of [webkit, chromium, firefox]) {
     assert.equal(await page.locator('#one').inputValue(), 'abcd');
   });
 
-  for (const [from, key] of [['one', 'Enter'], ['send', 'Enter'], ['send', null]]) {
+  for (const [from, key] of [['one', 'Enter'], ['keyed', 'Enter'], ['send', 'Enter'], ['send', null]]) {
     await inEach(`a fault takes focus as it is drawn, from ${key ? `Enter in #${from}` : 'where nothing holds it'}`, async (page) => {
       await page.evaluate(() => window.held());
       await page.locator(`#${from}`).focus();
@@ -869,32 +928,153 @@ for (const type of [webkit, chromium, firefox]) {
     });
   }
 
-  for (const typing of [false, true]) {
-    await inEach(`a statement drawn as a dialog closes takes focus, ${typing ? 'from a field in it' : 'from a button in it'}`, async (page) => {
-      await page.evaluate(() => window.closing());
-      // From a field, which the closing dialog gives focus back to: the reader did not go there.
-      await page.locator('#opener').focus();
+  await inEach('a choice that is refused keeps focus where it was made', async (page) => {
+    await page.evaluate(() => window.held());
+    const box = page.getByRole('combobox');
+    await box.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.getByRole('option', { name: 'Reader' }).waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('[role="combobox"]').textContent.includes('Reader'));
+    const at = await focused(page);
+    await page.evaluate(() => window.answer());
+    await page.getByRole('alert').waitFor();
+    await rests(page, at);
+  });
+
+  await inEach('a fault takes focus from the field that was sent, after a dialog asked for a code', async (page) => {
+    await page.evaluate(() => window.coded());
+    await page.locator('#title').focus();
+    await page.keyboard.type('Notes');
+    await page.keyboard.press('Enter');
+    await page.locator('#code').waitFor();
+    await rests(page, 'code');
+    await page.keyboard.type('123456');
+    await page.keyboard.press('Enter');
+    await rests(page, 'title');
+    await page.evaluate(() => window.refuse());
+    await page.getByRole('alert').waitFor();
+    await rests(page, 'ekd-fault');
+  });
+
+  await inEach('a second fault in the same words is new to the live region where focus stays in a field', async (page) => {
+    await page.evaluate(() => window.held());
+    await page.evaluate(() => window.answer());
+    await rests(page, 'ekd-fault');
+    await page.locator('#one').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('#two').focus();
+    await page.keyboard.type('ab');
+    await page.evaluate(() => {
+      window.changes = 0;
+      new MutationObserver((records) => { window.changes += records.filter((one) => one.addedNodes.length > 0).length; })
+        .observe(document.querySelector('[role="alert"]'), { childList: true, subtree: true, characterData: true });
+      window.answer();
+    });
+    await page.waitForFunction(() => window.changes > 0, null, { timeout: 1500 }).catch(() => {});
+    assert.ok(await page.evaluate(() => window.changes) > 0, 'nothing in the alert changed');
+    assert.equal(await page.getByRole('alert').textContent(), 'Not saved');
+    await page.keyboard.type('cd');
+    assert.equal(await page.locator('#two').inputValue(), 'abcd');
+  });
+
+  await inEach('a fault that a waiting boundary hides and shows again takes no focus', async (page) => {
+    await page.evaluate(() => window.returning());
+    await rests(page, 'ekd-fault');
+    await page.locator('#elsewhere').focus();
+    await page.evaluate(() => window.suspend());
+    await page.locator('#wait').waitFor();
+    await page.evaluate(() => window.resume());
+    await page.locator('#wait').waitFor({ state: 'detached' });
+    await rests(page, 'elsewhere');
+  });
+
+  await inEach('a dialog taken out of the page without unmounting stops no other from being shown again', async (page) => {
+    await page.evaluate(() => window.orphaned());
+    await page.locator('#over').waitFor();
+    await page.evaluate(() => { document.getElementById('place').remove(); document.querySelector('dialog').close(); });
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('dialog[open]').length), 1);
+    await rests(page, 'under');
+  });
+
+  // Said in the drawing that closes it. By what held focus in it, and by where focus was before: a field, or nothing.
+  const wide = { width: 1000, height: 600 };
+  for (const [name, { from, inside, viewport = wide, ...props }] of [
+    ['a dialog closes, from a field in it', { from: 'opener', inside: 'inside' }],
+    ['a dialog closes, from a button in it', { from: 'opener', inside: 'act' }],
+    ['a dialog with nothing to go back to closes, from a field in it', { inside: 'inside' }],
+    ['a dialog with nothing to go back to closes, from a button in it', { inside: 'act' }],
+    ['a dialog closes whose button was disabled meanwhile', { from: 'opener', inside: 'act', waiting: 'disabled' }],
+    ['a dialog closes whose button went meanwhile', { from: 'opener', inside: 'act', waiting: 'gone' }],
+    ['a dialog with nothing to go back to closes, whose button went meanwhile', { inside: 'act', waiting: 'gone' }],
+    ['a drawer opened by its trigger closes, from a field in it', { kind: 'drawer', from: 'trigger', inside: 'inside', viewport: { width: 500, height: 600 } }],
+    ['a drawer opened by its trigger closes, from a button in it', { kind: 'drawer', from: 'trigger', inside: 'act', viewport: { width: 500, height: 600 } }],
+    ['a drawer opened by its trigger closes whose button went meanwhile', { kind: 'drawer', from: 'trigger', inside: 'act', waiting: 'gone', viewport: { width: 500, height: 600 } }],
+    ['a drawer whose trigger is hidden closes, from a field in it', { kind: 'drawer', inside: 'inside' }],
+    ['a drawer whose trigger is hidden closes, from a button in it', { kind: 'drawer', inside: 'act' }],
+  ]) {
+    await inEach(`a statement takes focus that is drawn as ${name}`, async (page) => {
+      // Before the dialog in the page, and after it: their effects run in that order.
+      for (const last of [false, true]) {
+        await page.evaluate((given) => window.closing(given), { ...props, last });
+        await page.locator('#opener').waitFor();
+        if (from === 'trigger') await page.locator('.mobile-nav-trigger').click();
+        else {
+          if (from) await page.locator(`#${from}`).focus();
+          else await page.evaluate(() => document.activeElement.blur());
+          await page.evaluate(() => window.say('open'));
+        }
+        await page.waitForFunction(() => document.querySelector('dialog[open], .mobile-nav-drawer.is-open')?.contains(document.activeElement));
+        await page.locator(`#${inside}`).focus();
+        if (inside === 'inside') await page.keyboard.type('ab');
+        if (props.waiting) {
+          await page.evaluate(() => window.say('waiting'));
+          await page.waitForFunction(() => !document.querySelector('#act:enabled'));
+        }
+        await page.evaluate(() => window.say('said'));
+        await page.getByRole('status').waitFor();
+        await rests(page, 'ekd-fault');
+        await page.evaluate(() => window.say('shut'));
+        await page.getByRole('status').waitFor({ state: 'detached' });
+      }
+    }, viewport);
+  }
+
+  for (const kind of ['dialog', 'drawer']) {
+    await inEach(`a statement behind a ${kind} that stays open leaves the typing in it`, async (page) => {
+      await page.evaluate((given) => window.closing(given), { kind });
       await page.evaluate(() => window.say('open'));
-      await page.locator('#inside').waitFor();
-      if (typing) await page.locator('#inside').pressSequentially('ab');
-      else await page.getByRole('button', { name: 'Close' }).focus();
-      await page.evaluate(() => window.say('said'));
-      await page.getByRole('status').waitFor();
-      await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+      await page.locator('#inside').pressSequentially('ab');
+      await page.evaluate(() => window.say('both'));
+      await page.locator('.ekd-fault').waitFor();
       await page.waitForTimeout(50);
-      assert.equal(await focused(page), 'ekd-fault');
+      await page.keyboard.type('cd');
+      assert.equal(await page.locator('#inside').inputValue(), 'abcd');
+      // Nor does it take the reader out of it from a button.
+      await page.evaluate(() => window.say('open'));
+      await page.locator('.ekd-fault').waitFor({ state: 'detached' });
+      await page.locator('#act').focus();
+      await page.evaluate(() => window.say('both'));
+      await page.locator('.ekd-fault').waitFor();
+      await rests(page, 'act');
     });
   }
 
-  await inEach('a statement behind a dialog that stays open leaves the typing in it', async (page) => {
-    await page.evaluate(() => window.closing());
-    await page.evaluate(() => window.say('open'));
-    await page.locator('#inside').pressSequentially('ab');
-    await page.evaluate(() => window.say('both'));
-    await page.locator('.ekd-fault').waitFor();
-    await page.waitForTimeout(50);
-    await page.keyboard.type('cd');
-    assert.equal(await page.locator('#inside').inputValue(), 'abcd');
+  await inEach('a drawer taken out of the page without unmounting keeps no fault from focus', async (page) => {
+    await page.evaluate(() => window.leftOpen());
+    await page.locator('.mobile-nav-drawer.is-open').waitFor();
+    await page.evaluate(() => { document.getElementById('place').remove(); document.getElementById('root').inert = false; window.held(); });
+    await page.locator('#one').waitFor();
+    await page.evaluate(() => window.answer());
+    await rests(page, 'ekd-fault');
+  });
+
+  await inEach('a fault in a dialog over an open drawer takes focus', async (page) => {
+    await page.evaluate(() => window.over());
+    await page.getByRole('alert').waitFor({ timeout: 1500 });
+    await rests(page, 'ekd-fault');
   });
 
   /** The known typeface, or a failure: without it the measure is the machine's. */

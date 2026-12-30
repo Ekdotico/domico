@@ -74,8 +74,9 @@ export function useModalDialog(
     const mine = {
       opener: doc.activeElement instanceof HTMLElement ? doc.activeElement : null,
       raise: (active: Element | null) => {
-        // One the platform closed as well is shown again by its own effect.
-        if (!dialog.open) return;
+        // One the platform closed as well is shown again by its own effect. One whose tree was taken out of the page and
+        // never unmounted is still listed, and cannot be shown.
+        if (!dialog.open || !dialog.isConnected) return;
         ownCloses.current++;
         dialog.close();
         // Where focus was in it, or where it goes on opening.

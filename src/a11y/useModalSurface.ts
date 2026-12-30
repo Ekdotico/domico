@@ -123,6 +123,21 @@ export function tabbableWithin(root: HTMLElement): HTMLElement[] {
   );
 }
 
+/** The surfaces that are open, in the order they were opened. */
+const openSurfaces: HTMLElement[] = [];
+
+/**
+ * Whether `element` is behind the surface opened last. Internal. The inert
+ * attribute does not say: what is drawn while a surface is open does not have
+ * it. A native dialog is over every surface, and so is what is in one. One that
+ * was taken out of the page and never unmounted is still listed, and is over
+ * nothing.
+ */
+export function behindSurface(element: Element): boolean {
+  const top = openSurfaces.filter((surface) => surface.isConnected).pop();
+  return top !== undefined && !top.contains(element) && !element.closest('dialog');
+}
+
 export function useModalSurface({
   open,
   surfaceRef,
@@ -151,6 +166,7 @@ export function useModalSurface({
     const returnTo =
       triggerRef?.current ?? (doc.activeElement instanceof HTMLElement ? doc.activeElement : null);
 
+    openSurfaces.push(surface);
     const release = inertOutside(surface, (latest.current.keep ?? []).map((ref) => ref.current));
 
     let unlock: (() => void) | null = null;
@@ -213,6 +229,7 @@ export function useModalSurface({
       // Release first: the trigger is outside the surface, so until the page
       // is released it is inert, and focus() on it does nothing.
       release();
+      openSurfaces.splice(openSurfaces.lastIndexOf(surface), 1);
       returnTo?.focus();
     };
   }, [open, surfaceRef, triggerRef, initialFocusRef, lockScroll]);

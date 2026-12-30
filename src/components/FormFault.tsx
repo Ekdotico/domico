@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { behindSurface } from '../a11y/useModalSurface.js';
 import { useBeforePaint } from './viewport.js';
 
 /**
@@ -55,9 +56,12 @@ import { useBeforePaint } from './viewport.js';
  * Focus moves to an assertive statement as it is drawn, and again whenever
  * `focusKey` changes — pass the attempt count, so a second failed submission
  * is met from the statement and not from wherever the button was. Not from a
- * field the reader has gone on to while the answer was on its way: what they
- * type there stays theirs, and the alert is still read. It is
- * `tabIndex={-1}`: a place focus is sent, not a stop in the Tab order.
+ * field the reader has gone on to while the answer was on its way, or made a
+ * choice in: what they do there stays theirs, and the statement is put into
+ * the live region anew, so the same words are read a second time. It is
+ * `tabIndex={-1}`: a place focus is sent, not a stop in the Tab order. A page
+ * served with its fault gives no field `autoFocus`: focus would stay in the
+ * field, and an alert that was there from the start may not be read.
  * `autoFocus={false}` leaves focus where it is, for a fault that arrives while
  * the reader is typing, or one stated beside a button that keeps focus. A
  * polite statement and one that is not announced leave focus where it is
@@ -108,19 +112,27 @@ const FIELD =
   'input:not([type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], [role="listbox"], [role="textbox"]';
 
 /**
- * The field a form was last sent from, by Enter, until something is typed. A
- * statement is drawn when the answer comes, too late to ask where the form was
- * sent from, so the document is listened to from the start.
+ * The fields something was sent from, by Enter, and not typed in since. A
+ * statement is drawn when the answer comes, too late to ask where it was sent
+ * from, so the document is listened to from the start. More than one: a dialog
+ * that asks for a code is a form of its own, sent between a title and its
+ * refusal. Enter counts without a form too, in an input: in a list box it
+ * chooses, and in a text of many lines it is a new line.
  */
-let sentFrom: Element | null = null;
+const sent = new WeakSet<EventTarget>();
 if (typeof document !== 'undefined') {
-  document.addEventListener('submit', () => { sentFrom = document.activeElement; }, true);
-  document.addEventListener('input', () => { sentFrom = null; }, true);
+  document.addEventListener('submit', () => { if (document.activeElement) sent.add(document.activeElement); }, true);
+  document.addEventListener('keydown', (event) => {
+    // 229 is the key of an input method, whose Enter takes a candidate.
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+    if (event.target instanceof HTMLInputElement && event.target.getAttribute('role') !== 'combobox') sent.add(event.target);
+  }, true);
+  document.addEventListener('input', (event) => { if (event.target) sent.delete(event.target); }, true);
 }
 
-/** Whether focus is in a field the reader went to, or went on typing in, after the form was sent. */
+/** Whether focus is in a field the reader went to, or went on typing in, after it was sent. */
 function goneOn(active: Element | null): boolean {
-  return active !== null && active !== sentFrom && active.matches(FIELD);
+  return active !== null && !sent.has(active) && active.matches(FIELD);
 }
 
 export function FormFault({
@@ -162,24 +174,45 @@ export function FormFault({
   const Heading = `h${headingLevel}` as 'h2';
   const role = ROLE[announce];
 
+  // What was last answered with a move, or with a renewal. Layout effects run again when a Suspense boundary shows what
+  // it had hidden, and that is no new statement.
+  const met = useRef<{ focusKey: unknown; autoFocus: boolean } | null>(null);
+  const waiting = useRef<{ active: Element | null; behind: boolean; again: boolean } | null>(null);
+  // New elements in the live region, for words it already holds.
+  const [renewal, setRenewal] = useState(0);
+  const renew = () => setRenewal((count) => count + 1);
+
   // As it is drawn, so that no key lands between the drawing and the move.
-  const waiting = useRef<{ active: Element | null } | null>(null);
   useBeforePaint(() => {
-    waiting.current = null;
     const fault = ref.current;
-    if (!autoFocus || !fault) return;
-    const active = fault.ownerDocument.activeElement;
-    // Behind a dialog nothing takes focus, and one that this same drawing closes has not closed yet.
-    if (active?.closest('dialog')?.contains(fault) === false || fault.closest('[inert]')) waiting.current = { active };
-    else if (!goneOn(active)) fault.focus();
+    const before = met.current;
+    if (!fault || (before && before.autoFocus === autoFocus && Object.is(before.focusKey, focusKey))) return;
+    met.current = { focusKey, autoFocus };
+    waiting.current = null;
+    const again = before !== null && !Object.is(before.focusKey, focusKey);
+    const doc = fault.ownerDocument;
+    const active = doc.activeElement;
+    const gone = goneOn(active);
+    // Behind a dialog or a drawer the reader is not here, and one that this same drawing closes has not closed yet.
+    const behind = behindSurface(fault);
+    if (autoFocus && !gone && !behind) fault.focus();
+    if (doc.activeElement === fault) return;
+    if (autoFocus && (!gone || behind || active?.closest('dialog')?.contains(fault) === false)) waiting.current = { active, behind, again };
+    else if (again && !fault.contains(active)) renew();
   }, [autoFocus, focusKey]);
-  // Every closing is done before the first of these runs, and has put focus back where the dialog was opened from: a
-  // place the reader did not go to. Where the dialog stays open, focus has not moved and stays with it.
+  // Every closing is done before the first of these runs. The reader has not gone on to where a closing put focus back,
+  // nor to a field in what has closed, which some engines still name for a moment. Behind a dialog that stays open
+  // focus() does nothing.
   useEffect(() => {
     const was = waiting.current;
     waiting.current = null;
-    const active = ref.current?.ownerDocument.activeElement ?? null;
-    if (was && (active !== was.active || !goneOn(active))) ref.current?.focus();
+    const fault = ref.current;
+    if (!was || !fault) return;
+    const doc = fault.ownerDocument;
+    const active = doc.activeElement;
+    const closed = was.behind || active?.closest('dialog:not([open])');
+    if (!behindSurface(fault) && (active !== was.active || !goneOn(active) || closed)) fault.focus();
+    if (was.again && doc.activeElement !== fault) renew();
   }, [autoFocus, focusKey]);
 
   return (
@@ -196,34 +229,36 @@ export function FormFault({
       aria-labelledby={role && title != null ? titleId : undefined}
       tabIndex={-1}
     >
-      {title != null ? (
-        <Heading id={titleId} className="ekd-fault-title">
-          {title}
-        </Heading>
-      ) : null}
-      {children != null ? <div className="ekd-fault-body">{children}</div> : null}
-      {faults != null && faults.length > 0 ? (
-        <ul className="ekd-fault-list">
-          {faults.map((fault, index) => (
-            // One field can have two faults, so its id alone is not a key.
-            <li key={`${index}-${fault.fieldId}`}>
-              <a
-                href={`#${fault.fieldId}`}
-                onClick={(event) => {
-                  const field = document.getElementById(fault.fieldId);
-                  if (!field) return;
-                  field.focus();
-                  // Where the target could not take focus, the fragment still
-                  // scrolls to it, which is better than a link that does nothing.
-                  if (field.ownerDocument.activeElement === field) event.preventDefault();
-                }}
-              >
-                {fault.message}
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <Fragment key={renewal}>
+        {title != null ? (
+          <Heading id={titleId} className="ekd-fault-title">
+            {title}
+          </Heading>
+        ) : null}
+        {children != null ? <div className="ekd-fault-body">{children}</div> : null}
+        {faults != null && faults.length > 0 ? (
+          <ul className="ekd-fault-list">
+            {faults.map((fault, index) => (
+              // One field can have two faults, so its id alone is not a key.
+              <li key={`${index}-${fault.fieldId}`}>
+                <a
+                  href={`#${fault.fieldId}`}
+                  onClick={(event) => {
+                    const field = document.getElementById(fault.fieldId);
+                    if (!field) return;
+                    field.focus();
+                    // Where the target could not take focus, the fragment still
+                    // scrolls to it, which is better than a link that does nothing.
+                    if (field.ownerDocument.activeElement === field) event.preventDefault();
+                  }}
+                >
+                  {fault.message}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Fragment>
     </div>
   );
 }

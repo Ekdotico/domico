@@ -860,8 +860,14 @@ readers, and a page should not open by interrupting its own title. Where the
 same statement replaces a form after a submission, leave `announce` at its
 default, so that it is announced.
 
-Focus moves to an assertive statement when it appears, but not from a field the
-reader has gone on to since the form was sent. A polite statement and
+Focus moves to an assertive statement when it appears, and again whenever
+`focusKey` changes, but not from a field the reader has gone on to, or has made
+a choice in, such as a select that saves as it changes. Sending is submitting a
+form, or Enter in an input that has a key handler of its own. Where focus stays,
+a new `focusKey` puts the statement into the live region anew, so the same words
+are read a second time. A page that is served with its fault gives no field
+`autoFocus`: focus would stay in the field, and an alert that is there from the
+start may not be read. A polite statement and
 one that is not announced leave focus where it is. `autoFocus` overrides either
 default: pass `autoFocus={false}` for a fault stated beside a button that keeps
 focus.

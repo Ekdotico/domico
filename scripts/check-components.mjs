@@ -2349,7 +2349,7 @@ await it('Checkbox labelHidden keeps the label for a screen reader, inside the c
 // --- FormFault ------------------------------------------------------------------
 await it('FormFault takes focus, and its links move focus to the field', async () => {
   const page = (attempt) =>
-    h('div', null,
+    h('form', null,
       h(FormFault, { title: 'The form has one fault', focusKey: attempt,
         faults: [{ fieldId: 'fault-email', message: 'Enter an email address' }] }),
       h(TextField, { id: 'fault-email', name: 'email', label: 'Email address' }),
@@ -2370,9 +2370,19 @@ await it('FormFault takes focus, and its links move focus to the field', async (
   assert.ok(document.activeElement === document.getElementById('fault-email'), 'the link left focus behind');
   assert.ok(click.defaultPrevented);
 
-  // A second failed attempt is met from the statement again.
+  // A second failed attempt, sent from the field by Enter, is met from the statement again.
+  const send = () => act(async () => view.container.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+  const field = document.getElementById('fault-email');
+  await send();
   await view.rerender(page(2));
   assert.ok(document.activeElement === fault, 'a new focusKey did not return focus to the statement');
+
+  // Not from a field the reader went on typing in after it was sent.
+  field.focus();
+  await send();
+  await act(async () => field.dispatchEvent(new window.Event('input', { bubbles: true })));
+  await view.rerender(page(3));
+  assert.ok(document.activeElement === field, 'the statement took focus from a field being typed in');
   await view.unmount();
 
   // A fault that is about no one field: no list, and focus left alone on request.

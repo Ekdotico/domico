@@ -5,7 +5,28 @@
  */
 
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import type { ElementRef } from '../a11y/useModalSurface.js';
+import { tabbableWithin, type ElementRef } from '../a11y/useModalSurface.js';
+
+/**
+ * The dialogs whose owner says open, in the order they were opened. A dialog can
+ * only be shown on top of all the others, so one that is shown again has those
+ * opened after it put back over it.
+ */
+const opened: { raise: (active: Element | null) => void }[] = [];
+
+/**
+ * Shows the dialog on top, with focus on `wanted`, or on the platform's choice.
+ * WebKit goes by the styles of before it was shown until something reads its
+ * layout: it can leave focus on the dialog itself, or on the page, and refuse
+ * `focus()` on a control in it. So layout is read, and then focus is put right.
+ */
+function show(dialog: HTMLDialogElement, wanted: HTMLElement | null | undefined) {
+  if (!dialog.open) dialog.showModal();
+  const first = tabbableWithin(dialog)[0];
+  const active = dialog.ownerDocument.activeElement;
+  const placed = active !== dialog && dialog.contains(active);
+  (wanted ?? (placed ? null : first))?.focus();
+}
 
 export function useModalDialog(
   open: boolean,
@@ -43,19 +64,48 @@ export function useModalDialog(
   // run the effect again and show it.
   const [shown, setShown] = useState(0);
 
+  // What outlives a showing: the dialog's place among the others, and the element the reader left to open it. Before
+  // the effect that shows it, so that is read before showModal() moves focus.
+  const opening = useRef<{ opener: HTMLElement | null; raise: (active: Element | null) => void } | null>(null);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
     const doc = dialog.ownerDocument;
-    // Captured before showModal() moves focus, so it is the element the reader left.
-    const opener = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+    const mine = {
+      opener: doc.activeElement instanceof HTMLElement ? doc.activeElement : null,
+      raise: (active: Element | null) => {
+        // One the platform closed as well is shown again by its own effect. One whose tree was taken out of the page and
+        // never unmounted is still listed, and cannot be shown.
+        if (!dialog.open || !dialog.isConnected) return;
+        ownCloses.current++;
+        dialog.close();
+        // Where focus was in it, or where it goes on opening.
+        const inside = active instanceof HTMLElement && active !== dialog && dialog.contains(active);
+        show(dialog, inside ? active : latest.current.initialFocusRef?.current);
+      },
+    };
+    opening.current = mine;
+    opened.push(mine);
+    return () => {
+      opened.splice(opened.indexOf(mine), 1);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || !open) return;
+    const doc = dialog.ownerDocument;
+    const mine = opening.current!;
+    const { opener } = mine;
     // The page's body is where focus stands when nothing holds it.
     const held = opener !== null && opener !== doc.body;
+    // Read before this one takes focus, for a dialog opened after this one that held it.
+    const active = doc.activeElement;
     latest.current.beforeShow?.(dialog);
     // Not inert while it is open. Set through the DOM and not as a prop: React 18 and 19 read `inert` differently.
     dialog.toggleAttribute('inert', false);
-    if (!dialog.open) dialog.showModal();
-    latest.current.initialFocusRef?.current?.focus();
+    show(dialog, latest.current.initialFocusRef?.current);
+    for (const { raise } of opened.slice(opened.indexOf(mine) + 1)) raise(active);
 
     return () => {
       if (dialog.open) {

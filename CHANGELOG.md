@@ -1,5 +1,15 @@
 # @ekdotico/domico
 
+## 0.64.3
+
+### Patch Changes
+
+- 0d86e35: - `FormFault` takes focus as it is drawn, and no longer from a field the reader has gone on to, or gone on typing in, while the answer was on its way. Where focus stays, a new `focusKey` puts the statement into the live region anew, so the same words are announced a second time. It also takes focus when it is drawn as a dialog or a drawer closes, and not when a Suspense boundary round it hides it and shows it again.
+  - **What an application notices of that.** A choice in a select, a checkbox or a list box that saves as it changes keeps focus, and so does a textarea or an editable region whose own key handler sends it without submitting a form: the fault is announced and does not take focus. Enter in an input still counts as sending, with a form or without. A field with `autoFocus` that is drawn together with a fault keeps focus, and an alert in a page as it was served may not be read, so a page served with its fault gives no field `autoFocus`.
+  - A `Dialog` or `CommandDialog` that the platform closed and its owner keeps open is shown again under a dialog opened after it, not over it. Repeated Escape put a drawer on top of the question it had asked, in Chrome, Firefox and Safari. Focus goes back to where it was.
+  - `DateField` in a place narrower than about 217px puts its calendar button under the field, so a long date is read whole, and is one row taller there. The width is set for English months: a longer one, as in Greek, can still be cut in a place about 217 to 241px wide, by typeface.
+  - In a `Table` with `stack`, a column's name shares the baseline of the words in a button, a link drawn as one, or a quiet or compact list box. It stood 2 to 11px above them. Beside text it no longer moves by up to a pixel where a system's semibold stands taller than its regular. A row whose name wraps beside a control is 10 to 13px taller, and at 320px a text input wider than its column stands under the column's name.
+
 ## 0.64.2
 
 ### Patch Changes

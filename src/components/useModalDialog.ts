@@ -38,7 +38,10 @@ export function useModalDialog(
   }: {
     /** Where focus lands on opening. The platform's choice unless given. */
     initialFocusRef?: ElementRef<HTMLElement>;
-    /** Where focus goes on closing where nothing held it on opening: a press on a button focuses nothing in Safari. */
+    /**
+     * Where focus goes on closing where nothing held it on opening, a press on a button focusing nothing in Safari, or
+     * where what held it is no longer in the page. Read as the dialog closes.
+     */
     returnFocusRef?: ElementRef<HTMLElement>;
     /** Run before `showModal()`, for what the first frame must already have. */
     beforeShow?: (dialog: HTMLDialogElement) => void;
@@ -114,8 +117,9 @@ export function useModalDialog(
       }
       const given = latest.current.returnFocusRef?.current ?? null;
       // What only contains the named control held nothing either: Safari focuses the nearest focusable ancestor of a
-      // pressed button, a `<main tabIndex={-1}>` round the whole page, or a dialog this one was opened from.
-      const named = held && !(given && opener !== given && opener.contains(given)) ? null : given;
+      // pressed button, a `<main tabIndex={-1}>` round the whole page, or a dialog this one was opened from. Nor can
+      // what has gone from the page since take focus: a list drawn again has its row's button anew.
+      const named = held && opener.isConnected && !(given && opener !== given && opener.contains(given)) ? null : given;
       const back = named ?? opener;
       const active = doc.activeElement;
       // `opener` among them: the platform's close() has just put focus on the dialog that held it, which is nowhere.

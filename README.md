@@ -1143,8 +1143,15 @@ behind it inert, keeps Tab inside, and returns focus to the control that opened
 it; the component adds no focus trap of its own and no `aria-modal`. It is named
 by its heading. WebKit does not focus a button on a click, so there a dialog
 opened with the pointer gives focus back to the body, as the platform does,
-unless `returnFocusRef` names the button. It is used only where nothing held
-focus on opening, and takes a ref to the button's element.
+unless `returnFocusRef` names the button. It takes a ref to the button's
+element, and is used only where nothing held focus on opening, or where what
+held it has gone from the page since. A list that is drawn again while the
+dialog is open takes the button of its row with it. The ref is read as the
+dialog closes, so give the button as it is drawn now, or an object that finds it:
+
+```tsx
+<Dialog returnFocusRef={{ get current() { return document.getElementById(`row-${id}`); } }} … />
+```
 
 The application holds `open`, and the dialog on screen follows it. Escape and
 the close button call `onClose`, and the dialog closes when `open` becomes
@@ -1303,8 +1310,9 @@ say so too: an empty list is otherwise announced as nothing found.
 
 Give `returnFocusRef` the control that opened it, taken from the press as above,
 which also serves two controls that open the same dialog. Focus goes back to
-whatever held it on opening, and Safari focuses nothing when a button is pressed,
-so without the ref a Safari reader is left at the top of the page. Where Safari
+whatever held it on opening, or to the ref where that has gone from the page, and
+Safari focuses nothing when a button is pressed, so without the ref a Safari
+reader is left at the top of the page. Where Safari
 focuses a container instead, such as a `<main tabIndex={-1}>` round the trigger,
 the ref is used too. The shortcut that opens it is the application's:
 `isShortcut` reads it and `shortcutAria` names it on the control.

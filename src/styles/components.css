@@ -3693,7 +3693,7 @@ dialog .ekd-field-numbers,
    `any-pointer`, since a laptop's touch screen takes the same long press. */
 @media (any-pointer: coarse) {
   .ekd-tooltip[data-wordless] > :is(button, [role="button"], .ekd-button, .ekd-segment),
-  .ekd-tooltip[data-wordless] > .ekd-listbox-bare > .ekd-listbox {
+  .ekd-tooltip[data-wordless] > .ekd-listbox-bare > :is(.ekd-listbox, .ekd-quiet-trigger) {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -4701,13 +4701,74 @@ dialog .ekd-field-numbers,
   }
 }
 
+/* --- Quiet trigger ------------------------------------------------------- */
+/* QuietTrigger: a value among words that opens what it is changed with, and the
+   button of a quiet Listbox. The words alone stand where text stood, in the
+   type of whatever holds them, with a line under them on hover and while open.
+   They wrap as text does: a name in a table cell must not set the column's
+   width. Padding, and not centring, holds one line in the middle of the box's
+   least height, so that the chevron, a line high, stands on the first line of
+   two. A flex box and not a grid: a grid drops words that may shrink from a
+   column's least width, and splits them. */
+.ekd-quiet-trigger {
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--sp-1);
+  max-inline-size: 100%;
+  min-block-size: calc(24px * var(--scale));
+  padding: calc((calc(24px * var(--scale)) - 1px - 1lh) / 2) 0;
+  background: transparent;
+  color: var(--fg-1);
+  border: 0;
+  border-block-end: 1px solid transparent;
+  border-radius: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ekd-quiet-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) { border-block-end-color: var(--rule-control); }
+.ekd-quiet-trigger:disabled {
+  color: var(--fg-3);
+  cursor: not-allowed;
+}
+.ekd-quiet-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* `break-word`, as the cells of a table with `scroll` have it: a column keeps
+   its words whole, and a run with no space in it breaks where the box is held.
+   The words are centred against a glyph taller than their line. */
+.ekd-quiet-trigger-words {
+  align-self: center;
+  min-inline-size: 0;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+.ekd-quiet-trigger-chevron {
+  flex: none;
+  block-size: 1lh;
+  color: var(--fg-2);
+}
+.ekd-quiet-trigger[aria-expanded="true"] > .ekd-quiet-trigger-chevron { rotate: 180deg; }
+.ekd-quiet-trigger:disabled > .ekd-quiet-trigger-chevron { display: none; }
+/* The reset caps every `svg` at its container, and WebKit and Firefox count a
+   capped one as nothing in a least width: the box came out an icon short. */
+.ekd-quiet-trigger svg { max-inline-size: none; }
+@media (pointer: coarse), (max-width: 759px) {
+  .ekd-quiet-trigger {
+    min-inline-size: calc(44px * var(--scale));
+    min-block-size: calc(44px * var(--scale));
+    padding-block: calc((calc(44px * var(--scale)) - 1px - 1lh) / 2);
+  }
+}
+
 /* --- Listbox ------------------------------------------------------------- */
 /* Listbox: a button that shows the chosen value, and the option list's surface
    and rows under it. The field variant is a form field (`.ekd-field-input`,
    from form.css) with its value at the start and a chevron at the end, so it
-   stands in a form as a `Select` does. `compact` is a small box and `quiet`
-   the words alone, with a line under them on hover and while open, in the type
-   of whatever holds it. By touch each is 44px. */
+   stands in a form as a `Select` does. `compact` is a small box, and `quiet` is
+   the quiet trigger above. By touch each is 44px. */
 /* A box with its label hidden and nothing said of it stands in this, which
    takes no room. It is there so that the box stays the same element when a hint
    or an error puts the field round it. */
@@ -4738,36 +4799,13 @@ dialog .ekd-field-numbers,
   font-size: var(--fs-sm);
   line-height: 1.4;
 }
-/* The words alone stand where text stood, so they wrap as text does: a name in
-   a table cell must not set the column's width. Padding, and not centring, holds
-   one line in the middle of the box's least height, so that the chevron, a line
-   high, stands on the first line of two. A flex box and not a grid: a grid
-   drops words that may shrink from a column's least width, and splits them. */
-.ekd-listbox[data-variant="quiet"] {
-  display: inline-flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: var(--sp-1);
-  max-inline-size: 100%;
-  min-block-size: calc(24px * var(--scale));
-  padding: calc((calc(24px * var(--scale)) - 1px - 1lh) / 2) 0;
-  background: transparent;
-  color: var(--fg-1);
-  border: 0;
-  border-block-end: 1px solid transparent;
-  border-radius: 0;
-  font: inherit;
-}
-/* Open, and for the compact box focused from the keyboard. After the variants,
-   whose `border` would otherwise take the colour back at the same weight; the
-   quiet box's own rule below is heavier and keeps its one line. */
+/* Open, and for the compact box focused from the keyboard. After the compact
+   box, whose `border` would otherwise take the colour back at the same weight. */
 .ekd-listbox[aria-expanded="true"],
 .ekd-listbox[data-variant="compact"]:focus-visible { border-color: var(--accent); }
-.ekd-listbox[data-variant="quiet"]:is(:hover, [aria-expanded="true"]):not(:disabled) { border-block-end-color: var(--rule-control); }
 .ekd-listbox[data-variant="compact"]:disabled { background: var(--bg-surface-2); }
-.ekd-listbox[data-variant]:disabled { color: var(--fg-3); }
-.ekd-listbox[data-variant="quiet"]:disabled > .ekd-listbox-chevron { display: none; }
-.ekd-listbox[data-variant]:focus-visible {
+.ekd-listbox[data-variant="compact"]:disabled { color: var(--fg-3); }
+.ekd-listbox[data-variant="compact"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -4777,19 +4815,6 @@ dialog .ekd-field-numbers,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* `break-word`, as the cells of a table with `scroll` have it: a column keeps
-   its words whole, and a run with no space in it breaks where the box is held.
-   The value is centred against a glyph taller than its line. */
-.ekd-listbox[data-variant="quiet"] > .ekd-listbox-value {
-  align-self: center;
-  white-space: normal;
-  overflow-wrap: break-word;
-  text-align: start;
-}
-.ekd-listbox[data-variant="quiet"] > .ekd-listbox-chevron { block-size: 1lh; }
-/* The reset caps every `svg` at its container, and WebKit and Firefox count a
-   capped one as nothing in a least width: the box came out an icon short. */
-.ekd-listbox[data-variant="quiet"] svg { max-inline-size: none; }
 .ekd-listbox-glyph {
   display: flex;
   align-items: center;
@@ -4847,7 +4872,6 @@ dialog .ekd-field-numbers,
     min-inline-size: calc(44px * var(--scale));
     min-block-size: calc(44px * var(--scale));
   }
-  .ekd-listbox[data-variant="quiet"] { padding-block: calc((calc(44px * var(--scale)) - 1px - 1lh) / 2); }
   .ekd-listbox-list .ekd-option-list-options > .ekd-option { min-block-size: calc(44px * var(--scale)); }
 }
 @media (forced-colors: active) {

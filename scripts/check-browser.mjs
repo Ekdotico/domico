@@ -59,6 +59,7 @@ import { Listbox } from '/dist/src/components/Listbox.js';
 import { FormFault } from '/dist/src/components/FormFault.js';
 import { DateField } from '/dist/src/components/DateField.js';
 import { Button, ButtonLink } from '/dist/src/components/Button.js';
+import { QuietTrigger } from '/dist/src/components/QuietTrigger.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
 const app = window.ReactDOM.createRoot(document.getElementById('root'));
@@ -114,6 +115,11 @@ window.quiet = ({ words, width, table, glyph }) => {
           h(TableCell, null, h('div', { style: { maxInlineSize: '200px' } }, box)))))
       : box));
 };
+// A date and a choice in one line of values, beside the words of the line.
+window.beside = ({ words, width }) => app.render(h('p', { id: 'column', style: { margin: 0, width: width + 'px', fontSize: '13px', lineHeight: 1.5, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '12px' } },
+  h('span', { id: 'plain' }, 'Task 4'),
+  h(QuietTrigger, { 'aria-label': 'Due' }, words),
+  h(Listbox, { label: 'Status', labelHidden: true, variant: 'quiet', value: 'a', onChange: () => {}, options: [{ value: 'a', label: words }] })));
 // Two quiet boxes between two sentences that want all the room there is.
 window.squeezed = () => {
   const long = 'Book the interview rooms and tell the department which afternoons they are taken, and for how long';
@@ -763,11 +769,11 @@ async function quiet(words, { width = 110, table = false, glyph = false, window:
   await button.waitFor();
   const drawn = await button.evaluate((element) => {
     const own = element.getBoundingClientRect();
-    const value = element.querySelector('.ekd-listbox-value');
+    const value = element.querySelector('.ekd-quiet-trigger-words');
     const range = document.createRange();
     range.selectNodeContents(value);
     const lines = [...range.getClientRects()];
-    const chevron = element.querySelector('.ekd-listbox-chevron').getBoundingClientRect();
+    const chevron = element.querySelector('.ekd-quiet-trigger-chevron').getBoundingClientRect();
     const column = document.getElementById('column').getBoundingClientRect();
     return {
       height: own.height,
@@ -831,7 +837,7 @@ await it('a quiet list box in a squeezed table never splits a word of its value'
   await page.evaluate(() => window.squeezed());
   await page.getByRole('combobox', { name: 'Assignee' }).waitFor();
   const split = await page.evaluate(() =>
-    [...document.querySelectorAll('.ekd-listbox-value')].flatMap((value) =>
+    [...document.querySelectorAll('.ekd-quiet-trigger-words')].flatMap((value) =>
       [...value.textContent.matchAll(/\S+/g)].filter((word) => {
         const range = document.createRange();
         range.setStart(value.firstChild, word.index);
@@ -1076,6 +1082,35 @@ for (const type of [webkit, chromium, firefox]) {
     await page.getByRole('alert').waitFor({ timeout: 1500 });
     await rests(page, 'ekd-fault');
   });
+
+  for (const [width, inner] of [[600, 1000], [70, 1000], [600, 640]]) {
+    await inEach(`a quiet trigger and a quiet list box with the same words are the same control, in ${width}px of a ${inner}px window`, async (page) => {
+      await page.evaluate((given) => window.beside(given), { words: '12 January 2027', width });
+      const [due, status] = await Promise.all([page.getByRole('button', { name: 'Due' }), page.getByRole('combobox')].map((control) => control.evaluate((element) => {
+        const own = element.getBoundingClientRect();
+        const words = element.querySelector('span');
+        const chevron = element.querySelector('svg').getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const [line] = range.getClientRects();
+        const { fontSize, fontWeight, fontFamily, color, cursor } = getComputedStyle(element);
+        const plain = getComputedStyle(document.getElementById('plain'));
+        return {
+          drawn: { width: own.width, height: own.height, lines: range.getClientRects().length, words: line.left - own.left, line: line.top - own.top, chevron: chevron.left - own.left, chevronTop: chevron.top - own.top, fontSize, fontWeight, fontFamily, color, cursor },
+          asText: fontSize === plain.fontSize && fontWeight === plain.fontWeight,
+          top: own.top,
+          over: own.right - document.getElementById('column').getBoundingClientRect().right,
+        };
+      })));
+      assert.deepEqual(due.drawn, status.drawn);
+      assert.equal(due.drawn.words, 0, 'the words are off the edge that text beside them has');
+      assert.ok(due.asText, 'the words are not in the type of the line');
+      assert.ok(due.over <= 0.5, `it is ${due.over}px over its column`);
+      if (width === 600) assert.equal(due.top, status.top, 'the two are not on one line');
+      if (width === 600) assert.equal(due.drawn.height, inner < 760 ? 44 : 24);
+      else assert.ok(due.drawn.lines > 1, 'the words did not wrap');
+    }, { width: inner, height: 600 });
+  }
 
   /** The known typeface, or a failure: without it the measure is the machine's. */
   const loadKnown = async (page) => {

@@ -2,7 +2,7 @@
 /**
  * Assemble the shipped stylesheets.
  *
- * Forty entries, so a consumer can take as much or as little as it needs.
+ * Forty-four entries, so a consumer can take as much or as little as it needs.
  * Tokens are separate again, so the values can be had without any of the
  * opinions.
  *
@@ -43,6 +43,7 @@
  *   styles/menu.css           the list a menu button opens
  *   styles/option-list.css    the list at the text cursor
  *   styles/command-dialog.css  quick find: a field and grouped rows in a modal dialog
+ *   styles/quiet-trigger.css  a value among words that opens what it is changed with
  *   styles/sync-status.css
  *   styles/avatar.css         the avatar and the avatar stack
  *   styles/editor.css         the document surface: styles for an editor's markup, no component
@@ -238,7 +239,9 @@ const COMPONENTS = [
   ['toolbar', ['Toolbar'], 'the toolbar and the toggle button'],
   ['menu', ['Menu button'], 'the menu of a menu button'],
   ['option-list', ['Option list'], 'the option list'],
-  ['listbox', ['Option list', 'Listbox'], 'the listbox'],
+  // A quiet listbox is the quiet trigger with a list, so its section travels with the listbox.
+  ['listbox', ['Option list', 'Quiet trigger', 'Listbox'], 'the listbox'],
+  ['quiet-trigger', ['Quiet trigger'], 'the quiet trigger'],
   ['sync-status', ['Sync status'], 'the sync status'],
   ['avatar', ['Avatar'], 'the avatar and the avatar stack'],
   // Two entries with no component behind them. They style markup an editor

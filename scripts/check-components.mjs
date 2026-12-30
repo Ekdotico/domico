@@ -64,7 +64,7 @@ const {
   Callout, Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, Tabs, Tab, SkipLink, StickyTableHead,
   AccessGate, GateSubmitButton, NavDrawer, OnThisPage, InPageLinkDirection, OpeningSequence, DocMeta,
   Button, ButtonLink, TextField, OneTimeCodeField, PasswordField, TextArea, RadioGroup, Checkbox, FormFault, Dialog, Tooltip, Kbd,
-  ReadOnlyField, PageHeading, EditableTitle, Select, Toolbar, ToolbarSeparator, ToggleButton, MenuButton, SyncStatus, QrCode,
+  ReadOnlyField, PageHeading, EditableTitle, QuietTrigger, Select, Toolbar, ToolbarSeparator, ToggleButton, MenuButton, SyncStatus, QrCode,
   Avatar, AvatarStack, avatarInitials, MarginNote, RequirementTable,
   OptionList, optionListAttributes, optionListKey, optionListNavigating, optionListOptionId, placeOptionList,
   DateField,
@@ -7015,6 +7015,7 @@ await it('Each split stylesheet defines every class its component writes, every 
     'components/OptionList.tsx': ['option-list'],
     'components/optionRow.tsx': ['option-list'],
     'components/Listbox.tsx': ['listbox', 'form'],
+    'components/QuietTrigger.tsx': ['quiet-trigger'],
     'components/Toolbar.tsx': ['toolbar'],
     'components/Kbd.tsx': ['kbd'],
     'components/SyncStatus.tsx': ['sync-status'],
@@ -10572,8 +10573,29 @@ await it('The segmented bar has the prototype\'s sizes and Domico\'s colours, ch
     const sheet = strip(readFileSync(new URL(`../dist/styles/${file}`, import.meta.url), 'utf8'));
     assert.match(sheet, /\.ekd-tooltip\[data-wordless\] > :is\(button, \[role="button"\], \.ekd-button, \.ekd-segment\)/, file);
     // A listbox with its label hidden stands one element further in.
-    assert.match(sheet, /\.ekd-tooltip\[data-wordless\] > \.ekd-listbox-bare > \.ekd-listbox/, file);
+    assert.match(sheet, /\.ekd-tooltip\[data-wordless\] > \.ekd-listbox-bare > :is\(\.ekd-listbox, \.ekd-quiet-trigger\)/, file);
   }
+});
+
+await it('A quiet trigger is a button with its words and one glyph, passes on what a button takes, and is what a quiet listbox is drawn with', async () => {
+  const { Listbox } = await import('../dist/src/components/index.js');
+  const pressed = [];
+  const ref = { current: null };
+  const view = await mount(h('form', { onSubmit: () => pressed.push('sent') },
+    h(QuietTrigger, { ref, id: 'due', className: 'own', 'aria-label': 'No due date, task 4', 'aria-expanded': false, onClick: () => pressed.push('due') }, 'No due date'),
+    h(Listbox, { label: 'Status', labelHidden: true, variant: 'quiet', className: 'own', value: 'a', onChange: () => {}, options: [{ value: 'a', label: 'To do' }] })));
+  const [due, status] = view.container.querySelectorAll('.ekd-quiet-trigger');
+  same(ref.current, due, 'the ref is not the button');
+  assert.equal(due.type, 'button', 'it sends the form it stands in');
+  assert.equal(due.getAttribute('aria-label'), 'No due date, task 4');
+  assert.equal(due.textContent, 'No due date', 'the glyph has words');
+  assert.equal(status.getAttribute('role'), 'combobox', 'the quiet box is not the quiet trigger');
+  const shape = (button) => [button.className, ...[...button.children].map((child) => `${child.tagName.toLowerCase()} ${child.getAttribute('class')}`)];
+  assert.deepEqual(shape(status), shape(due), 'the two are drawn as different things');
+  assert.equal(due.querySelector('svg').getAttribute('aria-hidden'), 'true');
+  await act(async () => due.click());
+  assert.deepEqual(pressed, ['due']);
+  await view.unmount();
 });
 
 // --- The listbox (slice D9) --------------------------------------------------
@@ -10833,7 +10855,7 @@ await it('A listbox value drawn as a glyph keeps its name for a screen reader, a
     { options, value: 'dashed', valueAs: 'icon', variant: 'quiet', labelHidden: true, label: 'Line style' },
     (el) => h(Tooltip, { content: 'Line style' }, el),
   );
-  const value = box.button.querySelector('.ekd-listbox-value');
+  const value = box.button.querySelector('.ekd-quiet-trigger-words');
   assert.equal(value.querySelector('.sr-only')?.textContent, 'Dashed', 'a glyph has no name');
   assert.equal(value.querySelector('[aria-hidden="true"] svg') != null, true);
   assert.equal(box.button.textContent, 'Dashed');
@@ -11061,15 +11083,13 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
       const rule = media.filter((b) => b.prelude === prelude).flatMap((b) => b.inner).find((r) => selectors(r.prelude).includes(selector) && declared(r, property) !== undefined);
       return rule && declared(rule, property);
     };
-    // The open border has to outlast each variant's own `border`, which is the same weight: so it stands after them.
-    // The compact box takes it for keyboard focus too. The quiet box's rule is heavier and keeps its one line.
+    // The open border has to outlast the compact box's own `border`, which is the same weight: so it stands after it.
+    // The compact box takes it for keyboard focus too. The quiet box is the quiet trigger, and keeps its one line.
     has('.ekd-listbox[data-variant="compact"]:focus-visible', { 'border-color': 'var(--accent)' });
-    for (const variant of ['compact', 'quiet']) {
-      assert.ok(at('.ekd-listbox[aria-expanded="true"]') > at(`.ekd-listbox[data-variant="${variant}"]`), `${file}: the ${variant} box's own border takes back the open one`);
-    }
+    assert.ok(at('.ekd-listbox[aria-expanded="true"]') > at('.ekd-listbox[data-variant="compact"]'), `${file}: the compact box's own border takes back the open one`);
     assert.ok(at('.ekd-listbox[data-variant="compact"]:focus-visible') > at('.ekd-listbox[data-variant="compact"]'), `${file}: the compact box's own border takes back the focused one`);
     // A disabled quiet box is the word and nothing after it.
-    has('.ekd-listbox[data-variant="quiet"]:disabled > .ekd-listbox-chevron', { display: 'none' });
+    has('.ekd-quiet-trigger:disabled > .ekd-quiet-trigger-chevron', { display: 'none' });
     // The element a box with its label hidden stands in takes no room: the box is laid out by what holds it.
     has('.ekd-listbox-bare', { display: 'contents' });
     const LIST = '.ekd-option-list.ekd-listbox-list';
@@ -11077,8 +11097,8 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
     has('.ekd-listbox', { display: 'flex', 'min-block-size': '40px', cursor: 'pointer' });
     has('.ekd-listbox[aria-expanded="true"]', { 'border-color': 'var(--accent)' });
     has('.ekd-listbox[data-variant="compact"]', { 'min-block-size': '28px', 'font-size': 'var(--fs-sm)', border: '1px solid var(--rule-control)' });
-    has('.ekd-listbox[data-variant="quiet"]', { 'min-block-size': '24px', 'border-block-end': '1px solid transparent', font: 'inherit' });
-    has('.ekd-listbox[data-variant="quiet"]:is(:hover, [aria-expanded="true"]):not(:disabled)', { 'border-block-end-color': 'var(--rule-control)' });
+    has('.ekd-quiet-trigger', { 'min-block-size': '24px', 'border-block-end': '1px solid transparent', font: 'inherit' });
+    has('.ekd-quiet-trigger:is(:hover, [aria-expanded="true"]):not(:disabled)', { 'border-block-end-color': 'var(--rule-control)' });
     // The list is not shown until it is open: the option list's own `display` beats the popover's.
     has(`${LIST}:not([data-open])`, { display: 'none' });
     has(LIST, { 'inline-size': 'max-content', 'max-block-size': 'min(20rem, 60vh)', 'animation-duration': 'var(--dur-fast)', '--ekd-rise': '-2px' });
@@ -11089,7 +11109,7 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
     has('.ekd-listbox-tick', { 'margin-inline-start': 'auto', color: 'var(--accent)' });
     const TOUCH = '@media (pointer: coarse), (max-width: 759px)';
     assert.equal(within(TOUCH, ROW, 'min-block-size'), '44px', `${file}: a row is under 44px by touch`);
-    for (const selector of ['.ekd-listbox', '.ekd-listbox[data-variant]']) assert.equal(within(TOUCH, selector, 'min-block-size'), '44px', `${file}: ${selector} is under 44px by touch`);
+    for (const selector of ['.ekd-listbox', '.ekd-listbox[data-variant]', '.ekd-quiet-trigger']) assert.equal(within(TOUCH, selector, 'min-block-size'), '44px', `${file}: ${selector} is under 44px by touch`);
     assert.equal(within(TOUCH, '.ekd-listbox', 'min-inline-size'), '44px');
     const FORCED_COLOURS = '@media (forced-colors: active)';
     assert.equal(within(FORCED_COLOURS, ROW, 'border-color'), 'Canvas', `${file}: in forced colours every row at rest is framed, its transparent border being inked`);

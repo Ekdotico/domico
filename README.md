@@ -85,7 +85,7 @@ packages are being installed, and fatal when this one is.
 | `@ekdotico/domico/styles/appearance.css` | The appearance controls alone: the two switchers, the header row, and the menu |
 | `@ekdotico/domico/styles/primitives.css` | The layout primitives alone — Container, Stack, and Cluster |
 | `@ekdotico/domico/styles/frame.css` | The wide-screen frame: above 1920px the body is capped and centred on a slightly darker ground. Not in `styles.css`; taken by importing it |
-| `@ekdotico/domico/styles/badge.css` | One entry per component. The rest are `callout.css`, `figure.css`, `keyvalue.css`, `logo.css`, `section-rule.css`, `stat.css`, `table.css`, `margin-note.css`, `tabs.css`, `access-gate.css`, `nav-drawer.css`, `nav-shortcuts.css`, `nav-tree.css`, `command-dialog.css`, `on-this-page.css`, `doc-meta.css`, `opening-sequence.css`, `button.css`, `form.css`, `dialog.css`, `tooltip.css`, `kbd.css`, `page-heading.css`, `toolbar.css`, `menu.css`, `option-list.css`, `sync-status.css`, `avatar.css`, `editor.css`, and `code.css` |
+| `@ekdotico/domico/styles/badge.css` | One entry per component. The rest are `callout.css`, `figure.css`, `keyvalue.css`, `logo.css`, `section-rule.css`, `stat.css`, `table.css`, `margin-note.css`, `tabs.css`, `access-gate.css`, `nav-drawer.css`, `nav-shortcuts.css`, `nav-tree.css`, `command-dialog.css`, `on-this-page.css`, `doc-meta.css`, `opening-sequence.css`, `button.css`, `form.css`, `dialog.css`, `tooltip.css`, `kbd.css`, `page-heading.css`, `toolbar.css`, `menu.css`, `option-list.css`, `listbox.css`, `quiet-trigger.css`, `sync-status.css`, `avatar.css`, `editor.css`, and `code.css` |
 | `@ekdotico/domico/components` | The shared React components |
 | `@ekdotico/domico/icons` | The icon set: domico's own, built on Tabler, vendored, at the house stroke weight |
 | `@ekdotico/domico/theme` | Theme and mode switching, and the first-paint init script |
@@ -464,6 +464,7 @@ the platform's, and every attribute the native element takes passes through.
 | `Checkbox` | One native checkbox, inside its label | `styles/form.css` |
 | `Select` | The native select, for one choice from a list | `styles/form.css` |
 | `Listbox` | A button showing the chosen value, and a list of the package's own, for a toolbar or a panel | `styles/listbox.css`, with `styles/form.css` for the field and its label |
+| `QuietTrigger` | A value among words that opens what it is changed with: the button of a quiet `Listbox`, for a value no list holds | `styles/quiet-trigger.css`, which `styles/listbox.css` includes |
 | `DateField` | A field for one calendar date, typed or picked from a month grid | `styles/date-field.css`, with `styles/form.css` for the field and its label |
 | `Loading` | The sentence that says what is being loaded, over still rows that hold the room for it | `styles/loading.css` |
 | `FormFault` | The statement of a fault, at the head of a form or anywhere else on a page | `styles/form.css` |
@@ -720,6 +721,26 @@ every `data-page-bar` element, and is placed again on a scroll or a resize. In a
 
 **It submits nothing with a form**, and has no `required`. In a form, use
 `Select`.
+
+### The quiet trigger
+
+```tsx
+<QuietTrigger aria-label={`${words}, due date of task ${number}`} onClick={edit}>
+  {words}
+</QuietTrigger>
+```
+
+The button of a quiet `Listbox`, on its own, for a value that no list holds: a
+date that opens a field, a set that opens a dialog. Beside a quiet `Listbox` it
+is the same control. The words are in the type of whatever holds them and begin
+where text begins, so it takes no `edge`; a chevron follows them, and a line
+stands under both on hover and while it is open. It is 24px high at the least,
+and 44px by touch or in a window under 760px wide. Long words wrap.
+
+It is a native `<button>` and takes what one takes. It opens nothing itself:
+give it `aria-expanded` where what it opens stands beside it, which also turns
+the chevron, and `aria-haspopup="dialog"` where that is a dialog. An action that
+shows no value is a `Button`.
 
 ### The date field
 

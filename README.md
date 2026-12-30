@@ -863,9 +863,14 @@ default, so that it is announced.
 Focus moves to an assertive statement when it appears, and again whenever
 `focusKey` changes, but not from a field the reader has gone on to, or has made
 a choice in, such as a select that saves as it changes. Sending is submitting a
-form, or Enter in an input that has a key handler of its own. Where focus stays,
-a new `focusKey` puts the statement into the live region anew, so the same words
-are read a second time. A page that is served with its fault gives no field
+form, or Enter in an input that has a key handler of its own. An input with
+`role="combobox"` sends by its form alone, since its Enter chooses from its list.
+A statement drawn behind an open drawer, or in a dialog with another dialog over
+it, takes focus where the same drawing closes what is over it, and otherwise
+takes none, not even when that closes later: state it in what is on top, or
+change `focusKey` once that has closed. Where focus stays, a new `focusKey` puts
+the statement into the live region anew, so the same words are read a second
+time. A page that is served with its fault gives no field
 `autoFocus`: focus would stay in the field, and an alert that is there from the
 start may not be read. A polite statement and
 one that is not announced leave focus where it is. `autoFocus` overrides either

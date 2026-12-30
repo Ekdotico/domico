@@ -61,7 +61,9 @@ import { DateField } from '/dist/src/components/DateField.js';
 import { Button, ButtonLink } from '/dist/src/components/Button.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
-const app = window.ReactDOM.createRoot(document.getElementById('root'));
+const mounted = window.ReactDOM.createRoot(document.getElementById('root'));
+// Drawn before it returns: what a component puts on the window is asked for next, and a drawing left for later could lose to it.
+const app = { render: (tree) => window.ReactDOM.flushSync(() => mounted.render(tree)) };
 window.show = ({ props, paragraphs, control, footer }) => app.render(h(Dialog,
   { open: true, onClose: () => {}, title: 'Field notes', ...props,
     footer: footer ? [h('button', { key: 'a', type: 'button' }, 'Cancel'), h('button', { key: 'b', type: 'button' }, 'Save')] : undefined },
@@ -928,6 +930,18 @@ for (const type of [webkit, chromium, firefox]) {
     });
   }
 
+  await inEach('Enter in a combobox input chooses, and sends by its form alone', async (page) => {
+    await page.evaluate(() => window.held());
+    for (const [id, sends] of [['keyed', false], ['one', true]]) {
+      await page.locator(`#${id}`).evaluate((input) => input.setAttribute('role', 'combobox'));
+      await page.locator(`#${id}`).focus();
+      await page.keyboard.press('Enter');
+      await page.evaluate(() => window.answer());
+      await page.getByRole('alert').waitFor();
+      await rests(page, sends ? 'ekd-fault' : id);
+    }
+  });
+
   await inEach('a choice that is refused keeps focus where it was made', async (page) => {
     await page.evaluate(() => window.held());
     const box = page.getByRole('combobox');
@@ -1059,6 +1073,11 @@ for (const type of [webkit, chromium, firefox]) {
       await page.evaluate(() => window.say('both'));
       await page.locator('.ekd-fault').waitFor();
       await rests(page, 'act');
+      // Nor when what is over it closes later: that is no new statement.
+      await page.evaluate(() => window.say('said'));
+      await page.waitForFunction(() => !document.querySelector('dialog[open], .mobile-nav-drawer.is-open'));
+      await page.waitForTimeout(100);
+      assert.notEqual(await focused(page), 'ekd-fault');
     });
   }
 

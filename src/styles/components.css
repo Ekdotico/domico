@@ -280,12 +280,14 @@
     user-select: none;
   }
   /* The name is smaller than its value, so in the same line box it would sit
-     higher. A word joiner at the value's size puts the first line on the value's
-     baseline, whatever the font. It has no width and, unlike a zero-width space,
+     higher. A word joiner at the value's size and weight puts the first line on the
+     value's baseline, whatever the font: a semibold can stand taller than its
+     regular, and half of that would show. It has no width and, unlike a zero-width space,
      offers no break, so a long word does not begin under an empty line. */
   .tbl-stack > table > tbody > tr > td > .tbl-column::before {
     content: "\2060";
     font-size: var(--fs-base);
+    font-weight: var(--fw-regular);
     letter-spacing: 0;
   }
   /* A control is taller than a line and its words stand lower in it, so there the

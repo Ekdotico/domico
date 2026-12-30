@@ -38,6 +38,14 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/reset.css"><link rel="stylesheet" href="/dialog.css"><link rel="stylesheet" href="/nav-drawer.css">
 <link rel="stylesheet" href="/margin-note.css"><link rel="stylesheet" href="/table.css">
 <link rel="stylesheet" href="/listbox.css"><link rel="stylesheet" href="/form.css"><link rel="stylesheet" href="/date-field.css"><link rel="stylesheet" href="/button.css">
+<style>
+/* A typeface every machine has under one of two names, with the same widths. As
+   wide as the house sans, which the package does not carry, and with a semibold
+   that stands taller than its regular, as a fallback's can. */
+@font-face { font-family: Known; font-weight: 400; size-adjust: 102.3%; src: local('Arial'), local('Liberation Sans'); }
+@font-face { font-family: Known; font-weight: 600; size-adjust: 102.3%; ascent-override: 110%; src: local('Arial Bold'), local('Liberation Sans Bold'); }
+.known { --font-sans: Known; font-family: Known; }
+</style>
 <script src="/react.umd.js"></script><script src="/react-dom.umd.js"></script>
 <script type="importmap">{"imports":{"react":"/react.js","react-dom":"/react-dom.js","react/jsx-runtime":"/jsx-runtime.js"}}</script>
 </head><body><div id="root"></div><script type="module">
@@ -131,7 +139,7 @@ const Held = () => {
     h('input', { id: 'one', 'aria-label': 'One' }), h('input', { id: 'two', 'aria-label': 'Two' }), h('button', { id: 'send' }, 'Send'));
 };
 window.held = () => app.render(h(Held));
-window.dated = (width) => app.render(h('div', { id: 'column', style: { width: width + 'px' } },
+window.dated = (width) => app.render(h('div', { id: 'column', className: 'known', style: { width: width + 'px' } },
   h(DateField, { key: width, id: 'due', label: 'Due', defaultValue: '2027-09-23', pickerLabel: 'Choose', previousMonthLabel: 'Previous', nextMonthLabel: 'Next' })));
 // What can stand in a cell beside its column's name, each in a row of its own.
 const button = (props) => h(Button, props, 'Change');
@@ -144,7 +152,7 @@ const values = {
   listbox: h(Listbox, { label: 'Role', labelHidden: true, variant: 'quiet', value: 'a', onChange: () => {}, options: [{ value: 'a', label: 'Editor' }] }),
   wrapped: h('span', { style: { display: 'inline-flex' } }, button({ size: 'small' })),
 };
-window.named = (dir) => app.render(h('div', { dir, style: { padding: '0 16px' } }, h(Table, { stack: true, label: 'Team' },
+window.named = ({ dir, face }) => app.render(h('div', { dir, className: face, style: { padding: '0 16px' } }, h(Table, { stack: true, label: 'Team' },
   h(TableHead, null, h(TableRow, null, h(TableHeaderCell, { scope: 'col' }, 'Role'))),
   h(TableBody, null, Object.entries(values).map(([kind, value]) => h(TableRow, { key: kind }, h(TableCell, { column: 'Role in the study', 'data-kind': kind }, value)))))));
 window.ready = true;
@@ -845,8 +853,15 @@ for (const type of [webkit, chromium, firefox]) {
     });
   }
 
+  /** The known typeface, or a failure: without it the measure is the machine's. */
+  const loadKnown = async (page) => {
+    const loaded = await page.evaluate(async () => (await Promise.all([400, 600].map((weight) => document.fonts.load(`${weight} 15px Known`)))).flat().length);
+    assert.equal(loaded, 2, 'neither Arial nor Liberation Sans is on this machine');
+  };
+
   await inEach('a date field shows a long date whole in a narrow place, its button beside it where there is room', async (page) => {
-    for (const [width, beside] of [[166, false], [179, false], [200, false], [224, true], [320, true]]) {
+    await loadKnown(page);
+    for (const [width, beside] of [[166, false], [179, false], [200, false], [216, false], [218, true], [224, true], [320, true]]) {
       await page.evaluate((given) => window.dated(given), width);
       const at = await page.locator('#due').evaluate((input) => {
         const field = input.getBoundingClientRect();
@@ -868,9 +883,10 @@ for (const type of [webkit, chromium, firefox]) {
     }
   });
 
-  for (const [width, dir] of [[375, 'ltr'], [800, 'ltr'], [375, 'rtl']]) {
-    await inEach(`stack sets a column name on the baseline of the words in a control, ${dir}, at ${width}px`, async (page) => {
-      await page.evaluate((given) => window.named(given), dir);
+  for (const [width, dir, face] of [[375, 'ltr'], [800, 'ltr'], [375, 'rtl'], [375, 'ltr', 'known']]) {
+    await inEach(`stack sets a column name on the baseline of its value, ${dir}, at ${width}px${face ? ', where the semibold stands taller' : ''}`, async (page) => {
+      if (face) await loadKnown(page);
+      await page.evaluate((given) => window.named(given), { dir, face });
       await page.locator('td').first().waitFor();
       const rows = await page.locator('td').evaluateAll((cells) => cells.map((cell) => {
         const name = cell.querySelector('.tbl-column');

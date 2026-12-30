@@ -41,9 +41,10 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
 <style>
 /* A typeface every machine has under one of two names, with the same widths. As
    wide as the house sans, which the package does not carry, and with a semibold
-   that stands taller than its regular, as a fallback's can. */
+   that stands taller than its regular, as a fallback's can. The semibold is the
+   same cut: WebKit on Linux finds a font by its family and not by "… Bold". */
 @font-face { font-family: Known; font-weight: 400; size-adjust: 102.3%; src: local('Arial'), local('Liberation Sans'); }
-@font-face { font-family: Known; font-weight: 600; size-adjust: 102.3%; ascent-override: 110%; src: local('Arial Bold'), local('Liberation Sans Bold'); }
+@font-face { font-family: Known; font-weight: 600; size-adjust: 102.3%; ascent-override: 110%; src: local('Arial'), local('Liberation Sans'); }
 .known { --font-sans: Known; font-family: Known; }
 </style>
 <script src="/react.umd.js"></script><script src="/react-dom.umd.js"></script>
@@ -855,8 +856,11 @@ for (const type of [webkit, chromium, firefox]) {
 
   /** The known typeface, or a failure: without it the measure is the machine's. */
   const loadKnown = async (page) => {
-    const loaded = await page.evaluate(async () => (await Promise.all([400, 600].map((weight) => document.fonts.load(`${weight} 15px Known`)))).flat().length);
-    assert.equal(loaded, 2, 'neither Arial nor Liberation Sans is on this machine');
+    const missing = await page.evaluate(async () => {
+      const loads = await Promise.allSettled([400, 600].map((weight) => document.fonts.load(`${weight} 15px Known`)));
+      return [400, 600].filter((_, at) => loads[at].value?.length !== 1);
+    });
+    assert.equal(missing.join(' and '), '', `neither Arial nor Liberation Sans loads at weight ${missing.join(' and ')}`);
   };
 
   await inEach('a date field shows a long date whole in a narrow place, its button beside it where there is room', async (page) => {

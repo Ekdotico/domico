@@ -140,12 +140,24 @@ const Held = () => {
     h('input', { id: 'one', 'aria-label': 'One' }), h('input', { id: 'two', 'aria-label': 'Two' }), h('button', { id: 'send' }, 'Send'));
 };
 window.held = () => app.render(h(Held));
+// A dialog whose closing is said on the page behind it, in the same drawing.
+const Closing = () => {
+  const [state, set] = window.React.useState('shut');
+  window.say = (next) => set(next);
+  return h('div', null,
+    h('input', { id: 'opener', 'aria-label': 'Opener' }),
+    state === 'said' || state === 'both' ? h(FormFault, { title: 'Gone', announce: 'polite', autoFocus: true }) : null,
+    h(Dialog, { open: state === 'open' || state === 'both', title: 'Row', closeLabel: 'Close', onClose: () => set('shut') }, h('input', { id: 'inside', 'aria-label': 'Inside' })));
+};
+window.closing = () => app.render(h(Closing));
 window.dated = (width) => app.render(h('div', { id: 'column', className: 'known', style: { width: width + 'px' } },
   h(DateField, { key: width, id: 'due', label: 'Due', defaultValue: '2027-09-23', pickerLabel: 'Choose', previousMonthLabel: 'Previous', nextMonthLabel: 'Next' })));
 // What can stand in a cell beside its column's name, each in a row of its own.
 const button = (props) => h(Button, props, 'Change');
 const values = {
   words: 'Editor',
+  'td-strong': 'Editor',
+  'td-id': 'Editor',
   button: button({}),
   small: button({ size: 'small' }),
   quiet: button({ variant: 'quiet', size: 'small', edge: 'start' }),
@@ -158,7 +170,7 @@ const values = {
 };
 window.named = ({ dir, face }) => app.render(h('div', { dir, className: face, style: { padding: '0 16px' } }, h(Table, { stack: true, label: 'Team' },
   h(TableHead, null, h(TableRow, null, h(TableHeaderCell, { scope: 'col' }, 'Role'))),
-  h(TableBody, null, Object.entries(values).map(([kind, value]) => h(TableRow, { key: kind }, h(TableCell, { column: kind === 'long' ? 'Verantwortungsbereichsleitung' : 'Role in the study', 'data-kind': kind }, value)))))));
+  h(TableBody, null, Object.entries(values).map(([kind, value]) => h(TableRow, { key: kind }, h(TableCell, { column: kind === 'long' ? 'Verantwortungsbereichsleitung' : 'Role in the study', 'data-kind': kind, className: kind.startsWith('td-') ? kind : undefined }, value)))))));
 window.ready = true;
 </script></body></html>`;
 
@@ -856,6 +868,34 @@ for (const type of [webkit, chromium, firefox]) {
       assert.equal(await page.evaluate(() => window.drawn), 'ekd-fault');
     });
   }
+
+  for (const typing of [false, true]) {
+    await inEach(`a statement drawn as a dialog closes takes focus, ${typing ? 'from a field in it' : 'from a button in it'}`, async (page) => {
+      await page.evaluate(() => window.closing());
+      // From a field, which the closing dialog gives focus back to: the reader did not go there.
+      await page.locator('#opener').focus();
+      await page.evaluate(() => window.say('open'));
+      await page.locator('#inside').waitFor();
+      if (typing) await page.locator('#inside').pressSequentially('ab');
+      else await page.getByRole('button', { name: 'Close' }).focus();
+      await page.evaluate(() => window.say('said'));
+      await page.getByRole('status').waitFor();
+      await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+      await page.waitForTimeout(50);
+      assert.equal(await focused(page), 'ekd-fault');
+    });
+  }
+
+  await inEach('a statement behind a dialog that stays open leaves the typing in it', async (page) => {
+    await page.evaluate(() => window.closing());
+    await page.evaluate(() => window.say('open'));
+    await page.locator('#inside').pressSequentially('ab');
+    await page.evaluate(() => window.say('both'));
+    await page.locator('.ekd-fault').waitFor();
+    await page.waitForTimeout(50);
+    await page.keyboard.type('cd');
+    assert.equal(await page.locator('#inside').inputValue(), 'abcd');
+  });
 
   /** The known typeface, or a failure: without it the measure is the machine's. */
   const loadKnown = async (page) => {

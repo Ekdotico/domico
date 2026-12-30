@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useBeforePaint } from './viewport.js';
 
 /**
@@ -163,9 +163,23 @@ export function FormFault({
   const role = ROLE[announce];
 
   // As it is drawn, so that no key lands between the drawing and the move.
+  const waiting = useRef<{ active: Element | null } | null>(null);
   useBeforePaint(() => {
+    waiting.current = null;
     const fault = ref.current;
-    if (autoFocus && fault && !goneOn(fault.ownerDocument.activeElement)) fault.focus();
+    if (!autoFocus || !fault) return;
+    const active = fault.ownerDocument.activeElement;
+    // Behind a dialog nothing takes focus, and one that this same drawing closes has not closed yet.
+    if (active?.closest('dialog')?.contains(fault) === false || fault.closest('[inert]')) waiting.current = { active };
+    else if (!goneOn(active)) fault.focus();
+  }, [autoFocus, focusKey]);
+  // Every closing is done before the first of these runs, and has put focus back where the dialog was opened from: a
+  // place the reader did not go to. Where the dialog stays open, focus has not moved and stays with it.
+  useEffect(() => {
+    const was = waiting.current;
+    waiting.current = null;
+    const active = ref.current?.ownerDocument.activeElement ?? null;
+    if (was && (active !== was.active || !goneOn(active))) ref.current?.focus();
   }, [autoFocus, focusKey]);
 
   return (

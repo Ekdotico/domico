@@ -1071,6 +1071,15 @@ for (const type of [webkit, chromium, firefox]) {
     });
   }
 
+  await inEach('a drawer taken out of the page without unmounting keeps no fault from focus', async (page) => {
+    await page.evaluate(() => window.leftOpen());
+    await page.locator('.mobile-nav-drawer.is-open').waitFor();
+    await page.evaluate(() => { document.getElementById('place').remove(); document.getElementById('root').inert = false; window.held(); });
+    await page.locator('#one').waitFor();
+    await page.evaluate(() => window.answer());
+    await rests(page, 'ekd-fault');
+  });
+
   await inEach('a field round a control of the application is drawn as the others are, on one edge', async (page) => {
     await page.evaluate(() => window.grouped());
     await page.locator('#own').waitFor();
@@ -1088,15 +1097,6 @@ for (const type of [webkit, chromium, firefox]) {
     assert.equal(at.off, 0, 'the button is off the edge of its label');
     assert.ok(at.wide < 0.7, 'the button is as wide as the form');
     assert.equal(Math.round(at.above), Math.round(at.below), 'the button is not midway between the hint and the message');
-  });
-
-  await inEach('a drawer taken out of the page without unmounting keeps no fault from focus', async (page) => {
-    await page.evaluate(() => window.leftOpen());
-    await page.locator('.mobile-nav-drawer.is-open').waitFor();
-    await page.evaluate(() => { document.getElementById('place').remove(); document.getElementById('root').inert = false; window.held(); });
-    await page.locator('#one').waitFor();
-    await page.evaluate(() => window.answer());
-    await rests(page, 'ekd-fault');
   });
 
   await inEach('a fault in a dialog over an open drawer takes focus', async (page) => {

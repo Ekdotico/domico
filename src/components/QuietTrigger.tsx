@@ -24,9 +24,9 @@ import { ChevronDownIcon } from './icons.js';
  * dialog, `aria-haspopup="dialog"`. A choice from a list is `Listbox` with
  * `variant="quiet"`, and an action that shows no value is `Button`.
  *
- * With `aria-disabled` it looks as it does with `disabled`, the words alone, and
- * keeps its place in the Tab order. The press still arrives, and is yours to pass
- * over.
+ * With `aria-disabled` it is greyed and shows no chevron, as with `disabled`, but
+ * the chevron's space is kept, so nothing beside it moves, and it keeps its place
+ * in the Tab order. The press still arrives, and is yours to pass over.
  *
  * Styles ship in `@ekdotico/domico/styles/quiet-trigger.css`, and in
  * `listbox.css`, whose quiet box is this.

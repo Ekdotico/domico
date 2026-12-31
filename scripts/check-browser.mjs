@@ -1114,13 +1114,19 @@ for (const type of [webkit, chromium, firefox]) {
     }, { width: inner, height: 600 });
   }
 
-  await inEach('a quiet trigger turns its chevron while it is open, has a ring under the keyboard, and looks disabled by either attribute', async (page) => {
+  await inEach('a quiet trigger turns its chevron while it is open, has a ring under the keyboard, and looks disabled by either attribute, by aria-disabled in the same place', async (page) => {
     const drawn = async (due) => {
       await page.evaluate((given) => window.beside(given), { words: '12 January 2027', width: 600, due });
       return page.getByRole('button', { name: 'Due' }).evaluate((element) => {
         const { color, cursor, borderBottomColor } = getComputedStyle(element);
         const chevron = getComputedStyle(element.querySelector('svg'));
-        return { looks: { color, cursor, line: borderBottomColor, chevron: chevron.display }, turned: chevron.rotate };
+        const { width, height } = element.getBoundingClientRect();
+        return {
+          looks: { color, cursor, line: borderBottomColor, chevron: chevron.display !== 'none' && chevron.visibility === 'visible' },
+          turned: chevron.rotate,
+          // Its own size, and where what stands after it begins.
+          place: [width, height, document.querySelector('[role="combobox"]').getBoundingClientRect().left],
+        };
       });
     };
     const rest = await drawn({ 'aria-expanded': false });
@@ -1130,8 +1136,15 @@ for (const type of [webkit, chromium, firefox]) {
     assert.notEqual(open.looks.line, rest.looks.line, 'no line stands under it while it is open');
     const disabled = await drawn({ disabled: true });
     assert.notDeepEqual(disabled.looks, rest.looks);
-    assert.equal(disabled.looks.chevron, 'none');
-    for (const more of [{}, { 'aria-expanded': true }]) assert.deepEqual((await drawn({ 'aria-disabled': true, ...more })).looks, disabled.looks);
+    assert.equal(disabled.looks.chevron, false);
+    for (const more of [{}, { 'aria-expanded': true }]) {
+      const held = await drawn({ 'aria-disabled': true, ...more });
+      assert.deepEqual(held.looks, disabled.looks);
+      assert.deepEqual(held.place, rest.place, 'it moves what stands beside it while a press does nothing');
+    }
+    // Busy alone changes nothing that is seen.
+    const busy = await drawn({ 'aria-busy': true });
+    assert.deepEqual([busy.looks, busy.place], [rest.looks, rest.place]);
 
     await drawn({});
     await page.keyboard.press(type === webkit ? 'Alt+Tab' : 'Tab');

@@ -4754,7 +4754,10 @@ dialog .ekd-field-numbers,
   color: var(--fg-2);
 }
 .ekd-quiet-trigger[aria-expanded="true"] > .ekd-quiet-trigger-chevron { rotate: 180deg; }
-.ekd-quiet-trigger:is(:disabled, [aria-disabled="true"]) > .ekd-quiet-trigger-chevron { display: none; }
+.ekd-quiet-trigger:disabled > .ekd-quiet-trigger-chevron { display: none; }
+/* `aria-disabled` comes and goes, as while a value saves: the chevron keeps its
+   space, so that nothing beside it moves. */
+.ekd-quiet-trigger[aria-disabled="true"] > .ekd-quiet-trigger-chevron { visibility: hidden; }
 /* The reset caps every `svg` at its container, and WebKit and Firefox count a
    capped one as nothing in a least width: the box came out an icon short. */
 .ekd-quiet-trigger svg { max-inline-size: none; }

@@ -11107,7 +11107,8 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
     assert.ok(at('.ekd-listbox[aria-expanded="true"]') > at('.ekd-listbox[data-variant="compact"]'), `${file}: the compact box's own border takes back the open one`);
     assert.ok(at('.ekd-listbox[data-variant="compact"]:focus-visible') > at('.ekd-listbox[data-variant="compact"]'), `${file}: the compact box's own border takes back the focused one`);
     // A disabled quiet box is the word and nothing after it.
-    has('.ekd-quiet-trigger:is(:disabled, [aria-disabled="true"]) > .ekd-quiet-trigger-chevron', { display: 'none' });
+    has('.ekd-quiet-trigger:disabled > .ekd-quiet-trigger-chevron', { display: 'none' });
+    has('.ekd-quiet-trigger[aria-disabled="true"] > .ekd-quiet-trigger-chevron', { visibility: 'hidden' });
     assert.equal(within('@media (forced-colors: active)', '.ekd-quiet-trigger[aria-disabled="true"]', 'color'), 'GrayText', `${file}: in forced colours a trigger that says it is disabled looks live`);
     // The element a box with its label hidden stands in takes no room: the box is laid out by what holds it.
     has('.ekd-listbox-bare', { display: 'contents' });

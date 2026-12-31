@@ -986,8 +986,11 @@ for (const type of [webkit, chromium, firefox]) {
         return box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1;
       });
 
+      // First in the frame of the scroll itself, before the page is told of it.
       await begin(upTo(100));
-      await scroll(1500);
+      await list.evaluate((element, rows) => { element.scrollTop = 1500; window.give(rows); }, upTo(120));
+      await page.waitForTimeout(60);
+      assert.equal(await at(), 1500, 'rows that arrived as the list was scrolled threw it back');
       const before = await under(100);
       await give(upTo(200));
       assert.equal(await at(), 1500, 'rows that arrived threw the list back');

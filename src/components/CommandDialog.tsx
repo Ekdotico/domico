@@ -160,11 +160,9 @@ export function CommandDialog({
     if (!open) setCursor({ id: null, navigating: false });
   }, [open]);
 
-  // How much of the reader's row showed when it was last looked at: after each of the two below, and as the list scrolls.
-  const seen = useRef<'whole' | 'part' | 'none'>('whole');
-  const look = () => {
+  const look = (id: string | null) => {
     const list = listRef.current;
-    return list && activeId != null ? rowSeen(list, list.ownerDocument.getElementById(optionListOptionId(listId, activeId))) : 'whole';
+    return list && id != null ? rowSeen(list, list.ownerDocument.getElementById(optionListOptionId(listId, id))) : 'whole';
   };
   const show = () => {
     if (open && activeId != null && listRef.current) showRow(listRef.current, optionListOptionId(listId, activeId));
@@ -173,15 +171,20 @@ export function CommandDialog({
   // under the finger.
   useBeforePaint(() => {
     show();
-    seen.current = look();
   }, [open, cursor.id, query]);
   // The rows changed, which can move theirs out of sight. It is followed as far as it showed before, and not at all
   // where they had scrolled away from it: a list that is read in parts grows under them.
+  // What showed is read here, where the page still has the rows of before. A scroll is told of a frame late, which can be
+  // after the rows have come.
   const order = options.map((option) => option.id).join(' ');
+  const drawn = useRef({ order, activeId });
+  const seen = open && order !== drawn.current.order ? look(drawn.current.activeId) : 'none';
   useBeforePaint(() => {
-    if (seen.current === 'whole' || (seen.current === 'part' && look() === 'none')) show();
-    seen.current = look();
-  }, [order, activeId]);
+    if (seen === 'whole' || (seen === 'part' && look(activeId) === 'none')) show();
+  }, [order]);
+  useBeforePaint(() => {
+    drawn.current = { order, activeId };
+  });
 
   // One region, filled after the dialog is up and after the typing has stopped.
   // What Enter would choose goes with the count. While the arrows name the rows themselves nothing new is said, but a
@@ -299,7 +302,6 @@ export function CommandDialog({
         // Not a Tab stop: a box that scrolls is one of its own accord in Chromium and Firefox.
         tabIndex={-1}
         className="ekd-option-list-options ekd-command-list"
-        onScroll={() => { seen.current = look(); }}
       >
         {groups.map((group) =>
           group.items.length === 0 ? null : (

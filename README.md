@@ -1344,6 +1344,35 @@ such as that some of it is still loading or could not be loaded. It is not a
 live region, so say the same in `status`, and while a search runs make `empty`
 say so too: an empty list is otherwise announced as nothing found.
 
+**To choose several**, give `chosen`: the `ids` that are chosen, and the words for
+a row that is and one that is not.
+
+```tsx
+<CommandDialog
+  …
+  chosen={{ ids: linked, on: 'linked', off: 'not linked' }}
+  onSelect={(id) => setLinked((was) => new Set(was.has(id) ? [...was].filter((one) => one !== id) : [...was, id]))}
+  status={`${rows.length} rows, ${linked.size} of 100 linked`}
+  notice={linked.size === 100 ? 'This row has 100 links. Take one out to add another.' : undefined}
+/>
+```
+
+A chosen row has a tick and is `aria-selected`; the row the reader is on keeps the
+frame, chosen or not. Enter or a press calls `onSelect` and the dialog stays
+open. The change is announced with what stands after it: "Pilot interview,
+linked. 24 rows, 13 of 100 linked". Give `status` both counts: typing changes the
+rows and choosing changes the links, and what is not in the words is not heard.
+Change `ids` as `onSelect` is called, and back if the change could not be saved,
+since the row is announced as it is half a second later. Where no more can be
+chosen, change nothing and say so in `notice` and `status`. Keep each row in its place while it is put in or taken
+out, or the next press falls on another, and put the chosen ones first when the
+dialog is opened again. There is nothing to confirm: every way out keeps what was
+chosen. Every row given is drawn, so give a long list its first few hundred
+matches and say in `notice` how many there are. Rows that are read later go after
+those already given: until the reader moves, their row is the first one, and a
+row put before it is the one Enter would choose. A reader who has scrolled away
+from their row stays where they are as rows arrive.
+
 Give `returnFocusRef` the control that opened it, taken from the press as above,
 which also serves two controls that open the same dialog. Focus goes back to
 whatever held it on opening, or to the ref where that has gone from the page or

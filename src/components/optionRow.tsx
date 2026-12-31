@@ -67,10 +67,14 @@ function bringIn(list: HTMLElement, row: Element) {
  * where they put it.
  */
 export function keepRow(list: HTMLElement, row: Element | null) {
-  if (!row || !list.contains(row)) return () => {};
+  return row && rowSeen(list, row) !== 'none' ? () => bringIn(list, row) : () => {};
+}
+
+/** How much of a row the list shows. To a pixel: a scroll position rounds, and the next row's edge can round into the frame. */
+export function rowSeen(list: HTMLElement, row: Element | null): 'whole' | 'part' | 'none' {
+  if (!row || !list.contains(row)) return 'none';
   const frame = list.getBoundingClientRect();
   const at = row.getBoundingClientRect();
-  // By more than a pixel: the next row's edge can round into the frame.
-  const shows = at.bottom > frame.top + 1 && at.top < frame.bottom - 1;
-  return shows ? () => bringIn(list, row) : () => {};
+  if (at.top >= frame.top - 1 && at.bottom <= frame.bottom + 1) return 'whole';
+  return at.bottom > frame.top + 1 && at.top < frame.bottom - 1 ? 'part' : 'none';
 }

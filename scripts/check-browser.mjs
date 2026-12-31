@@ -37,7 +37,7 @@ export const jsxs = jsx;`,
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dialog</title>
 <link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/reset.css"><link rel="stylesheet" href="/dialog.css"><link rel="stylesheet" href="/nav-drawer.css">
 <link rel="stylesheet" href="/margin-note.css"><link rel="stylesheet" href="/table.css">
-<link rel="stylesheet" href="/listbox.css"><link rel="stylesheet" href="/form.css"><link rel="stylesheet" href="/date-field.css"><link rel="stylesheet" href="/button.css">
+<link rel="stylesheet" href="/listbox.css"><link rel="stylesheet" href="/form.css"><link rel="stylesheet" href="/date-field.css"><link rel="stylesheet" href="/button.css"><link rel="stylesheet" href="/command-dialog.css">
 <style>
 /* A typeface every machine has under one of two names, with the same widths. As
    wide as the house sans, which the package does not carry, and with a semibold
@@ -80,6 +80,33 @@ const Stack = () => {
       h('input', { id: 'first', 'aria-label': 'First' }), h('input', { id: 'second', 'aria-label': 'Second' })) : null);
 };
 window.stack = () => app.render(h(Stack));
+// Rows of which several can be chosen: with a detail, a second line, an icon, and a name longer than the box.
+const ROWS = [
+  { id: 'one', label: 'Pilot interview', detail: 'A-1' },
+  { id: 'two', label: 'Second interview', detail: 'A-2', icon: '§' },
+  { id: 'three', label: 'Focus group', detail: 'B-14', meta: 'Held in the library' },
+  { id: 'four', label: 'A name that is longer than the dialog is wide, so that it has to wrap onto a second line of its row', detail: 'C-3' },
+  { id: 'five', label: 'Diary', detail: 'D-5' },
+  { id: 'six', label: 'Field notes', detail: 'E-6', icon: '§', meta: 'Read twice' },
+];
+const Picker = () => {
+  const [ids, setIds] = window.React.useState(new Set(['two', 'three', 'six']));
+  return h(CommandDialog, { open: true, onClose: () => {}, label: 'Links', inputLabel: 'Search', closeLabel: 'Close', query: '', onQueryChange: () => {}, empty: 'Nothing',
+    status: ids.size + ' of 100 linked', groups: [{ id: 'all', label: 'Interviews', items: ROWS }], chosen: { ids, on: 'linked', off: 'not linked' },
+    onSelect: (id) => setIds((was) => new Set(was.has(id) ? [...was].filter((other) => other !== id) : [...was, id])) });
+};
+window.picker = (dir) => app.render(h('div', { dir }, h(Picker)));
+// The same over a list that is read in parts: the numbers of its rows, and what was pressed.
+window.parts = (rows) => {
+  window.pressed = [];
+  const Parts = () => {
+    const [given, give] = window.React.useState(rows);
+    window.give = give;
+    return h(CommandDialog, { open: true, onClose: () => {}, label: 'Links', inputLabel: 'Search', closeLabel: 'Close', query: '', onQueryChange: () => {}, empty: 'Nothing', status: '',
+      groups: [{ id: 'all', label: 'Rows', items: given.map((n) => ({ id: 'r' + n, label: 'Row ' + n })) }], chosen: { ids: new Set(), on: 'linked', off: 'not linked' }, onSelect: (id) => window.pressed.push(id) });
+  };
+  app.render(h(Parts, { key: Math.random() }));
+};
 // A title field inside a dialog: its Escape is the draft's first.
 window.titled = () => app.render(h(Dialog, { open: true, onClose: () => { window.closeAsked = true; }, title: 'Row', closeLabel: 'Close' },
   h(EditableTitle, { label: 'Title', value: 'Notes', onSave: () => {} })));
@@ -293,6 +320,7 @@ const FILES = {
   '/form.css': [`${root}dist/styles/form.css`, 'text/css'],
   '/date-field.css': [`${root}dist/styles/date-field.css`, 'text/css'],
   '/button.css': [`${root}dist/styles/button.css`, 'text/css'],
+  '/command-dialog.css': [`${root}dist/styles/command-dialog.css`, 'text/css'],
   '/react.umd.js': [installed('react', 'umd/react.production.min.js'), 'text/javascript'],
   '/react-dom.umd.js': [installed('react-dom', 'umd/react-dom.production.min.js'), 'text/javascript'],
 };
@@ -925,6 +953,136 @@ for (const type of [webkit, chromium, firefox]) {
     await page.waitForTimeout(100);
     assert.equal(await focused(page), where);
   };
+
+  for (const [width, dir] of [[1000, 'ltr'], [360, 'ltr'], [1000, 'rtl']]) {
+    await inEach(`rows of which several are chosen keep one edge, one size and one frame, ${width}px, ${dir}`, async (page) => {
+      await page.evaluate((given) => window.picker(given), dir);
+      await page.getByRole('option').first().waitFor();
+      const read = () => page.getByRole('option').evaluateAll((rows) => rows.map((row) => {
+        const own = row.getBoundingClientRect();
+        const end = (element) => {
+          if (!element) return null;
+          const box = element.getBoundingClientRect();
+          return getComputedStyle(row).direction === 'rtl' ? box.left - own.left : own.right - box.right;
+        };
+        const tick = row.querySelector('.ekd-command-tick svg');
+        const at = tick?.getBoundingClientRect();
+        const style = getComputedStyle(row);
+        return {
+          size: [own.left, own.top, own.width, own.height],
+          detail: end(row.querySelector('.ekd-option-detail')),
+          tick: end(tick),
+          middle: at && (({ top, height }) => Math.abs(at.top + at.height / 2 - top - height / 2))(row.querySelector('.ekd-option-detail').getBoundingClientRect()),
+          over: at && at.width !== 14,
+          framed: style.boxShadow !== 'none',
+          line: style.borderBlockStartColor,
+          chosen: row.getAttribute('aria-selected') === 'true',
+        };
+      }));
+      const before = await read();
+      assert.deepEqual(before.map((row) => row.chosen), [false, true, true, false, false, true]);
+      assert.deepEqual(before.map((row) => row.framed), [true, false, false, false, false, false], 'a chosen row is framed as the one the reader is on');
+      assert.equal(new Set(before.map((row) => Math.round(row.detail * 10))).size, 1, 'what ends a row is not on one edge');
+      for (const row of before.filter((one) => one.chosen)) {
+        assert.equal(row.tick, 13, 'the tick is not a padding from the edge of its row');
+        assert.ok(row.middle <= 0.5, `the tick is ${row.middle}px off the middle of what ends its row`);
+        assert.ok(!row.over, 'the tick is not 14px');
+        assert.ok(row.detail >= 13 + 14, 'the tick is over what ends the row');
+      }
+      const [name, words] = await page.evaluate(() => ['.ekd-command-group', '.ekd-option-label'].map((selector) => {
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector(selector));
+        const box = range.getBoundingClientRect();
+        return getComputedStyle(document.querySelector(selector)).direction === 'rtl' ? box.right : box.left;
+      }));
+      assert.ok(Math.abs(name - words) < 0.1, `the group's name is ${name - words}px off the edge of its rows' words`);
+      // One hairline between rows at rest, chosen or not, and none under the frame.
+      assert.equal(before[1].line, 'rgba(0, 0, 0, 0)', 'a hairline meets the foot of the frame');
+      assert.equal(new Set(before.slice(2).map((row) => row.line)).size, 1, 'a chosen row takes the line of the row after it');
+      assert.notEqual(before[2].line, 'rgba(0, 0, 0, 0)');
+      // Nothing moves as rows are put in and taken out, by key and by pointer, and the reader stays where they are.
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await page.getByRole('option').nth(3).click();
+      await page.waitForFunction(() => document.querySelectorAll('.ekd-command-tick').length === 3);
+      const after = await read();
+      assert.deepEqual(after.map((row) => row.chosen), [false, false, true, true, false, true]);
+      assert.deepEqual(after.map((row) => row.framed), [false, false, false, true, false, false]);
+      assert.deepEqual(after.map((row) => row.size), before.map((row) => row.size), 'choosing moves the rows');
+      assert.equal(await focused(page), 'ekd-command-input');
+      assert.ok(await page.locator('dialog[open]').count());
+      assert.equal(await page.getByRole('listbox').evaluate((list) => list.scrollWidth - list.clientWidth), 0, 'the list scrolls sideways');
+    }, { width, height: 700 });
+  }
+
+  for (const width of [1000, 390]) {
+    await inEach(`rows that arrive leave a reader who has scrolled where they are, and follow a row that was in view, ${width}px`, async (page) => {
+      const upTo = (count, from = 0) => Array.from({ length: count }, (_, n) => n + from);
+      const list = page.getByRole('listbox');
+      const at = () => list.evaluate((element) => element.scrollTop);
+      const scroll = async (to) => {
+        await list.evaluate((element, top) => { element.scrollTop = top; }, to);
+        await page.waitForTimeout(60);
+      };
+      /** The row at a height in the list, and how much of it is cut off there. */
+      const under = (y) => list.evaluate((element, height) => {
+        const frame = element.getBoundingClientRect();
+        const row = document.elementFromPoint(frame.left + 40, frame.top + height).closest('[role="option"]');
+        const box = row.getBoundingClientRect();
+        return { id: row.id.split('-').pop(), x: frame.left + 40, y: frame.top + height, cut: Math.max(frame.top - box.top, box.bottom - frame.bottom, 0) };
+      }, y);
+      const give = async (rows) => { await page.evaluate((given) => window.give(given), rows); await page.waitForTimeout(60); };
+      const begin = async (rows) => { await page.evaluate((given) => window.parts(given), rows); await page.getByRole('option').first().waitFor(); };
+      const inView = () => page.locator('.ekd-option[data-active]').evaluate((row) => {
+        const [box, frame] = [row, row.closest('[role="listbox"]')].map((element) => element.getBoundingClientRect());
+        return box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1;
+      });
+
+      // First in the frame of the scroll itself, before the page is told of it.
+      await begin(upTo(100));
+      await list.evaluate((element, rows) => { element.scrollTop = 1500; window.give(rows); }, upTo(120));
+      await page.waitForTimeout(60);
+      assert.equal(await at(), 1500, 'rows that arrived as the list was scrolled threw it back');
+      const before = await under(100);
+      await give(upTo(200));
+      assert.equal(await at(), 1500, 'rows that arrived threw the list back');
+      await page.mouse.click(before.x, before.y);
+      assert.deepEqual(await page.evaluate(() => window.pressed), [before.id], 'the press fell on another row');
+
+      // The row they had left can go as well, and the arrows bring them back to where they are.
+      await begin(upTo(100));
+      await scroll(1500);
+      await give(upTo(99, 1));
+      // By a row at the most, which an engine that holds what is in view takes off for the one that went.
+      assert.ok(Math.abs(await at() - 1500) < 50, 'the row that went took the reader to the first one');
+      await page.keyboard.press('ArrowDown');
+      assert.ok(await inView(), 'the row the arrows moved to is out of sight');
+
+      // Pressed where the edge cuts it, a row comes in by the part that was cut, is still under the finger, and stays as
+      // more arrive.
+      await begin(upTo(100));
+      await scroll(1500);
+      let edge = await under(4);
+      if (edge.cut < 5) { await scroll(1515); edge = await under(4); }
+      assert.ok(edge.cut >= 5, 'no row is cut by the edge');
+      const stood = await at();
+      await page.mouse.move(edge.x, edge.y + 60);
+      await page.evaluate(() => { window.pressed = []; });
+      await list.evaluate((element, y) => document.elementFromPoint(element.getBoundingClientRect().left + 40, y).closest('[role="option"]').click(), edge.y);
+      await give(upTo(200));
+      assert.deepEqual(await page.evaluate(() => window.pressed), [edge.id]);
+      assert.ok(Math.abs(Math.abs(await at() - stood) - edge.cut) <= 1, 'a press on a cut row moved the list by more than was cut');
+      assert.equal((await under(4)).id, edge.id, 'the row is no longer under the finger');
+      assert.ok(await inView());
+
+      // One that was in view is followed, wherever the new rows put it.
+      await begin(upTo(100));
+      for (let n = 0; n < 5; n++) await page.keyboard.press('ArrowDown');
+      await give([...upTo(60, 100), ...upTo(100)]);
+      assert.equal(await page.locator('.ekd-option[data-active]').textContent(), 'Row 5');
+      assert.ok(await inView(), 'the row that was in view was not followed');
+    }, { width, height: 700 });
+  }
 
   // The first Escape can be kept from closing a dialog. The next, with nothing pressed between, cannot: the platform
   // closes it whatever the page says, and it is shown again.

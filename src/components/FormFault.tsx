@@ -58,9 +58,11 @@ import { useBeforePaint } from './viewport.js';
  * is met from the statement and not from wherever the button was. Not from a
  * field the reader has gone on to while the answer was on its way, or made a
  * choice in: what they do there stays theirs, and the statement is put into
- * the live region anew, so the same words are read a second time. Nor from a
- * drawer or a dialog that stays open over it, then or when that closes later:
- * state it in what is on top, or change `focusKey` once that has closed. It is
+ * the live region anew, so the same words are read a second time. Nor, for a
+ * statement on the page, from a drawer or a dialog that stays open over it, then
+ * or when that closes later: state it in what is on top, or change `focusKey`
+ * once that has closed. Where one dialog lies over another, state it in the upper
+ * one: engines differ in what a statement in the lower one takes. It is
  * `tabIndex={-1}`: a place focus is sent, not a stop in the Tab order. A page
  * served with its fault gives no field `autoFocus`: focus would stay in the
  * field, and an alert that was there from the start may not be read.
@@ -204,8 +206,8 @@ export function FormFault({
     else if (again && !fault.contains(active)) renew();
   }, [autoFocus, focusKey]);
   // Every closing is done before the first of these runs. The reader has not gone on to where a closing put focus back,
-  // nor to a field in what has closed, which some engines still name for a moment. Behind a dialog that stays open
-  // focus() does nothing.
+  // nor to a field in what has closed, which some engines still name for a moment. On the page behind a dialog that
+  // stays open focus() does nothing. In a dialog behind another WebKit takes it.
   useEffect(() => {
     const was = waiting.current;
     waiting.current = null;

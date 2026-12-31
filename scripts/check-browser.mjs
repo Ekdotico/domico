@@ -150,11 +150,13 @@ window.held = () => app.render(h(Held));
 // pressed in it is gone or disabled.
 const Closing = ({ kind, last, waiting }) => {
   const [state, set] = window.React.useState('shut');
+  const [attempt, setAttempt] = window.React.useState(0);
   window.say = (next) => set(next);
+  window.sayAgain = () => setAttempt((count) => count + 1);
   const open = state === 'open' || state === 'waiting' || state === 'both';
   const inside = [h('input', { key: 'field', id: 'inside', 'aria-label': 'Inside' }),
     state === 'waiting' && waiting === 'gone' ? null : h('button', { key: 'button', id: 'act', type: 'button', disabled: state === 'waiting' }, 'Remove')];
-  const fault = state === 'said' || state === 'both' ? h(FormFault, { key: 'fault', title: 'Gone', announce: 'polite', autoFocus: true }) : null;
+  const fault = state === 'said' || state === 'both' ? h(FormFault, { key: 'fault', title: 'Gone', announce: 'polite', autoFocus: true, focusKey: attempt }) : null;
   return h('div', null,
     h('input', { id: 'opener', 'aria-label': 'Opener' }),
     last ? null : fault,
@@ -1078,6 +1080,9 @@ for (const type of [webkit, chromium, firefox]) {
       await page.waitForFunction(() => !document.querySelector('dialog[open], .mobile-nav-drawer.is-open'));
       await page.waitForTimeout(100);
       assert.notEqual(await focused(page), 'ekd-fault');
+      // A new focusKey is one.
+      await page.evaluate(() => window.sayAgain());
+      await rests(page, 'ekd-fault');
     });
   }
 

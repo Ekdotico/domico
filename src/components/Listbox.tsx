@@ -17,6 +17,7 @@ import { placeMenu } from './menuPlacement.js';
 import { optionListKey, optionListOptionId } from './optionListHelpers.js';
 import { keepRow, OptionRow, showRow } from './optionRow.js';
 import { holdingBar, PAGE_BAR } from './pageBar.js';
+import { QuietTriggerFace } from './QuietTrigger.js';
 import { useBeforePaint } from './viewport.js';
 
 /**
@@ -39,8 +40,8 @@ import { useBeforePaint } from './viewport.js';
  * beside each option, or a box the height of the line it sits in. `Select` is
  * the platform's own, with the phone's picker, the form value and `required`.
  *
- * The quiet form is words among words, so its value wraps, and a word with no
- * break in it breaks. The field and compact forms hold one line.
+ * The quiet form is words among words, a `QuietTrigger`: its value wraps, and a
+ * word with no break in it breaks. The field and compact forms hold one line.
  *
  * It is modelled on the Authoring Practices' select-only combobox:`role="combobox"` on
  * the button, `role="listbox"` on the list, and focus stays on the button
@@ -103,6 +104,9 @@ export type ListboxProps = Omit<FieldProps, 'label'> &
     /** `icon` draws the chosen option as its glyph alone, where it has one. */
     valueAs?: 'icon';
   };
+
+/** The dress of the button, by variant. The quiet one is `QuietTrigger`'s. */
+const DRESS = { field: 'ekd-field-input ekd-listbox', compact: 'ekd-listbox', quiet: 'ekd-quiet-trigger' } as const;
 
 export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function Listbox(
   {
@@ -333,17 +337,28 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
   }, [open]);
 
   const shell = !labelHidden || hint != null || error != null;
+  const shown =
+    current == null ? null : valueAs === 'icon' && current.icon != null ? (
+      <>
+        <span className="ekd-listbox-glyph" aria-hidden="true">
+          {current.icon}
+        </span>
+        <span className="sr-only">{current.label}</span>
+      </>
+    ) : (
+      current.label
+    );
+  const own = shell ? undefined : className;
   const control = (
     <>
+      {/* One element whatever the variant, so that focus and the ref outlast a change of it. */}
       <button
         {...rest}
         ref={buttonRef}
         id={fieldId}
         type="button"
         role="combobox"
-        className={[variant === 'field' ? 'ekd-field-input ekd-listbox' : 'ekd-listbox', shell ? undefined : className]
-          .filter(Boolean)
-          .join(' ')}
+        className={[DRESS[variant], own].filter(Boolean).join(' ')}
         data-variant={variant === 'field' ? undefined : variant}
         disabled={disabled}
         aria-haspopup="listbox"
@@ -372,19 +387,14 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
           close();
         }}
       >
-        <span className="ekd-listbox-value">
-          {current == null ? null : valueAs === 'icon' && current.icon != null ? (
-            <>
-              <span className="ekd-listbox-glyph" aria-hidden="true">
-                {current.icon}
-              </span>
-              <span className="sr-only">{current.label}</span>
-            </>
-          ) : (
-            current.label
-          )}
-        </span>
-        <ChevronDownIcon size={variant === 'field' ? 16 : 14} className="ekd-listbox-chevron" />
+        {variant === 'quiet' ? (
+          <QuietTriggerFace>{shown}</QuietTriggerFace>
+        ) : (
+          <>
+            <span className="ekd-listbox-value">{shown}</span>
+            <ChevronDownIcon size={variant === 'field' ? 16 : 14} className="ekd-listbox-chevron" />
+          </>
+        )}
       </button>
       <div
         // The attribute as a string, which React 18 writes as given.

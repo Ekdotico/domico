@@ -98,6 +98,7 @@
     "./styles/option-list.css": "./dist/styles/option-list.css",
     "./styles/command-dialog.css": "./dist/styles/command-dialog.css",
     "./styles/listbox.css": "./dist/styles/listbox.css",
+    "./styles/quiet-trigger.css": "./dist/styles/quiet-trigger.css",
     "./styles/sync-status.css": "./dist/styles/sync-status.css",
     "./styles/avatar.css": "./dist/styles/avatar.css",
     "./styles/editor.css": "./dist/styles/editor.css",

@@ -89,6 +89,7 @@ export { ReadOnlyField, type ReadOnlyFieldProps } from './ReadOnlyField.js';
 export { TextArea } from './TextArea.js';
 export { Checkbox, RadioGroup, type RadioOption } from './Choice.js';
 export { Listbox, type ListboxOption, type ListboxProps } from './Listbox.js';
+export { QuietTrigger, type QuietTriggerProps } from './QuietTrigger.js';
 export { DateField, type DateFieldProps } from './DateField.js';
 export { Loading, type LoadingProps } from './Loading.js';
 export { FormFault, type FormFaultAnnounce, type FormFaultItem, type FormFaultTone } from './FormFault.js';

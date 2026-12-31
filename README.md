@@ -1149,8 +1149,9 @@ held it has gone from the page since or cannot take it: hidden, disabled, inert,
 or in a dialog that closed first. A list that is drawn again while the dialog is
 open takes the button of its row with it. With nothing named, or where the named
 control cannot take focus either, focus is left on the body, as the platform
-leaves it. The ref is read as the dialog closes, so give the button as it is
-drawn now, or an object that finds it:
+leaves it. So name a control in the dialog under this one where that stays open:
+one outside it is inert until it closes. The ref is read as the dialog closes, so
+give the button as it is drawn now, or an object that finds it:
 
 ```tsx
 <Dialog returnFocusRef={{ get current() { return document.getElementById(`row-${id}`); } }} … />

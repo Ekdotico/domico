@@ -62,7 +62,9 @@ import { DateField } from '/dist/src/components/DateField.js';
 import { Button, ButtonLink } from '/dist/src/components/Button.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
-const app = window.ReactDOM.createRoot(document.getElementById('root'));
+const mounted = window.ReactDOM.createRoot(document.getElementById('root'));
+// Drawn before it returns: what a component puts on the window is asked for next, and a drawing left for later could lose to it.
+const app = { render: (tree) => window.ReactDOM.flushSync(() => mounted.render(tree)) };
 window.show = ({ props, paragraphs, control, footer }) => app.render(h(Dialog,
   { open: true, onClose: () => {}, title: 'Field notes', ...props,
     footer: footer ? [h('button', { key: 'a', type: 'button' }, 'Cancel'), h('button', { key: 'b', type: 'button' }, 'Save')] : undefined },
@@ -1057,6 +1059,11 @@ for (const type of [webkit, chromium, firefox]) {
         await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 2);
         await page.evaluate(() => window.nest('lower'));
         await rests(page, 'opener');
+        // Its opener can take none, and the control that is named is outside the dialog that stays open.
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 2);
+        await page.evaluate(() => { document.getElementById('opener').disabled = true; window.nest('lower'); });
+        await rests(page, 'BODY');
       }
     });
 

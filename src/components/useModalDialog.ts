@@ -121,13 +121,13 @@ export function useModalDialog(
       // what has gone from the page since take focus: a list drawn again has its row's button anew.
       const named = held && opener.isConnected && !(given && opener !== given && opener.contains(given)) ? null : given;
       const back = named ?? opener;
-      const nowhere = () => !doc.activeElement || doc.activeElement === doc.body || dialog.contains(doc.activeElement);
+      const stranded = !doc.activeElement || doc.activeElement === doc.body || dialog.contains(doc.activeElement);
       // `opener` among them: the platform's close() has just put focus on the dialog that held it, which is nowhere.
-      if (nowhere() || (named !== null && doc.activeElement === opener)) {
+      if (stranded || (named !== null && doc.activeElement === opener)) {
         if (back?.isConnected) back.focus();
         // It is in the page and took no focus: hidden, disabled or inert by now, or in a dialog that closed first. Asked
         // of focus itself, since no rule of ours would name every reason.
-        if (given && given !== back && nowhere()) given.focus();
+        if (stranded && given && given !== back && doc.activeElement !== back) given.focus();
       }
       // Closed, it is inert, which matters for as long as an engine that holds the drawing of an exit still draws
       // it: Tab cannot reach it and a screen reader does not find it. Focus is already on the opener.

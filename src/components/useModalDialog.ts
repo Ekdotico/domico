@@ -38,7 +38,10 @@ export function useModalDialog(
   }: {
     /** Where focus lands on opening. The platform's choice unless given. */
     initialFocusRef?: ElementRef<HTMLElement>;
-    /** Where focus goes on closing where nothing held it on opening: a press on a button focuses nothing in Safari. */
+    /**
+     * Where focus goes on closing where nothing held it on opening, a press on a button focusing nothing in Safari, or
+     * where what held it is no longer in the page or cannot take it. Read as the dialog closes.
+     */
     returnFocusRef?: ElementRef<HTMLElement>;
     /** Run before `showModal()`, for what the first frame must already have. */
     beforeShow?: (dialog: HTMLDialogElement) => void;
@@ -114,13 +117,18 @@ export function useModalDialog(
       }
       const given = latest.current.returnFocusRef?.current ?? null;
       // What only contains the named control held nothing either: Safari focuses the nearest focusable ancestor of a
-      // pressed button, a `<main tabIndex={-1}>` round the whole page, or a dialog this one was opened from.
-      const named = held && !(given && opener !== given && opener.contains(given)) ? null : given;
+      // pressed button, a `<main tabIndex={-1}>` round the whole page, or a dialog this one was opened from. Nor can
+      // what has gone from the page since take focus: a list drawn again has its row's button anew.
+      const named = held && opener.isConnected && !(given && opener !== given && opener.contains(given)) ? null : given;
       const back = named ?? opener;
-      const active = doc.activeElement;
+      const stranded = !doc.activeElement || doc.activeElement === doc.body || dialog.contains(doc.activeElement);
       // `opener` among them: the platform's close() has just put focus on the dialog that held it, which is nowhere.
-      const stranded = !active || active === doc.body || dialog.contains(active) || (named !== null && active === opener);
-      if (stranded && back?.isConnected) back.focus();
+      if (stranded || (named !== null && doc.activeElement === opener)) {
+        if (back?.isConnected) back.focus();
+        // It is in the page and took no focus: hidden, disabled or inert by now, or in a dialog that closed first. Asked
+        // of focus itself, since no rule of ours would name every reason.
+        if (stranded && given && given !== back && doc.activeElement !== back) given.focus();
+      }
       // Closed, it is inert, which matters for as long as an engine that holds the drawing of an exit still draws
       // it: Tab cannot reach it and a screen reader does not find it. Focus is already on the opener.
       dialog.toggleAttribute('inert', true);

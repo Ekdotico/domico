@@ -1,5 +1,26 @@
 # @ekdotico/domico
 
+## 0.65.0
+
+### Minor Changes
+
+- 2476bd6: `CommandDialog` takes `chosen`, for choosing several rows: `{ ids, on, off }`. A chosen row has a tick and is `aria-selected` in a list that is `aria-multiselectable`, the row the reader is on keeps the frame, Enter or a press calls `onSelect` and leaves the dialog open, and each change is announced with `status` after it. Without `chosen` its rows are as before.
+
+  Rows that arrive in a `CommandDialog` no longer take a reader who has scrolled away from their row back to it, where the next press fell on another row than the one they saw. A row that was in view is still followed. A finger that scrolls the list no longer marks the row it starts on.
+
+  The name of a group in a `CommandDialog` stands on the edge of its rows' words. It was a pixel before it.
+
+- 4a9f608: `FieldGroup` puts the label, the hint and the message of a field round a control the package does not draw. It is a group named by the label, and hands the control the ids for its `aria-describedby`.
+- efa7f2f: `QuietTrigger`: the button of a quiet `Listbox` as a piece of its own, for a value among words that no list holds, such as a date that opens a field. Beside a quiet `Listbox` it is the same control: the type of whatever holds it, 24px high at the least and 44px by touch, a chevron, and a line on hover and while open. Styles: `@ekdotico/domico/styles/quiet-trigger.css`, which `listbox.css` includes.
+
+  A quiet `Listbox` is drawn with it and looks and behaves as before, but for one state: with `aria-disabled`, as an application may set while a value saves, it is now greyed and its chevron is hidden, where nothing showed before. The chevron's space is kept, so nothing moves. For a save of a moment, `aria-busy` alone leaves it as it looks. Its button now carries the class `ekd-quiet-trigger` in place of `ekd-listbox`, and its words `ekd-quiet-trigger-words` in place of `ekd-listbox-value`, for a selector of your own that names them. `data-variant="quiet"` stays. A class of your own on a quiet `Listbox` now outweighs the size, the padding and the colours of the box, where one class was too little before.
+
+- 28e1fd8: `Dialog` and `CommandDialog` give focus to `returnFocusRef` where what held it on opening has gone from the page since or cannot take it, as well as where nothing held it. A list that is drawn again while the dialog is open takes the button of its row with it, and one that is hidden, disabled or inert by then, or in a dialog that closed first, takes none: focus was left on the page's body. The ref is read as the dialog closes, so an object whose `current` finds the row as it is drawn now does. What held focus and can still take it has it back, as before.
+
+### Patch Changes
+
+- 05b20b9: What `FormFault` documents about focus is complete. An input with `role="combobox"` counts as sent by its form alone, since its Enter chooses. A statement behind a drawer or a dialog that stays open takes no focus, then or when that closes later. WebKit is the exception between two dialogs: a statement in the lower one takes focus from the upper one as it is drawn, and takes none where the same drawing closes the upper one. Nothing in the component changed.
+
 ## 0.64.3
 
 ### Patch Changes

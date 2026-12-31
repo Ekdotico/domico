@@ -46,7 +46,8 @@ export interface CommandDialogProps {
   /**
    * The control that opens the dialog. Focus goes back to whatever held it on
    * opening, and to this where nothing did, since Safari does not focus a button
-   * that is pressed, or where what did is no longer in the page.
+   * that is pressed, or where what did is no longer in the page or cannot take
+   * it.
    */
   returnFocusRef?: ElementRef<HTMLElement>;
   /**

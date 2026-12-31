@@ -163,7 +163,9 @@ const Closing = ({ kind, last, waiting }) => {
     last ? fault : null);
 };
 window.closing = (props) => app.render(h(Closing, props));
-// A dialog opened from a row that is drawn again while it is open, and maybe goes. Beside it, a button that is not the row's.
+// A dialog opened from a row that is drawn again while it is open, and maybe goes, or stays and can take no focus.
+// Beside it, a button that is not the row's.
+const UNABLE = { hidden: { hidden: true }, invisible: { style: { visibility: 'hidden' } }, disabled: { disabled: true }, inert: { inert: '' } };
 const Redrawn = ({ command, found }) => {
   const [{ open, drawn }, set] = window.React.useState({ open: false, drawn: 0 });
   window.redraw = (next) => set((was) => ({ ...was, drawn: next }));
@@ -173,12 +175,28 @@ const Redrawn = ({ command, found }) => {
   const shared = { open, onClose: window.shut, closeLabel: 'Close', returnFocusRef: found === null ? undefined : back };
   return h('div', null,
     h('button', { id: 'count', type: 'button' }, 'Twelve rows'),
-    drawn === 'gone' ? null : h('button', { key: drawn, ref: row, id: 'row-' + drawn, type: 'button', onClick: () => set({ open: true, drawn }) }, 'Row'),
+    drawn === 'gone' ? null : h('button', { key: UNABLE[drawn] ? 0 : drawn, ref: row, id: 'row-' + (UNABLE[drawn] ? 0 : drawn), type: 'button', onClick: () => set({ open: true, drawn }), ...UNABLE[drawn] }, 'Row'),
     command
       ? h(CommandDialog, { ...shared, label: 'Find', inputLabel: 'Search', query: '', onQueryChange: () => {}, groups: [], onSelect: () => {}, empty: 'Nothing', status: '' })
       : h(Dialog, { ...shared, title: 'Row' }, h('input', { 'aria-label': 'Inside' })));
 };
 window.redrawn = (props) => app.render(h(Redrawn, props));
+// A dialog opened from a button in another one, which closes first or with it. The page's button is named by both.
+const Nested = ({ command, first }) => {
+  const [open, set] = window.React.useState('none');
+  window.nest = set;
+  const count = window.React.useRef(null);
+  const upper = { open: open === 'both' || open === 'upper', onClose: () => {}, closeLabel: 'Close', returnFocusRef: count };
+  const over = command
+    ? h(CommandDialog, { key: 'upper', ...upper, label: 'Find', inputLabel: 'Search', query: '', onQueryChange: () => {}, groups: [], onSelect: () => {}, empty: 'Nothing', status: '' })
+    : h(Dialog, { key: 'upper', ...upper, title: 'Upper' }, h('input', { 'aria-label': 'Inside' }));
+  return h('div', null, h('button', { id: 'count', ref: count, type: 'button' }, 'Twelve rows'),
+    first ? over : null,
+    h(Dialog, { key: 'lower', open: open === 'both' || open === 'lower', onClose: () => {}, closeLabel: 'Close', title: 'Lower', returnFocusRef: count },
+      h('button', { id: 'opener', type: 'button', onClick: () => set('both') }, 'Open')),
+    first ? null : over);
+};
+window.nested = (props) => app.render(h(Nested, props));
 // A dialog over a drawer, and a fault stated in the dialog once both are up.
 const Over = () => {
   const [stated, state] = window.React.useState(false);
@@ -1017,14 +1035,41 @@ for (const type of [webkit, chromium, firefox]) {
   });
 
   for (const command of [false, true]) {
-    await inEach(`${command ? 'a command dialog' : 'a dialog'} gives focus to the named control where what opened it was drawn again or has gone`, async (page) => {
+    const kind = command ? 'a command dialog' : 'a dialog';
+    await inEach(`${kind} opened from a dialog gives focus to the named control where that one closed first`, async (page) => {
+      // Before the lower one in the page, and after it: their effects run in that order.
+      for (const first of [false, true]) {
+        for (const then of [['upper', 'none'], ['none']]) {
+          await page.evaluate((given) => { window.nested(null); window.nested(given); }, { key: `${first} ${then}`, command, first });
+          await page.evaluate(() => window.nest('lower'));
+          await page.locator('#opener').focus();
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 2);
+          for (const next of then) await page.evaluate((state) => window.nest(state), next);
+          await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+          await rests(page, 'count');
+        }
+        // The upper one alone: its opener has it back.
+        await page.evaluate((given) => { window.nested(null); window.nested(given); }, { key: `${first}`, command, first });
+        await page.evaluate(() => window.nest('lower'));
+        await page.locator('#opener').focus();
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 2);
+        await page.evaluate(() => window.nest('lower'));
+        await rests(page, 'opener');
+      }
+    });
+
+    await inEach(`${kind} gives focus to the named control where what opened it was drawn again, has gone, or cannot take it`, async (page) => {
       const closes = async (props, then, where) => {
         await page.evaluate((given) => { window.redrawn(null); window.redrawn(given); }, { key: JSON.stringify([props, then]), command, ...props });
         await page.locator('#row-0').focus();
         await page.keyboard.press('Enter');
         await page.locator('dialog[open]').waitFor();
         if (then !== null) await page.evaluate((next) => window.redraw(next), then);
-        if (then !== null) await page.locator('#row-0').waitFor({ state: 'detached' });
+        const unable = ['hidden', 'invisible', 'disabled', 'inert'].includes(then);
+        if (unable) await page.waitForFunction(() => { const row = document.getElementById('row-0'); return row.disabled || row.inert || !row.checkVisibility({ visibilityProperty: true }); });
+        else if (then !== null) await page.locator('#row-0').waitFor({ state: 'detached' });
         await page.keyboard.press('Escape');
         await page.locator('dialog[open]').waitFor({ state: 'detached' });
         await rests(page, where);
@@ -1032,7 +1077,11 @@ for (const type of [webkit, chromium, firefox]) {
       await closes({ found: false }, 1, 'row-1');
       await closes({ found: true }, 1, 'row-1');
       await closes({ found: true }, 'gone', 'count');
-      // What held focus and is still there has it back, whatever is named.
+      for (const unable of ['hidden', 'invisible', 'disabled', 'inert']) {
+        await closes({ found: true }, unable, 'count');
+        await closes({ found: null }, unable, 'BODY');
+      }
+      // What held focus and can take it has it back, whatever is named.
       await closes({ found: true }, null, 'row-0');
       // Nothing named: nowhere, as before, and no error.
       await closes({ found: null }, 1, 'BODY');

@@ -93,8 +93,9 @@ export function Dialog({
   /**
    * Where focus goes on closing where nothing held it on opening: Safari focuses no button that is pressed, so a
    * dialog opened by one has nothing to give focus back to unless it is named here. And where what held it is no
-   * longer in the page, as the button of a row in a list that was drawn again meanwhile. It is read as the dialog
-   * closes, so a ref to the button as it is drawn now, or an object whose `current` finds it, both do.
+   * longer in the page, as the button of a row in a list that was drawn again meanwhile, or cannot take it, as one that
+   * is hidden or disabled by then. It is read as the dialog closes, so a ref to the button as it is drawn now, or an
+   * object whose `current` finds it, both do.
    */
   returnFocusRef?: ElementRef<HTMLElement>;
   /**

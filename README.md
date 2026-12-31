@@ -865,15 +865,16 @@ Focus moves to an assertive statement when it appears, and again whenever
 a choice in, such as a select that saves as it changes. Sending is submitting a
 form, or Enter in an input that has a key handler of its own. An input with
 `role="combobox"` sends by its form alone, since its Enter chooses from its list.
-A statement on the page behind an open drawer or dialog takes focus where the
-same drawing closes it, and otherwise takes none, not even when that closes
-later: state it in what is on top, or change `focusKey` once that has closed.
-Where one dialog lies over another, state it in the upper one: browsers differ in
-what a statement in the lower one takes. Where focus stays, a new `focusKey` puts
-the statement into the live region anew, so the same words are read a second
-time. A page that is served with its fault gives no field `autoFocus`: focus
-would stay in the field, and an alert that is there from the start may not be
-read. A polite statement and
+A statement behind an open drawer or dialog, on the page or in a dialog under
+another one, takes focus where the same drawing closes what is over it, and
+otherwise takes none, not even when that closes later: state it in what is on
+top, or change `focusKey` once that has closed. WebKit is the exception between
+two dialogs: a statement in the lower one takes focus from the upper one as it is
+drawn, and takes none where the same drawing closes the upper one. Where focus
+stays, a new `focusKey` puts the statement into the live region anew, so the same
+words are read a second time. A page that is served with its fault gives no field
+`autoFocus`: focus would stay in the field, and an alert that is there from the
+start may not be read. A polite statement and
 one that is not announced leave focus where it is. `autoFocus` overrides either
 default: pass `autoFocus={false}` for a fault stated beside a button that keeps
 focus.

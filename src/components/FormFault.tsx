@@ -58,7 +58,12 @@ import { useBeforePaint } from './viewport.js';
  * is met from the statement and not from wherever the button was. Not from a
  * field the reader has gone on to while the answer was on its way, or made a
  * choice in: what they do there stays theirs, and the statement is put into
- * the live region anew, so the same words are read a second time. It is
+ * the live region anew, so the same words are read a second time. Nor from a
+ * drawer or a dialog that stays open over the statement, then or when that closes
+ * later: state it in what is on top, or change `focusKey` once that has closed.
+ * WebKit is the exception between two dialogs: a statement in the lower one takes
+ * focus from the upper one as it is drawn, and takes none where the same drawing
+ * closes the upper one. It is
  * `tabIndex={-1}`: a place focus is sent, not a stop in the Tab order. A page
  * served with its fault gives no field `autoFocus`: focus would stay in the
  * field, and an alert that was there from the start may not be read.
@@ -116,8 +121,9 @@ const FIELD =
  * statement is drawn when the answer comes, too late to ask where it was sent
  * from, so the document is listened to from the start. More than one: a dialog
  * that asks for a code is a form of its own, sent between a title and its
- * refusal. Enter counts without a form too, in an input: in a list box it
- * chooses, and in a text of many lines it is a new line.
+ * refusal. Enter counts without a form too, in an input that is no combobox: in
+ * a combobox and a list box it chooses, and in a text of many lines it is a new
+ * line.
  */
 const sent = new WeakSet<EventTarget>();
 if (typeof document !== 'undefined') {
@@ -201,8 +207,8 @@ export function FormFault({
     else if (again && !fault.contains(active)) renew();
   }, [autoFocus, focusKey]);
   // Every closing is done before the first of these runs. The reader has not gone on to where a closing put focus back,
-  // nor to a field in what has closed, which some engines still name for a moment. Behind a dialog that stays open
-  // focus() does nothing.
+  // nor to a field in what has closed, which some engines still name for a moment. On the page behind a dialog that
+  // stays open focus() does nothing. In a dialog behind another WebKit takes it.
   useEffect(() => {
     const was = waiting.current;
     waiting.current = null;

@@ -61,7 +61,9 @@ import { DateField } from '/dist/src/components/DateField.js';
 import { Button, ButtonLink } from '/dist/src/components/Button.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
-const app = window.ReactDOM.createRoot(document.getElementById('root'));
+const mounted = window.ReactDOM.createRoot(document.getElementById('root'));
+// Drawn before it returns: what a component puts on the window is asked for next, and a drawing left for later could lose to it.
+const app = { render: (tree) => window.ReactDOM.flushSync(() => mounted.render(tree)) };
 window.show = ({ props, paragraphs, control, footer }) => app.render(h(Dialog,
   { open: true, onClose: () => {}, title: 'Field notes', ...props,
     footer: footer ? [h('button', { key: 'a', type: 'button' }, 'Cancel'), h('button', { key: 'b', type: 'button' }, 'Save')] : undefined },
@@ -148,11 +150,13 @@ window.held = () => app.render(h(Held));
 // pressed in it is gone or disabled.
 const Closing = ({ kind, last, waiting }) => {
   const [state, set] = window.React.useState('shut');
+  const [attempt, setAttempt] = window.React.useState(0);
   window.say = (next) => set(next);
+  window.sayAgain = () => setAttempt((count) => count + 1);
   const open = state === 'open' || state === 'waiting' || state === 'both';
   const inside = [h('input', { key: 'field', id: 'inside', 'aria-label': 'Inside' }),
     state === 'waiting' && waiting === 'gone' ? null : h('button', { key: 'button', id: 'act', type: 'button', disabled: state === 'waiting' }, 'Remove')];
-  const fault = state === 'said' || state === 'both' ? h(FormFault, { key: 'fault', title: 'Gone', announce: 'polite', autoFocus: true }) : null;
+  const fault = state === 'said' || state === 'both' ? h(FormFault, { key: 'fault', title: 'Gone', announce: 'polite', autoFocus: true, focusKey: attempt }) : null;
   return h('div', null,
     h('input', { id: 'opener', 'aria-label': 'Opener' }),
     last ? null : fault,
@@ -170,6 +174,16 @@ const Over = () => {
     h(Dialog, { open: true, title: 'Leave?', onClose: () => {} }, stated ? h(FormFault, { title: 'Not left' }) : null, h('button', { type: 'button' }, 'Leave')));
 };
 window.over = () => app.render(h(Over));
+// A dialog over a dialog, and a fault in the lower one.
+const Under = () => {
+  const [{ over, stated }, set] = window.React.useState({ over: false, stated: false });
+  window.under = set;
+  return h('div', null,
+    h(Dialog, { open: true, onClose: () => {}, title: 'Lower' },
+      stated ? h(FormFault, { title: 'Not saved' }) : null, h('button', { id: 'ask', type: 'button', onClick: () => set({ over: true, stated: false }) }, 'Ask')),
+    h(Dialog, { open: over, onClose: () => {}, title: 'Upper' }, h('button', { id: 'upper', type: 'button' }, 'Yes')));
+};
+window.lower = () => { app.render(null); app.render(h(Under)); };
 // A title sent by Enter, whose save asks for a code before it is refused.
 const Coded = () => {
   const [state, set] = window.React.useState('');
@@ -928,6 +942,18 @@ for (const type of [webkit, chromium, firefox]) {
     });
   }
 
+  await inEach('Enter in a combobox input chooses, and sends by its form alone', async (page) => {
+    await page.evaluate(() => window.held());
+    for (const [id, sends] of [['keyed', false], ['one', true]]) {
+      await page.locator(`#${id}`).evaluate((input) => input.setAttribute('role', 'combobox'));
+      await page.locator(`#${id}`).focus();
+      await page.keyboard.press('Enter');
+      await page.evaluate(() => window.answer());
+      await page.getByRole('alert').waitFor();
+      await rests(page, sends ? 'ekd-fault' : id);
+    }
+  });
+
   await inEach('a choice that is refused keeps focus where it was made', async (page) => {
     await page.evaluate(() => window.held());
     const box = page.getByRole('combobox');
@@ -1059,8 +1085,36 @@ for (const type of [webkit, chromium, firefox]) {
       await page.evaluate(() => window.say('both'));
       await page.locator('.ekd-fault').waitFor();
       await rests(page, 'act');
+      // Nor when what is over it closes later: that is no new statement.
+      await page.evaluate(() => window.say('said'));
+      await page.waitForFunction(() => !document.querySelector('dialog[open], .mobile-nav-drawer.is-open'));
+      await page.waitForTimeout(100);
+      assert.notEqual(await focused(page), 'ekd-fault');
+      // A new focusKey is one.
+      await page.evaluate(() => window.sayAgain());
+      await rests(page, 'ekd-fault');
     });
   }
+
+  // What the README says of two dialogs, and of WebKit, which lets a script focus what is in the lower one. Where this
+  // fails in WebKit alone because it has come to do as the others, the exception goes from the README.
+  await inEach('a fault in a dialog under another one takes focus as it is documented to', async (page) => {
+    const asked = async () => {
+      await page.evaluate(() => window.lower());
+      await page.locator('#ask').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('#upper').waitFor();
+      await rests(page, 'upper');
+    };
+    await asked();
+    await page.evaluate(() => window.under({ over: true, stated: true }));
+    await page.locator('.ekd-fault').waitFor();
+    await rests(page, type === webkit ? 'ekd-fault' : 'upper');
+    await asked();
+    await page.evaluate(() => window.under({ over: false, stated: true }));
+    await page.locator('.ekd-fault').waitFor();
+    await rests(page, type === webkit ? 'ask' : 'ekd-fault');
+  });
 
   await inEach('a drawer taken out of the page without unmounting keeps no fault from focus', async (page) => {
     await page.evaluate(() => window.leftOpen());

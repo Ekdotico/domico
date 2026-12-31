@@ -153,7 +153,7 @@ export function CommandDialog({
   // The row the reader moved to, kept while it is among the rows given, and the
   // first row otherwise.
   const options = groups.flatMap((group) => group.items);
-  const [cursor, setCursor] = useState<{ id: string | null; navigating: boolean; toggled?: boolean; pressed?: boolean }>({ id: null, navigating: false });
+  const [cursor, setCursor] = useState<{ id: string | null; navigating: boolean; toggled?: boolean }>({ id: null, navigating: false });
   const activeId = options.some((option) => option.id === cursor.id) ? cursor.id : (options[0]?.id ?? null);
 
   useEffect(() => {
@@ -169,10 +169,10 @@ export function CommandDialog({
   const show = () => {
     if (open && activeId != null && listRef.current) showRow(listRef.current, optionListOptionId(listId, activeId));
   };
-  // The reader moved, or typed. Not for a press on a row that is cut by the edge: they saw it, and a list that moved
-  // under the finger would put another row there for the next press.
+  // The reader moved, or typed. A row pressed where the edge cuts it comes in by the part that was cut, and is still
+  // under the finger.
   useBeforePaint(() => {
-    if (!cursor.pressed) show();
+    show();
     seen.current = look();
   }, [open, cursor.id, query]);
   // The rows changed, which can move theirs out of sight. It is followed as far as it showed before, and not at all
@@ -210,10 +210,10 @@ export function CommandDialog({
 
   // A chosen row may leave the dialog open and change the list, as a row that loads again does. The arrows are then no
   // longer naming rows, so the outcome is announced, and the region is emptied first so the same words are said again.
-  const choose = (id: string, pressed = false) => {
+  const choose = (id: string) => {
     // Of several, the reader is on the row they pressed, which no pointer has marked by touch, and the field goes on
     // naming the row the arrows are on: the reader has not left it.
-    setCursor((was) => (chosen ? { id, navigating: was.navigating, toggled: true, pressed } : { id: was.id, navigating: false }));
+    setCursor((was) => (chosen ? { id, navigating: was.navigating, toggled: true } : { id: was.id, navigating: false }));
     setSaid('');
     setChoices((n) => n + 1);
     onSelect(id);
@@ -327,7 +327,7 @@ export function CommandDialog({
                     pointer.current = at;
                     if (moved && option.id !== activeId) setCursor({ id: option.id, navigating: false });
                   }}
-                  onClick={() => choose(option.id, true)}
+                  onClick={() => choose(option.id)}
                 >
                   {chosen?.ids.has(option.id) ? (
                     <span className="ekd-command-tick" aria-hidden="true">

@@ -62,7 +62,9 @@ import { DateField } from '/dist/src/components/DateField.js';
 import { Button, ButtonLink } from '/dist/src/components/Button.js';
 const h = window.React.createElement;
 const text = (count) => Array.from({ length: count }, (_, i) => h('p', { key: i }, 'Paragraph ' + i + ': a sentence long enough to be read.'));
-const app = window.ReactDOM.createRoot(document.getElementById('root'));
+const mounted = window.ReactDOM.createRoot(document.getElementById('root'));
+// Drawn before it returns: what a component puts on the window is asked for next, and a drawing left for later could lose to it.
+const app = { render: (tree) => window.ReactDOM.flushSync(() => mounted.render(tree)) };
 window.show = ({ props, paragraphs, control, footer }) => app.render(h(Dialog,
   { open: true, onClose: () => {}, title: 'Field notes', ...props,
     footer: footer ? [h('button', { key: 'a', type: 'button' }, 'Cancel'), h('button', { key: 'b', type: 'button' }, 'Save')] : undefined },
@@ -1001,7 +1003,8 @@ for (const type of [webkit, chromium, firefox]) {
       await page.keyboard.press('ArrowDown');
       assert.ok(await inView(), 'the row the arrows moved to is out of sight');
 
-      // Pressed where the edge cuts it, a row stays under the finger, then and when more arrive.
+      // Pressed where the edge cuts it, a row comes in by the part that was cut, is still under the finger, and stays as
+      // more arrive.
       await begin(upTo(100));
       await scroll(1500);
       let edge = await under(4);
@@ -1013,7 +1016,9 @@ for (const type of [webkit, chromium, firefox]) {
       await list.evaluate((element, y) => document.elementFromPoint(element.getBoundingClientRect().left + 40, y).closest('[role="option"]').click(), edge.y);
       await give(upTo(200));
       assert.deepEqual(await page.evaluate(() => window.pressed), [edge.id]);
-      assert.equal(await at(), stood, 'a press on a cut row moved the list');
+      assert.ok(Math.abs(Math.abs(await at() - stood) - edge.cut) <= 1, 'a press on a cut row moved the list by more than was cut');
+      assert.equal((await under(4)).id, edge.id, 'the row is no longer under the finger');
+      assert.ok(await inView());
 
       // One that was in view is followed, wherever the new rows put it.
       await begin(upTo(100));

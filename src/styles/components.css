@@ -4687,7 +4687,8 @@ dialog .ekd-field-numbers,
    wash that are the option list's for its selected one. The tick has a place at
    the end of every row, so that what ends a row stands on one edge, chosen or
    not. It is out of the row's flow: a row with a second line wraps, and a tick
-   in the flow would go under a long label. */
+   in the flow would go under a long label. There it stands on the first line,
+   with the label and what ends the row, which is as high as an icon if it has one. */
 .ekd-command-list[aria-multiselectable="true"] .ekd-option {
   position: relative;
   padding-inline-end: calc(var(--sp-3) + calc(14px * var(--scale)) + var(--sp-3));
@@ -4700,6 +4701,11 @@ dialog .ekd-field-numbers,
   align-items: center;
   color: var(--accent);
 }
+.ekd-command-list[aria-multiselectable="true"] .ekd-option:has(> .ekd-option-meta) > .ekd-command-tick {
+  inset-block: var(--sp-1) auto;
+  block-size: 1lh;
+}
+.ekd-command-list[aria-multiselectable="true"] .ekd-option:has(> .ekd-option-meta):has(> .ekd-option-icon) > .ekd-command-tick { block-size: max(1lh, calc(24px * var(--scale))); }
 .ekd-command-list[aria-multiselectable="true"] .ekd-option[aria-selected="true"]:not([data-active]) {
   background: transparent;
   border-color: transparent;

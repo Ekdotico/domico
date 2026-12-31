@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ElementRef } from '../a11y/useModalSurface.js';
 import { CheckIcon, SearchIcon, XIcon } from './icons.js';
 import { optionListKey, optionListNavigating, optionListOptionId, type OptionListItem } from './optionListHelpers.js';
-import { OptionRow, showRow } from './optionRow.js';
+import { OptionRow, rowSeen, showRow } from './optionRow.js';
 import { useModalDialog } from './useModalDialog.js';
 import { useBeforePaint } from './viewport.js';
 
@@ -41,7 +41,10 @@ export interface CommandDialogProps {
    * Keep a row in its place while it is put in or taken out: the next press would fall on another.
    */
   chosen?: {
-    /** The rows that are chosen, by `id`. The application holds them. One that is not listed is passed over. */
+    /**
+     * The rows that are chosen, by `id`. The application holds them. One that is not listed is passed over. Change them
+     * as `onSelect` is called, and back where the change could not be saved: what the row is by then is what is announced.
+     */
     ids: ReadonlySet<string>;
     /** What a chosen row is, said after its label: "linked". */
     on: string;
@@ -52,7 +55,9 @@ export interface CommandDialogProps {
   empty: string;
   /**
    * The count of rows in words: "3 results". It is announced once it has stood,
-   * followed by the row Enter would choose: "3 results. My work".
+   * followed by the row Enter would choose: "3 results. My work". With `chosen`,
+   * how many are chosen as well: "3 rows, 13 of 100 linked". Typing changes the one
+   * and choosing the other, and a change that is not in the words is not heard.
    */
   status: string;
   /**
@@ -101,12 +106,17 @@ const ANNOUNCE_AFTER_MS = 500;
  * With `chosen` it is a picker of several: the rows chosen have a tick, Enter or
  * a press puts a row in or takes it out, and the dialog stays. The row the
  * reader is on is the one with the frame, chosen or not. What was done is
- * announced with the count: "Pilot interview, linked. 13 of 100 linked". Where
- * no more can be chosen the application changes nothing, and says why in
+ * announced with the count: "Pilot interview, linked. 3 rows, 13 of 100 linked".
+ * Where no more can be chosen the application changes nothing, and says why in
  * `notice` and in `status`.
  *
  *   <CommandDialog … chosen={{ ids: linked, on: 'linked', off: 'not linked' }}
- *     onSelect={(id) => setLinked(toggled(linked, id))} status="13 of 100 linked" />
+ *     onSelect={putInOrTakeOut} status="3 rows, 13 of 100 linked" />
+ *
+ * Rows that are read later go after those already given. A reader who has not
+ * moved is on the first row, whichever that is, and what is put before it takes
+ * its place under Enter. A reader who has scrolled away from their row is left
+ * where they are as rows arrive.
  *
  * Unlike `Dialog`, a press outside closes it: nothing typed here is work lost,
  * and the application has every choice as it is made.
@@ -143,18 +153,35 @@ export function CommandDialog({
   // The row the reader moved to, kept while it is among the rows given, and the
   // first row otherwise.
   const options = groups.flatMap((group) => group.items);
-  const [cursor, setCursor] = useState<{ id: string | null; navigating: boolean; toggled?: boolean }>({ id: null, navigating: false });
+  const [cursor, setCursor] = useState<{ id: string | null; navigating: boolean; toggled?: boolean; pressed?: boolean }>({ id: null, navigating: false });
   const activeId = options.some((option) => option.id === cursor.id) ? cursor.id : (options[0]?.id ?? null);
 
   useEffect(() => {
     if (!open) setCursor({ id: null, navigating: false });
   }, [open]);
 
-  // Again when the words or the rows change, which can move a row that kept its id out of sight.
+  // How much of the reader's row showed when it was last looked at: after each of the two below, and as the list scrolls.
+  const seen = useRef<'whole' | 'part' | 'none'>('whole');
+  const look = () => {
+    const list = listRef.current;
+    return list && activeId != null ? rowSeen(list, list.ownerDocument.getElementById(optionListOptionId(listId, activeId))) : 'whole';
+  };
+  const show = () => {
+    if (open && activeId != null && listRef.current) showRow(listRef.current, optionListOptionId(listId, activeId));
+  };
+  // The reader moved, or typed. Not for a press on a row that is cut by the edge: they saw it, and a list that moved
+  // under the finger would put another row there for the next press.
+  useBeforePaint(() => {
+    if (!cursor.pressed) show();
+    seen.current = look();
+  }, [open, cursor.id, query]);
+  // The rows changed, which can move theirs out of sight. It is followed as far as it showed before, and not at all
+  // where they had scrolled away from it: a list that is read in parts grows under them.
   const order = options.map((option) => option.id).join(' ');
   useBeforePaint(() => {
-    if (open && activeId != null && listRef.current) showRow(listRef.current, optionListOptionId(listId, activeId));
-  }, [open, activeId, query, order]);
+    if (seen.current === 'whole' || (seen.current === 'part' && look() === 'none')) show();
+    seen.current = look();
+  }, [order, activeId]);
 
   // One region, filled after the dialog is up and after the typing has stopped.
   // What Enter would choose goes with the count. While the arrows name the rows themselves nothing new is said, but a
@@ -163,7 +190,7 @@ export function CommandDialog({
   const named = active && (chosen ? `${active.label}, ${chosen.ids.has(active.id) ? chosen.on : chosen.off}` : active.label);
   // What was just put in or taken out is said first, and what stands now after it.
   const toggled = cursor.toggled && cursor.id === activeId;
-  const text = !active ? empty : cursor.navigating ? null : toggled ? `${named}. ${status}` : `${status}. ${named}`;
+  const text = !active ? empty : toggled ? `${named}. ${status}` : cursor.navigating ? null : `${status}. ${named}`;
   const [said, setSaid] = useState('');
   // Counts the choices, so that what follows one is waited for and said afresh.
   const [choices, setChoices] = useState(0);
@@ -183,9 +210,10 @@ export function CommandDialog({
 
   // A chosen row may leave the dialog open and change the list, as a row that loads again does. The arrows are then no
   // longer naming rows, so the outcome is announced, and the region is emptied first so the same words are said again.
-  const choose = (id: string) => {
-    // Of several, the reader is on the row they pressed, which no pointer has marked by touch.
-    setCursor((was) => (chosen ? { id, navigating: false, toggled: true } : { id: was.id, navigating: false }));
+  const choose = (id: string, pressed = false) => {
+    // Of several, the reader is on the row they pressed, which no pointer has marked by touch, and the field goes on
+    // naming the row the arrows are on: the reader has not left it.
+    setCursor((was) => (chosen ? { id, navigating: was.navigating, toggled: true, pressed } : { id: was.id, navigating: false }));
     setSaid('');
     setChoices((n) => n + 1);
     onSelect(id);
@@ -271,6 +299,7 @@ export function CommandDialog({
         // Not a Tab stop: a box that scrolls is one of its own accord in Chromium and Firefox.
         tabIndex={-1}
         className="ekd-option-list-options ekd-command-list"
+        onScroll={() => { seen.current = look(); }}
       >
         {groups.map((group) =>
           group.items.length === 0 ? null : (
@@ -290,13 +319,15 @@ export function CommandDialog({
                   detail={option.detail}
                   detailHidden={option.detailHidden}
                   meta={option.meta}
-                  onPointerMove={({ clientX, clientY }) => {
+                  onPointerMove={({ clientX, clientY, pointerType }) => {
+                    // A finger that trembles in a press, or begins to scroll, has not moved to the row.
+                    if (pointerType === 'touch') return;
                     const at = `${clientX},${clientY}`;
                     const moved = pointer.current !== null && pointer.current !== at;
                     pointer.current = at;
                     if (moved && option.id !== activeId) setCursor({ id: option.id, navigating: false });
                   }}
-                  onClick={() => choose(option.id)}
+                  onClick={() => choose(option.id, true)}
                 >
                   {chosen?.ids.has(option.id) ? (
                     <span className="ekd-command-tick" aria-hidden="true">

@@ -14101,6 +14101,10 @@ await it('CommandDialog takes the pointer only when it moves, and names no row i
     await at(first, 11);
     assert.equal(find.active(), 'My work', 'a pointer that moved did not take its row');
     assert.equal(find.named(), null, 'a hover names its row to a screen reader, over what is typed');
+    // A finger that begins to scroll moves over a row as well, and has not gone to it.
+    const finger = Object.assign(new window.MouseEvent('pointermove', { bubbles: true, clientX: 30, clientY: 40 }), { pointerType: 'touch' });
+    await act(async () => find.options()[1].dispatchEvent(finger));
+    assert.equal(find.active(), 'My work', 'a finger that scrolls took the row it began on');
   }));
 
 await it('CommandDialog chooses once for a held Enter, and keeps its keys from the field', () =>
@@ -14232,12 +14236,14 @@ await it('NavTree and CommandDialog hold in their stylesheets what jsdom cannot 
   assert.equal(find.declared(within(find, FORCED_COLOURS, `${SEVERAL}[data-active]`), 'forced-color-adjust'), 'none');
   assert.equal(find.declared(within(find, FORCED_COLOURS, `${SEVERAL}[aria-selected="true"]:not([data-active])`), 'forced-color-adjust'), 'auto');
   assert.equal(find.declared(within(find, FORCED_COLOURS, `${SEVERAL}[aria-selected="true"]:not([data-active])`), 'color'), 'CanvasText');
+  assert.equal(find.declared(within(find, FORCED_COLOURS, `${SEVERAL}[data-active] :is(.ekd-option-icon, .ekd-option-detail, .ekd-option-meta, .ekd-command-tick)`), 'color'), 'HighlightText');
   const small = '@media (pointer: coarse) and (max-width: 759px), (max-width: 359px)';
   assert.equal(find.declared(within(find, small, '.ekd-command-footer'), 'display'), 'none');
 });
 
 await it('CommandDialog with several chosen ticks a row, stays open on it, and says what was done', () => {
-  let ids = new Set(['task']);
+  // The second names no row, as one that was not read yet: it ticks nothing.
+  let ids = new Set(['task', 'elsewhere']);
   // Read as each row is drawn, so the application's answer is in the same drawing.
   const chosen = { get ids() { return ids; }, on: 'linked', off: 'not linked' };
   const log = [];
@@ -14264,6 +14270,7 @@ await it('CommandDialog with several chosen ticks a row, stays open on it, and s
       await find.press('Enter');
       assert.deepEqual(ticked(), ['Study interviewsStudy', 'New task']);
       assert.equal(reader(), 'Study interviewsStudy', 'choosing took the reader off their row');
+      assert.equal(find.input.getAttribute('aria-activedescendant'), find.options()[1].id, 'the field no longer names the row the arrows are on');
       assert.ok(find.dialog.hasAttribute('open'));
       same(document.activeElement, find.input);
       assert.equal(said(), '');

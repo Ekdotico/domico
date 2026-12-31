@@ -84,14 +84,26 @@ const ROWS = [
   { id: 'three', label: 'Focus group', detail: 'B-14', meta: 'Held in the library' },
   { id: 'four', label: 'A name that is longer than the dialog is wide, so that it has to wrap onto a second line of its row', detail: 'C-3' },
   { id: 'five', label: 'Diary', detail: 'D-5' },
+  { id: 'six', label: 'Field notes', detail: 'E-6', icon: '§', meta: 'Read twice' },
 ];
 const Picker = () => {
-  const [ids, setIds] = window.React.useState(new Set(['two', 'three']));
+  const [ids, setIds] = window.React.useState(new Set(['two', 'three', 'six']));
   return h(CommandDialog, { open: true, onClose: () => {}, label: 'Links', inputLabel: 'Search', closeLabel: 'Close', query: '', onQueryChange: () => {}, empty: 'Nothing',
     status: ids.size + ' of 100 linked', groups: [{ id: 'all', label: 'Interviews', items: ROWS }], chosen: { ids, on: 'linked', off: 'not linked' },
     onSelect: (id) => setIds((was) => new Set(was.has(id) ? [...was].filter((other) => other !== id) : [...was, id])) });
 };
 window.picker = (dir) => app.render(h('div', { dir }, h(Picker)));
+// The same over a list that is read in parts: the numbers of its rows, and what was pressed.
+window.parts = (rows) => {
+  window.pressed = [];
+  const Parts = () => {
+    const [given, give] = window.React.useState(rows);
+    window.give = give;
+    return h(CommandDialog, { open: true, onClose: () => {}, label: 'Links', inputLabel: 'Search', closeLabel: 'Close', query: '', onQueryChange: () => {}, empty: 'Nothing', status: '',
+      groups: [{ id: 'all', label: 'Rows', items: given.map((n) => ({ id: 'r' + n, label: 'Row ' + n })) }], chosen: { ids: new Set(), on: 'linked', off: 'not linked' }, onSelect: (id) => window.pressed.push(id) });
+  };
+  app.render(h(Parts, { key: Math.random() }));
+};
 // A title field inside a dialog: its Escape is the draft's first.
 window.titled = () => app.render(h(Dialog, { open: true, onClose: () => { window.closeAsked = true; }, title: 'Row', closeLabel: 'Close' },
   h(EditableTitle, { label: 'Title', value: 'Notes', onSave: () => {} })));
@@ -906,7 +918,7 @@ for (const type of [webkit, chromium, firefox]) {
           size: [own.left, own.top, own.width, own.height],
           detail: end(row.querySelector('.ekd-option-detail')),
           tick: end(tick),
-          middle: at && Math.abs(at.top + at.height / 2 - own.top - own.height / 2),
+          middle: at && (({ top, height }) => Math.abs(at.top + at.height / 2 - top - height / 2))(row.querySelector('.ekd-option-detail').getBoundingClientRect()),
           over: at && at.width !== 14,
           framed: style.boxShadow !== 'none',
           line: style.borderBlockStartColor,
@@ -914,12 +926,12 @@ for (const type of [webkit, chromium, firefox]) {
         };
       }));
       const before = await read();
-      assert.deepEqual(before.map((row) => row.chosen), [false, true, true, false, false]);
-      assert.deepEqual(before.map((row) => row.framed), [true, false, false, false, false], 'a chosen row is framed as the one the reader is on');
+      assert.deepEqual(before.map((row) => row.chosen), [false, true, true, false, false, true]);
+      assert.deepEqual(before.map((row) => row.framed), [true, false, false, false, false, false], 'a chosen row is framed as the one the reader is on');
       assert.equal(new Set(before.map((row) => Math.round(row.detail * 10))).size, 1, 'what ends a row is not on one edge');
       for (const row of before.filter((one) => one.chosen)) {
         assert.equal(row.tick, 13, 'the tick is not a padding from the edge of its row');
-        assert.ok(row.middle <= 0.5, `the tick is ${row.middle}px off the middle of its row`);
+        assert.ok(row.middle <= 0.5, `the tick is ${row.middle}px off the middle of what ends its row`);
         assert.ok(!row.over, 'the tick is not 14px');
         assert.ok(row.detail >= 13 + 14, 'the tick is over what ends the row');
       }
@@ -938,14 +950,77 @@ for (const type of [webkit, chromium, firefox]) {
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await page.getByRole('option').nth(3).click();
-      await page.waitForFunction(() => document.querySelectorAll('.ekd-command-tick').length === 2);
+      await page.waitForFunction(() => document.querySelectorAll('.ekd-command-tick').length === 3);
       const after = await read();
-      assert.deepEqual(after.map((row) => row.chosen), [false, false, true, true, false]);
-      assert.deepEqual(after.map((row) => row.framed), [false, false, false, true, false]);
+      assert.deepEqual(after.map((row) => row.chosen), [false, false, true, true, false, true]);
+      assert.deepEqual(after.map((row) => row.framed), [false, false, false, true, false, false]);
       assert.deepEqual(after.map((row) => row.size), before.map((row) => row.size), 'choosing moves the rows');
       assert.equal(await focused(page), 'ekd-command-input');
       assert.ok(await page.locator('dialog[open]').count());
       assert.equal(await page.getByRole('listbox').evaluate((list) => list.scrollWidth - list.clientWidth), 0, 'the list scrolls sideways');
+    }, { width, height: 700 });
+  }
+
+  for (const width of [1000, 390]) {
+    await inEach(`rows that arrive leave a reader who has scrolled where they are, and follow a row that was in view, ${width}px`, async (page) => {
+      const upTo = (count, from = 0) => Array.from({ length: count }, (_, n) => n + from);
+      const list = page.getByRole('listbox');
+      const at = () => list.evaluate((element) => element.scrollTop);
+      const scroll = async (to) => {
+        await list.evaluate((element, top) => { element.scrollTop = top; }, to);
+        await page.waitForTimeout(60);
+      };
+      /** The row at a height in the list, and how much of it is cut off there. */
+      const under = (y) => list.evaluate((element, height) => {
+        const frame = element.getBoundingClientRect();
+        const row = document.elementFromPoint(frame.left + 40, frame.top + height).closest('[role="option"]');
+        const box = row.getBoundingClientRect();
+        return { id: row.id.split('-').pop(), x: frame.left + 40, y: frame.top + height, cut: Math.max(frame.top - box.top, box.bottom - frame.bottom, 0) };
+      }, y);
+      const give = async (rows) => { await page.evaluate((given) => window.give(given), rows); await page.waitForTimeout(60); };
+      const begin = async (rows) => { await page.evaluate((given) => window.parts(given), rows); await page.getByRole('option').first().waitFor(); };
+      const inView = () => page.locator('.ekd-option[data-active]').evaluate((row) => {
+        const [box, frame] = [row, row.closest('[role="listbox"]')].map((element) => element.getBoundingClientRect());
+        return box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1;
+      });
+
+      await begin(upTo(100));
+      await scroll(1500);
+      const before = await under(100);
+      await give(upTo(200));
+      assert.equal(await at(), 1500, 'rows that arrived threw the list back');
+      await page.mouse.click(before.x, before.y);
+      assert.deepEqual(await page.evaluate(() => window.pressed), [before.id], 'the press fell on another row');
+
+      // The row they had left can go as well, and the arrows bring them back to where they are.
+      await begin(upTo(100));
+      await scroll(1500);
+      await give(upTo(99, 1));
+      // By a row at the most, which an engine that holds what is in view takes off for the one that went.
+      assert.ok(Math.abs(await at() - 1500) < 50, 'the row that went took the reader to the first one');
+      await page.keyboard.press('ArrowDown');
+      assert.ok(await inView(), 'the row the arrows moved to is out of sight');
+
+      // Pressed where the edge cuts it, a row stays under the finger, then and when more arrive.
+      await begin(upTo(100));
+      await scroll(1500);
+      let edge = await under(4);
+      if (edge.cut < 5) { await scroll(1515); edge = await under(4); }
+      assert.ok(edge.cut >= 5, 'no row is cut by the edge');
+      const stood = await at();
+      await page.mouse.move(edge.x, edge.y + 60);
+      await page.evaluate(() => { window.pressed = []; });
+      await list.evaluate((element, y) => document.elementFromPoint(element.getBoundingClientRect().left + 40, y).closest('[role="option"]').click(), edge.y);
+      await give(upTo(200));
+      assert.deepEqual(await page.evaluate(() => window.pressed), [edge.id]);
+      assert.equal(await at(), stood, 'a press on a cut row moved the list');
+
+      // One that was in view is followed, wherever the new rows put it.
+      await begin(upTo(100));
+      for (let n = 0; n < 5; n++) await page.keyboard.press('ArrowDown');
+      await give([...upTo(60, 100), ...upTo(100)]);
+      assert.equal(await page.locator('.ekd-option[data-active]').textContent(), 'Row 5');
+      assert.ok(await inView(), 'the row that was in view was not followed');
     }, { width, height: 700 });
   }
 

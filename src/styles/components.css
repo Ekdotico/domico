@@ -4727,8 +4727,8 @@ dialog .ekd-field-numbers,
   text-align: start;
   cursor: pointer;
 }
-.ekd-quiet-trigger:is(:hover, [aria-expanded="true"]):not(:disabled) { border-block-end-color: var(--rule-control); }
-.ekd-quiet-trigger:disabled {
+.ekd-quiet-trigger:is(:hover, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"]) { border-block-end-color: var(--rule-control); }
+.ekd-quiet-trigger:is(:disabled, [aria-disabled="true"]) {
   color: var(--fg-3);
   cursor: not-allowed;
 }
@@ -4738,11 +4738,14 @@ dialog .ekd-field-numbers,
 }
 /* `break-word`, as the cells of a table with `scroll` have it: a column keeps
    its words whole, and a run with no space in it breaks where the box is held.
-   The words are centred against a glyph taller than their line. */
+   They wrap in a holder that does not, a hash's or a badge's, or they would be
+   cut with nothing to say so. The words are centred against a glyph taller than
+   their line. */
 .ekd-quiet-trigger-words {
   align-self: center;
   min-inline-size: 0;
   overflow: hidden;
+  white-space: normal;
   overflow-wrap: break-word;
 }
 .ekd-quiet-trigger-chevron {
@@ -4751,10 +4754,13 @@ dialog .ekd-field-numbers,
   color: var(--fg-2);
 }
 .ekd-quiet-trigger[aria-expanded="true"] > .ekd-quiet-trigger-chevron { rotate: 180deg; }
-.ekd-quiet-trigger:disabled > .ekd-quiet-trigger-chevron { display: none; }
+.ekd-quiet-trigger:is(:disabled, [aria-disabled="true"]) > .ekd-quiet-trigger-chevron { display: none; }
 /* The reset caps every `svg` at its container, and WebKit and Firefox count a
    capped one as nothing in a least width: the box came out an icon short. */
 .ekd-quiet-trigger svg { max-inline-size: none; }
+@media (forced-colors: active) {
+  .ekd-quiet-trigger[aria-disabled="true"] { color: GrayText; }
+}
 @media (pointer: coarse), (max-width: 759px) {
   .ekd-quiet-trigger {
     min-inline-size: calc(44px * var(--scale));

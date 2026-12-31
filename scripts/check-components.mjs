@@ -10598,6 +10598,24 @@ await it('A quiet trigger is a button with its words and one glyph, passes on wh
   await view.unmount();
 });
 
+await it('A listbox is one button whatever its variant, and keeps focus, its ref and an open list as that changes', async () => {
+  const { Listbox } = await import('../dist/src/components/index.js');
+  const ref = { current: null };
+  const drawn = (variant) => h(Listbox, { ref, label: 'Status', labelHidden: true, variant, value: 'a', onChange: () => {}, options: [{ value: 'a', label: 'To do' }] });
+  const view = await mount(drawn('compact'));
+  const button = view.container.querySelector('button');
+  button.focus();
+  await act(async () => button.click());
+  for (const variant of ['quiet', 'field', 'quiet', 'compact']) {
+    await view.rerender(drawn(variant));
+    same(view.container.querySelector('button'), button, `${variant}: the button is another one`);
+    same(ref.current, button, `${variant}: the ref holds a button that is not on the page`);
+    same(document.activeElement, button, `${variant}: focus is lost`);
+    assert.equal(button.getAttribute('aria-expanded'), 'true', `${variant}: the list closed`);
+  }
+  await view.unmount();
+});
+
 // --- The listbox (slice D9) --------------------------------------------------
 const LANGUAGES = [
   { value: 'el', label: 'Greek' },
@@ -11089,7 +11107,8 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
     assert.ok(at('.ekd-listbox[aria-expanded="true"]') > at('.ekd-listbox[data-variant="compact"]'), `${file}: the compact box's own border takes back the open one`);
     assert.ok(at('.ekd-listbox[data-variant="compact"]:focus-visible') > at('.ekd-listbox[data-variant="compact"]'), `${file}: the compact box's own border takes back the focused one`);
     // A disabled quiet box is the word and nothing after it.
-    has('.ekd-quiet-trigger:disabled > .ekd-quiet-trigger-chevron', { display: 'none' });
+    has('.ekd-quiet-trigger:is(:disabled, [aria-disabled="true"]) > .ekd-quiet-trigger-chevron', { display: 'none' });
+    assert.equal(within('@media (forced-colors: active)', '.ekd-quiet-trigger[aria-disabled="true"]', 'color'), 'GrayText', `${file}: in forced colours a trigger that says it is disabled looks live`);
     // The element a box with its label hidden stands in takes no room: the box is laid out by what holds it.
     has('.ekd-listbox-bare', { display: 'contents' });
     const LIST = '.ekd-option-list.ekd-listbox-list';
@@ -11098,7 +11117,7 @@ await it('The listbox\'s box and rows have the prototype\'s measures and Domico\
     has('.ekd-listbox[aria-expanded="true"]', { 'border-color': 'var(--accent)' });
     has('.ekd-listbox[data-variant="compact"]', { 'min-block-size': '28px', 'font-size': 'var(--fs-sm)', border: '1px solid var(--rule-control)' });
     has('.ekd-quiet-trigger', { 'min-block-size': '24px', 'border-block-end': '1px solid transparent', font: 'inherit' });
-    has('.ekd-quiet-trigger:is(:hover, [aria-expanded="true"]):not(:disabled)', { 'border-block-end-color': 'var(--rule-control)' });
+    has('.ekd-quiet-trigger:is(:hover, [aria-expanded="true"]):not(:disabled, [aria-disabled="true"])', { 'border-block-end-color': 'var(--rule-control)' });
     // The list is not shown until it is open: the option list's own `display` beats the popover's.
     has(`${LIST}:not([data-open])`, { display: 'none' });
     has(LIST, { 'inline-size': 'max-content', 'max-block-size': 'min(20rem, 60vh)', 'animation-duration': 'var(--dur-fast)', '--ekd-rise': '-2px' });

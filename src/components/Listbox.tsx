@@ -17,7 +17,7 @@ import { placeMenu } from './menuPlacement.js';
 import { optionListKey, optionListOptionId } from './optionListHelpers.js';
 import { keepRow, OptionRow, showRow } from './optionRow.js';
 import { holdingBar, PAGE_BAR } from './pageBar.js';
-import { QuietTrigger } from './QuietTrigger.js';
+import { QuietTriggerFace } from './QuietTrigger.js';
 import { useBeforePaint } from './viewport.js';
 
 /**
@@ -104,6 +104,9 @@ export type ListboxProps = Omit<FieldProps, 'label'> &
     /** `icon` draws the chosen option as its glyph alone, where it has one. */
     valueAs?: 'icon';
   };
+
+/** The dress of the button, by variant. The quiet one is `QuietTrigger`'s. */
+const DRESS = { field: 'ekd-field-input ekd-listbox', compact: 'ekd-listbox', quiet: 'ekd-quiet-trigger' } as const;
 
 export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function Listbox(
   {
@@ -346,19 +349,16 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
       current.label
     );
   const own = shell ? undefined : className;
-  // One button in two dresses: the quiet one is drawn by the piece an application has for a value no list holds.
-  const Trigger = variant === 'quiet' ? QuietTrigger : 'button';
   const control = (
     <>
-      <Trigger
+      {/* One element whatever the variant, so that focus and the ref outlast a change of it. */}
+      <button
         {...rest}
         ref={buttonRef}
         id={fieldId}
         type="button"
         role="combobox"
-        className={
-          variant === 'quiet' ? own : [variant === 'field' ? 'ekd-field-input ekd-listbox' : 'ekd-listbox', own].filter(Boolean).join(' ')
-        }
+        className={[DRESS[variant], own].filter(Boolean).join(' ')}
         data-variant={variant === 'field' ? undefined : variant}
         disabled={disabled}
         aria-haspopup="listbox"
@@ -388,14 +388,14 @@ export const Listbox = forwardRef<HTMLButtonElement, ListboxProps>(function List
         }}
       >
         {variant === 'quiet' ? (
-          shown
+          <QuietTriggerFace>{shown}</QuietTriggerFace>
         ) : (
           <>
             <span className="ekd-listbox-value">{shown}</span>
             <ChevronDownIcon size={variant === 'field' ? 16 : 14} className="ekd-listbox-chevron" />
           </>
         )}
-      </Trigger>
+      </button>
       <div
         // The attribute as a string, which React 18 writes as given.
         {...{ popover: 'manual' }}

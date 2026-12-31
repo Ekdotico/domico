@@ -24,6 +24,10 @@ import { ChevronDownIcon } from './icons.js';
  * dialog, `aria-haspopup="dialog"`. A choice from a list is `Listbox` with
  * `variant="quiet"`, and an action that shows no value is `Button`.
  *
+ * With `aria-disabled` it looks as it does with `disabled`, the words alone, and
+ * keeps its place in the Tab order. The press still arrives, and is yours to pass
+ * over.
+ *
  * Styles ship in `@ekdotico/domico/styles/quiet-trigger.css`, and in
  * `listbox.css`, whose quiet box is this.
  */
@@ -32,14 +36,21 @@ export type QuietTriggerProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   children?: ReactNode;
 };
 
+/** What the button holds. Internal: a quiet `Listbox` draws it in its own button, which stays one element whatever its `variant`. */
+export const QuietTriggerFace = ({ children }: { children?: ReactNode }) => (
+  <>
+    <span className="ekd-quiet-trigger-words">{children}</span>
+    <ChevronDownIcon size={14} className="ekd-quiet-trigger-chevron" />
+  </>
+);
+
 export const QuietTrigger = forwardRef<HTMLButtonElement, QuietTriggerProps>(function QuietTrigger(
   { children, className, type = 'button', ...rest },
   ref,
 ) {
   return (
     <button {...rest} ref={ref} type={type} className={['ekd-quiet-trigger', className].filter(Boolean).join(' ')}>
-      <span className="ekd-quiet-trigger-words">{children}</span>
-      <ChevronDownIcon size={14} className="ekd-quiet-trigger-chevron" />
+      <QuietTriggerFace>{children}</QuietTriggerFace>
     </button>
   );
 });

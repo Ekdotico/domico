@@ -116,9 +116,9 @@ window.quiet = ({ words, width, table, glyph }) => {
       : box));
 };
 // A date and a choice in one line of values, beside the words of the line.
-window.beside = ({ words, width }) => app.render(h('p', { id: 'column', style: { margin: 0, width: width + 'px', fontSize: '13px', lineHeight: 1.5, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '12px' } },
+window.beside = ({ words, width, wrap, due }) => app.render(h('p', { id: 'column', style: { margin: 0, whiteSpace: wrap, width: width + 'px', fontSize: '13px', lineHeight: 1.5, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '12px' } },
   h('span', { id: 'plain' }, 'Task 4'),
-  h(QuietTrigger, { 'aria-label': 'Due' }, words),
+  h(QuietTrigger, { 'aria-label': 'Due', ...due }, words),
   h(Listbox, { label: 'Status', labelHidden: true, variant: 'quiet', value: 'a', onChange: () => {}, options: [{ value: 'a', label: words }] })));
 // Two quiet boxes between two sentences that want all the room there is.
 window.squeezed = () => {
@@ -1083,9 +1083,9 @@ for (const type of [webkit, chromium, firefox]) {
     await rests(page, 'ekd-fault');
   });
 
-  for (const [width, inner] of [[600, 1000], [70, 1000], [600, 640]]) {
-    await inEach(`a quiet trigger and a quiet list box with the same words are the same control, in ${width}px of a ${inner}px window`, async (page) => {
-      await page.evaluate((given) => window.beside(given), { words: '12 January 2027', width });
+  for (const [width, inner, wrap] of [[600, 1000], [70, 1000], [70, 1000, 'nowrap'], [600, 640]]) {
+    await inEach(`a quiet trigger and a quiet list box with the same words are the same control, in ${width}px of a ${inner}px window${wrap ? ' whose lines do not wrap' : ''}`, async (page) => {
+      await page.evaluate((given) => window.beside(given), { words: '12 January 2027', width, wrap });
       const [due, status] = await Promise.all([page.getByRole('button', { name: 'Due' }), page.getByRole('combobox')].map((control) => control.evaluate((element) => {
         const own = element.getBoundingClientRect();
         const words = element.querySelector('span');
@@ -1111,6 +1111,36 @@ for (const type of [webkit, chromium, firefox]) {
       else assert.ok(due.drawn.lines > 1, 'the words did not wrap');
     }, { width: inner, height: 600 });
   }
+
+  await inEach('a quiet trigger turns its chevron while it is open, has a ring under the keyboard, and looks disabled by either attribute', async (page) => {
+    const drawn = async (due) => {
+      await page.evaluate((given) => window.beside(given), { words: '12 January 2027', width: 600, due });
+      return page.getByRole('button', { name: 'Due' }).evaluate((element) => {
+        const { color, cursor, borderBottomColor } = getComputedStyle(element);
+        const chevron = getComputedStyle(element.querySelector('svg'));
+        return { looks: { color, cursor, line: borderBottomColor, chevron: chevron.display }, turned: chevron.rotate };
+      });
+    };
+    const rest = await drawn({ 'aria-expanded': false });
+    const open = await drawn({ 'aria-expanded': true });
+    assert.equal(rest.turned, 'none');
+    assert.equal(open.turned, '180deg');
+    assert.notEqual(open.looks.line, rest.looks.line, 'no line stands under it while it is open');
+    const disabled = await drawn({ disabled: true });
+    assert.notDeepEqual(disabled.looks, rest.looks);
+    assert.equal(disabled.looks.chevron, 'none');
+    for (const more of [{}, { 'aria-expanded': true }]) assert.deepEqual((await drawn({ 'aria-disabled': true, ...more })).looks, disabled.looks);
+
+    await drawn({});
+    await page.keyboard.press(type === webkit ? 'Alt+Tab' : 'Tab');
+    // Without the reset, which draws the same ring round everything: an application may not have it.
+    const ring = await page.getByRole('button', { name: 'Due' }).evaluate((element) => {
+      document.querySelector('link[href="/reset.css"]').disabled = true;
+      const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(element);
+      return { focused: element === document.activeElement, outlineStyle, outlineWidth, outlineOffset };
+    });
+    assert.deepEqual(ring, { focused: true, outlineStyle: 'solid', outlineWidth: '2px', outlineOffset: '2px' });
+  });
 
   /** The known typeface, or a failure: without it the measure is the machine's. */
   const loadKnown = async (page) => {

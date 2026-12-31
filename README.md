@@ -739,8 +739,10 @@ and 44px by touch or in a window under 760px wide. Long words wrap.
 
 It is a native `<button>` and takes what one takes. It opens nothing itself:
 give it `aria-expanded` where what it opens stands beside it, which also turns
-the chevron, and `aria-haspopup="dialog"` where that is a dialog. An action that
-shows no value is a `Button`.
+the chevron, and `aria-haspopup="dialog"` where that is a dialog. With
+`aria-disabled` it looks as it does with `disabled` and keeps its place in the Tab
+order; the press still arrives, and is yours to pass over. An action that shows
+no value is a `Button`.
 
 ### The date field
 

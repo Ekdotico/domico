@@ -827,6 +827,31 @@ Which to use for a value that cannot be changed:
 `className` lands on the wrapper. It holds no state, so a server component
 renders it. Its styles ship in `styles/form.css`.
 
+### A field round a control of your own
+
+`FieldGroup` gives a control the package does not draw the label, the hint, and the
+message that every field has:
+
+```tsx
+<FieldGroup label="Interviews" hint="Up to 100." error={fault}>
+  {(describedBy) => (
+    <>
+      <ul>…</ul>
+      <Button id="interviews" aria-describedby={describedBy}>Change links</Button>
+    </>
+  )}
+</FieldGroup>
+```
+
+It is a group named by the label, and what is inside keeps its own name, so the
+button is still "Change links". Put `describedBy` on what takes focus: the hint and
+the message are read there. It is `undefined` where there is neither. The `fieldId`
+of a `FormFault` is the id of that control and not of the group. A button or a link
+directly inside is as wide as its words.
+
+Use it only where the package has no such control: the other fields have the three
+already. It holds no state, and its styles ship in `styles/form.css`.
+
 ### A fault outside a form
 
 `FormFault` is the control for any stated fault, with a form or without one:

@@ -2523,6 +2523,9 @@ a.ekd-button[data-variant="destructive-filled"]:is(:hover, :active) {
   flex-direction: column;
   gap: var(--sp-1);
 }
+/* A `FieldGroup` round a button: as wide as its words, on the edge of the label. With no weight, so the
+   application may set another width. */
+:where(.ekd-field[role="group"]) > :where(button, a) { align-self: flex-start; }
 .ekd-field-label,
 .ekd-choice-legend {
   font-family: var(--font-sans);

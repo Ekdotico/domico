@@ -12957,6 +12957,34 @@ await it('ReadOnlyField is a label and a value drawn as a field\'s, with no cont
   assert.match(html, /aria-labelledby="srv-label"/);
 });
 
+await it('FieldGroup is a group named by its label, and the control in it keeps its own name and is described by the hint and the message', async () => {
+  const { FieldGroup } = await import('../dist/src/components/index.js');
+  const field = (props) => h(FieldGroup, { id: 'links', label: 'Interviews', ...props }, (describedBy) => h('button', { id: 'change', 'aria-describedby': describedBy }, 'Change links'));
+  const view = await mount(field({ hint: 'Up to 100.', error: 'Take one out.' }));
+  const group = document.getElementById('links');
+  const button = document.getElementById('change');
+  const described = () => (button.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id).textContent);
+  assert.equal(group.getAttribute('role'), 'group');
+  assert.equal(document.getElementById(group.getAttribute('aria-labelledby')).textContent, 'Interviews');
+  assert.equal(group.querySelector('.ekd-field-label').getAttribute('aria-hidden'), 'true', 'the label is read again inside the group it names');
+  assert.equal(button.labels.length, 0, 'the label takes the place of the button\'s words');
+  assert.deepEqual([...group.children].map((c) => c.textContent), ['Interviews', 'Up to 100.', 'Change links', 'Take one out.']);
+  assert.deepEqual(described(), ['Up to 100.', 'Take one out.']);
+  assert.ok(!group.hasAttribute('aria-describedby'), 'the hint and the message are read twice');
+  // The control stays as they come and go, and nothing is named that is not there.
+  button.focus();
+  await view.rerender(field({ error: 'Take one out.' }));
+  assert.deepEqual(described(), ['Take one out.']);
+  await view.rerender(field({ className: 'placed' }));
+  assert.ok(!button.hasAttribute('aria-describedby'));
+  assert.ok(!group.querySelector('p'));
+  same(document.activeElement, button);
+  assert.equal(group.className, 'ekd-field placed');
+  await view.unmount();
+  const server = await import('react-dom/server');
+  assert.match(server.renderToString(field({ error: 'No' })), /aria-describedby="links-error"/);
+});
+
 await it('The value of a ReadOnlyField is the read-only field\'s box at the list box\'s height, and nothing about it looks pressable', async () => {
   const { ruleFor, declared, everything, selectors, placeOf } = cssRules(await builtSheet('form.css'));
   const VALUE = '.ekd-field-value';

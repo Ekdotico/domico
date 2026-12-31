@@ -57,6 +57,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } fro
 import { MarginNote } from '/dist/src/components/MarginNote.js';
 import { Listbox } from '/dist/src/components/Listbox.js';
 import { FormFault } from '/dist/src/components/FormFault.js';
+import { FieldGroup } from '/dist/src/components/FieldGroup.js';
+import { TextField } from '/dist/src/components/TextField.js';
 import { DateField } from '/dist/src/components/DateField.js';
 import { Button, ButtonLink } from '/dist/src/components/Button.js';
 const h = window.React.createElement;
@@ -79,6 +81,13 @@ window.stack = () => app.render(h(Stack));
 // A title field inside a dialog: its Escape is the draft's first.
 window.titled = () => app.render(h(Dialog, { open: true, onClose: () => { window.closeAsked = true; }, title: 'Row', closeLabel: 'Close' },
   h(EditableTitle, { label: 'Title', value: 'Notes', onSave: () => {} })));
+// A field of the package's, and one round a control that is not: they are to be drawn alike.
+window.grouped = () => {
+  const words = { label: 'Interviews', hint: 'A hint that is long enough to take a second line where the form is narrow.', error: 'This row has 100 links. Take one out.' };
+  app.render(h('div', { style: { inlineSize: '260px' } },
+    h(TextField, { id: 'package', ...words }),
+    h(FieldGroup, { id: 'own', ...words }, (describedBy) => h(Button, { variant: 'secondary', 'aria-describedby': describedBy }, 'Change links'))));
+};
 // Eight columns, wider than their 600px column, and a note on each row.
 window.table = (dir) => app.render(h('div', { dir, style: { width: '600px', margin: '0 auto', '--ekd-margin-gutter': 'on' } },
   h(Table, { scroll: true, label: 'Rows' },
@@ -1061,6 +1070,25 @@ for (const type of [webkit, chromium, firefox]) {
       await rests(page, 'act');
     });
   }
+
+  await inEach('a field round a control of the application is drawn as the others are, on one edge', async (page) => {
+    await page.evaluate(() => window.grouped());
+    await page.locator('#own').waitFor();
+    const [theirs, own] = await page.evaluate(() => [...document.querySelectorAll('.ekd-field')].map((field) => ['.ekd-field-label', '.ekd-field-hint', '.ekd-field-error'].map((part) => {
+      const element = field.querySelector(part);
+      const { left, width, height } = element.getBoundingClientRect();
+      const { color, backgroundColor, borderColor, font } = getComputedStyle(element);
+      return { left, width: Math.round(width), height, color, backgroundColor, borderColor, font };
+    })));
+    assert.deepEqual(own, theirs);
+    const at = await page.evaluate(() => {
+      const [label, button, message, field] = ['#own .ekd-field-label', '#own .ekd-button', '#own .ekd-field-error', '#own'].map((one) => document.querySelector(one).getBoundingClientRect());
+      return { off: button.left - label.left, wide: button.width / field.width, above: button.top - document.querySelector('#own .ekd-field-hint').getBoundingClientRect().bottom, below: message.top - button.bottom };
+    });
+    assert.equal(at.off, 0, 'the button is off the edge of its label');
+    assert.ok(at.wide < 0.7, 'the button is as wide as the form');
+    assert.equal(Math.round(at.above), Math.round(at.below), 'the button is not midway between the hint and the message');
+  });
 
   await inEach('a drawer taken out of the page without unmounting keeps no fault from focus', async (page) => {
     await page.evaluate(() => window.leftOpen());
